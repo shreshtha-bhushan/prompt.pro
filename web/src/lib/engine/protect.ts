@@ -272,11 +272,11 @@ export function protectPrompt(input: string): ProtectedPrompt {
 
   let text = input;
 
-  // 1. Fenced code blocks (backticks or tildes, 3+ chars)
+  // 1. Fenced code blocks (backticks or tildes, 3+ chars, optional 0-3 space indent on closing fence)
   text = replaceOutsideTokens(text, prefix, (seg) =>
     seg.replace(
-      /(^|\r?\n)(`{3,}|~{3,})([^\r\n]*)\r?\n([\s\S]*?)\r?\n\2(?=\r?\n|$)/g,
-      (match, leading, _fence, info) => {
+      /(^|\r?\n)([ \t]{0,3}(`{3,}|~{3,}))([^\r\n]*)\r?\n([\s\S]*?)\r?\n[ \t]{0,3}\3[ \t]*(?=\r?\n|$)/g,
+      (match, leading, _indentedFence, _fence, info) => {
         const hasLeading = leading.length > 0;
         const block = hasLeading ? match.slice(leading.length) : match;
         const lang = String(info || "").trim().split(/\s+/)[0] || "plain";
@@ -325,14 +325,28 @@ export function protectPrompt(input: string): ProtectedPrompt {
     seg.replace(/`([^`\r\n]+)`/g, (match) => register(match, "inline_code"))
   );
 
-  // 4. URLs (strip trailing sentence punctuation)
+  // 4. URLs (preserve balanced parentheses like Wikipedia links; strip trailing punctuation)
   text = replaceOutsideTokens(text, prefix, (seg) =>
-    seg.replace(/\b(?:https?:\/\/|www\.)[^\s<>()]+/gi, (rawUrl) => {
+    seg.replace(/\b(?:https?:\/\/|www\.)[^\s<>]+/gi, (rawUrl) => {
       let url = rawUrl;
       let trailing = "";
-      while (url.length > 0 && /[.,;:!?'"\]]$/.test(url)) {
-        trailing = url[url.length - 1] + trailing;
-        url = url.slice(0, -1);
+      while (url.length > 0) {
+        const last = url[url.length - 1];
+        if (/[.,;:!?'"\]]/.test(last)) {
+          trailing = last + trailing;
+          url = url.slice(0, -1);
+          continue;
+        }
+        if (last === ")") {
+          const opens = countChar(url, "(");
+          const closes = countChar(url, ")");
+          if (closes > opens) {
+            trailing = last + trailing;
+            url = url.slice(0, -1);
+            continue;
+          }
+        }
+        break;
       }
       if (!url) return rawUrl;
       return register(url, "url") + trailing;
@@ -347,12 +361,15 @@ export function protectPrompt(input: string): ProtectedPrompt {
     })
   );
 
-  // 5b. Single-quoted strings (avoid contractions like don't, it's, user's)
+  // 5b. Single-quoted strings (avoid contractions, decade apostrophes like '90s, and plural possessives like users')
   text = replaceOutsideTokens(text, prefix, (seg) =>
     seg.replace(
       /(^|[\s([{:;,])'([^'\r\n\\]*(?:\\.[^'\r\n\\]*)*)'(?=[\s)\]}:;,.\-!?]|$)/g,
       (match, leading, inner) => {
-        if (String(inner).trim().length === 0) return match;
+        const trimmed = String(inner).trim();
+        if (trimmed.length === 0) return match;
+        // Skip apostrophe-decade prefix bleeding into later possessive/quote (e.g. '90s music, it's)
+        if (/^\d{2}s\b/i.test(trimmed)) return match;
         return leading + register(`'${inner}'`, "quoted_string");
       }
     )

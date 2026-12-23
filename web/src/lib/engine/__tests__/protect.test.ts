@@ -126,4 +126,29 @@ describe("protectPrompt & restoreProtected", () => {
     assert.equal(p.entries[0].lineCount, 4);
     assert.equal(restoreProtected(p.protectedText, p).restoredText, input);
   });
+
+  it("preserves balanced parentheses in URLs while stripping unmatched outer parens", () => {
+    const input = "See (https://en.wikipedia.org/wiki/Bar_(baz)).";
+    const p = protectPrompt(input);
+    assert.equal(p.entries.length, 1);
+    assert.equal(p.entries[0].type, "url");
+    assert.equal(p.entries[0].original, "https://en.wikipedia.org/wiki/Bar_(baz)");
+    assert.equal(restoreProtected(p.protectedText, p).restoredText, input);
+  });
+
+  it("protects indented fenced code blocks with trailing spaces on closing fence", () => {
+    const input = "Steps:\n  ```bash  \n  echo hi\n  ```  \nDone.";
+    const p = protectPrompt(input);
+    assert.equal(p.entries.length, 1);
+    assert.equal(p.entries[0].type, "code_block");
+    assert.equal(p.entries[0].language, "bash");
+    assert.equal(restoreProtected(p.protectedText, p).restoredText, input);
+  });
+
+  it("does not misclassify decade apostrophes as single-quoted strings", () => {
+    const input = "Write about '90s music, it's timeless.";
+    const p = protectPrompt(input);
+    assert.equal(p.entries.length, 0);
+    assert.equal(p.protectedText, input);
+  });
 });
