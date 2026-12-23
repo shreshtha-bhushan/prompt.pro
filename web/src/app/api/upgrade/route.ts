@@ -27,7 +27,9 @@ import {
   type PlanTier,
 } from "@/lib/plans";
 import { getRole } from "@/lib/roles";
-import { ensureProfile } from "@/lib/entitlement";
+import { ensureProfile, checkWhopAccess } from "@/lib/entitlement";
+import { enforceWhopSubscription } from "@/lib/whop-gate";
+import { getPostHogClient, shutdownPosthog } from "@/lib/posthog-server";
 import { rateLimit, buildRateLimitResponse } from "@/lib/ratelimit";
 import { upgradeSchema } from "@/lib/validations/api";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
@@ -118,7 +120,7 @@ export async function POST(request: NextRequest) {
   if (!profile) {
     const { data: pData } = await supabase
       .from("profiles")
-      .select("plan_tier, credits_balance")
+      .select("plan_tier, credits_balance, whop_customer_id")
       .eq("clerk_id", userId)
       .maybeSingle();
     profile = pData;
@@ -129,6 +131,7 @@ export async function POST(request: NextRequest) {
     profile = {
       plan_tier: "free",
       credits_balance: 50,
+      whop_customer_id: null,
     };
   }
 
@@ -140,6 +143,47 @@ export async function POST(request: NextRequest) {
         requiredTier: mode === "max" ? "max" : "plus",
         currentTier: profile.plan_tier,
         code: "TIER_LOCKED",
+      },
+      { status: 403, headers: corsHeaders }
+    );
+  }
+
+  // Secondary Whop Subscription Check (matches /api/optimize)
+  const whopGate = await enforceWhopSubscription({
+    userId,
+    isAdmin,
+    whopCustomerId: profile.whop_customer_id,
+    checkAccess: checkWhopAccess,
+    downgradeProfile: async (clerkId) => {
+      const { error: downgradeErr } = await supabase
+        .from("profiles")
+        .update({
+          plan_tier: "free",
+          plan_status: "canceled",
+          plan_updated_at: new Date().toISOString(),
+        })
+        .eq("clerk_id", clerkId);
+      if (downgradeErr) {
+        console.error(lp("Failed to downgrade inactive Whop profile:"), downgradeErr);
+      }
+    },
+    onInactive: async () => {
+      const posthog = getPostHogClient();
+      posthog.capture({
+        distinctId: userId,
+        event: "optimization_failed",
+        properties: { mode, error_type: "SUBSCRIPTION_INACTIVE" },
+      });
+      await shutdownPosthog();
+    },
+  });
+
+  if (!whopGate.allowed) {
+    return NextResponse.json(
+      {
+        error: "subscription_inactive",
+        message: "Your subscription is no longer active.",
+        code: whopGate.code,
       },
       { status: 403, headers: corsHeaders }
     );
