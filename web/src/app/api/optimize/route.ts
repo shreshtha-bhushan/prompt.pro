@@ -36,19 +36,11 @@ import { getCorsHeaders, handleOptions } from "@/lib/cors";
 import { resolveRequestId, logPrefix } from "@/lib/request-id";
 import { callOpenRouter } from "@/lib/openrouter";
 import { getModelForMode } from "@/lib/models";
+import { SPEND_REASON_BY_MODE, createRefundGuard } from "@/lib/credits";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-
-const REASON_BY_MODE: Record<
-  OptimizationMode,
-  "quick_optimize" | "advanced_optimize" | "max_optimize"
-> = {
-  quick: "quick_optimize",
-  advanced: "advanced_optimize",
-  max: "max_optimize",
-};
 
 export async function OPTIONS(request: NextRequest) {
   return handleOptions(request);
@@ -183,29 +175,21 @@ export async function POST(request: NextRequest) {
   // ── 6. Transactional Credit Spend & Safe Refund Watchdog ──
   const cost = CREDIT_COSTS[mode];
   let newBalance = profile.credits_balance;
-  let creditsDeducted = false;
-  let responseDelivered = false;
-  let creditsRefunded = false;
-
-  const safeRefund = async (reason: string) => {
-    if (creditsDeducted && !responseDelivered && !creditsRefunded && !isAdmin) {
-      creditsRefunded = true;
-      try {
-        await supabase.rpc("spend_credits", {
-          p_clerk_id: userId,
-          p_amount: -cost,
-          p_reason: reason,
-        });
-        console.log(lp(`Safe refund executed: ${reason}`));
-      } catch (refundErr) {
-        console.error(lp("Failed to refund credits:"), refundErr);
-      }
-    }
-  };
-
-  request.signal.addEventListener("abort", () => {
-    safeRefund(`${REASON_BY_MODE[mode]}_aborted_refund`);
+  const spendReason = SPEND_REASON_BY_MODE[mode];
+  const refundGuard = createRefundGuard({
+    userId,
+    mode,
+    cost,
+    isAdmin,
+    rpc: (fn, params) => supabase.rpc(fn, params),
+    log: (msg) => console.log(lp(msg)),
+    logError: (msg, err) => console.error(lp(msg), err),
   });
+
+  const onAbort = () => {
+    void refundGuard.refund("abort");
+  };
+  request.signal.addEventListener("abort", onAbort, { once: true });
 
   if (!isAdmin) {
     const { data: balanceAfter, error: spendErr } = await supabase.rpc(
@@ -213,7 +197,7 @@ export async function POST(request: NextRequest) {
       {
         p_clerk_id: userId,
         p_amount: cost,
-        p_reason: REASON_BY_MODE[mode],
+        p_reason: spendReason,
       }
     );
 
@@ -226,6 +210,7 @@ export async function POST(request: NextRequest) {
           properties: { mode, error_type: "INSUFFICIENT_CREDITS" },
         });
         await shutdownPosthog();
+        request.signal.removeEventListener("abort", onAbort);
 
         return NextResponse.json(
           {
@@ -245,13 +230,14 @@ export async function POST(request: NextRequest) {
         const retryRpc = await supabase.rpc("spend_credits", {
           p_clerk_id: userId,
           p_amount: cost,
-          p_reason: REASON_BY_MODE[mode],
+          p_reason: spendReason,
         });
         if (!retryRpc.error) {
           newBalance = retryRpc.data as number;
-          creditsDeducted = true;
+          refundGuard.markDeducted();
         } else {
           console.error(lp("Retry spend failed:"), retryRpc.error);
+          request.signal.removeEventListener("abort", onAbort);
           return NextResponse.json(
             {
               error: "db_error",
@@ -263,6 +249,7 @@ export async function POST(request: NextRequest) {
         }
       } else {
         console.error(lp("spend_credits RPC error:"), spendErr);
+        request.signal.removeEventListener("abort", onAbort);
         return NextResponse.json(
           {
             error: "db_error",
@@ -274,7 +261,7 @@ export async function POST(request: NextRequest) {
       }
     } else {
       newBalance = balanceAfter as number;
-      creditsDeducted = true;
+      refundGuard.markDeducted();
     }
   }
 
@@ -284,7 +271,7 @@ export async function POST(request: NextRequest) {
 
     if (!optimizationResult.ok) {
       console.error(lp(`OpenRouter failed: ${optimizationResult.code} (HTTP ${optimizationResult.status})`));
-      await safeRefund(`${REASON_BY_MODE[mode]}_refund`);
+      const refunded = await refundGuard.refund("provider_error");
 
       const posthog = getPostHogClient();
       posthog.capture({
@@ -297,7 +284,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error: "optimization_failed",
-          message: optimizationResult.message + " Credits have been refunded.",
+          message:
+            optimizationResult.message +
+            (refunded ? " Credits have been refunded." : ""),
           code: optimizationResult.code,
           requestId,
         },
@@ -314,7 +303,7 @@ export async function POST(request: NextRequest) {
     });
     await shutdownPosthog();
 
-    responseDelivered = true;
+    refundGuard.markDelivered();
     return NextResponse.json(
       {
         success: true,
@@ -326,12 +315,11 @@ export async function POST(request: NextRequest) {
       { headers: corsHeaders }
     );
   } catch (err) {
-    await safeRefund(`${REASON_BY_MODE[mode]}_error_refund`);
+    await refundGuard.refund("exception");
     throw err;
   } finally {
-    if (!responseDelivered) {
-      await safeRefund(`${REASON_BY_MODE[mode]}_unhandled_abort_refund`);
-    }
+    request.signal.removeEventListener("abort", onAbort);
+    await refundGuard.refund("unhandled_abort");
   }
 }
 

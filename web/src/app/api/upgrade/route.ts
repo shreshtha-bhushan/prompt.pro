@@ -34,6 +34,7 @@ import { getCorsHeaders, handleOptions } from "@/lib/cors";
 import { resolveRequestId, logPrefix } from "@/lib/request-id";
 import { callOpenRouter } from "@/lib/openrouter";
 import { getModelForMode } from "@/lib/models";
+import { SPEND_REASON_BY_MODE, createRefundGuard } from "@/lib/credits";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -196,29 +197,21 @@ export async function POST(request: NextRequest) {
   // ── 6. Transactional Credit Deduction & Safe Refund Watchdog ──
   const cost = CREDIT_COSTS[mode];
   let newBalance = profile.credits_balance;
-  let creditsDeducted = false;
-  let responseDelivered = false;
-  let creditsRefunded = false;
-
-  const safeRefund = async (reason: string) => {
-    if (creditsDeducted && !responseDelivered && !creditsRefunded && !isAdmin) {
-      creditsRefunded = true;
-      try {
-        await supabase.rpc("spend_credits", {
-          p_clerk_id: userId,
-          p_amount: -cost,
-          p_reason: reason,
-        });
-        console.log(lp(`Safe refund executed: ${reason}`));
-      } catch (refundErr) {
-        console.error(lp("Safe refund failed:"), refundErr);
-      }
-    }
-  };
-
-  request.signal.addEventListener("abort", () => {
-    safeRefund(`${mode}_aborted_refund`);
+  const spendReason = SPEND_REASON_BY_MODE[mode];
+  const refundGuard = createRefundGuard({
+    userId,
+    mode,
+    cost,
+    isAdmin,
+    rpc: (fn, params) => supabase.rpc(fn, params),
+    log: (msg) => console.log(lp(msg)),
+    logError: (msg, err) => console.error(lp(msg), err),
   });
+
+  const onAbort = () => {
+    void refundGuard.refund("abort");
+  };
+  request.signal.addEventListener("abort", onAbort, { once: true });
 
   if (!isAdmin) {
     const { data: balanceAfter, error: spendErr } = await supabase.rpc(
@@ -226,12 +219,13 @@ export async function POST(request: NextRequest) {
       {
         p_clerk_id: userId,
         p_amount: cost,
-        p_reason: `${mode}_optimize`,
+        p_reason: spendReason,
       }
     );
 
     if (spendErr) {
       if (spendErr.message?.includes("insufficient_credits")) {
+        request.signal.removeEventListener("abort", onAbort);
         return NextResponse.json(
           {
             error: "insufficient_credits",
@@ -250,13 +244,14 @@ export async function POST(request: NextRequest) {
         const retryRpc = await supabase.rpc("spend_credits", {
           p_clerk_id: userId,
           p_amount: cost,
-          p_reason: `${mode}_optimize`,
+          p_reason: spendReason,
         });
         if (!retryRpc.error) {
           newBalance = retryRpc.data as number;
-          creditsDeducted = true;
+          refundGuard.markDeducted();
         } else {
           console.error(lp("Retry spend failed:"), retryRpc.error);
+          request.signal.removeEventListener("abort", onAbort);
           return NextResponse.json(
             {
               error: "db_error",
@@ -268,6 +263,7 @@ export async function POST(request: NextRequest) {
         }
       } else {
         console.error(lp("spend_credits RPC error:"), spendErr);
+        request.signal.removeEventListener("abort", onAbort);
         return NextResponse.json(
           {
             error: "db_error",
@@ -279,7 +275,7 @@ export async function POST(request: NextRequest) {
       }
     } else {
       newBalance = balanceAfter as number;
-      creditsDeducted = true;
+      refundGuard.markDeducted();
     }
   }
 
@@ -344,12 +340,14 @@ CRITICAL INSTRUCTION:
 
     if (!result.ok) {
       console.error(lp(`OpenRouter failed: ${result.code} (HTTP ${result.status})`));
-      await safeRefund(`${mode}_optimize_refund`);
+      const refunded = await refundGuard.refund("provider_error");
 
       return NextResponse.json(
         {
           error: "optimization_failed",
-          message: result.message + " Any deducted credits have been refunded.",
+          message:
+            result.message +
+            (refunded ? " Any deducted credits have been refunded." : ""),
           code: result.code,
           model: selectedModel,
           requestId,
@@ -358,7 +356,7 @@ CRITICAL INSTRUCTION:
       );
     }
 
-    responseDelivered = true;
+    refundGuard.markDelivered();
     return NextResponse.json(
       {
         success: true,
@@ -370,11 +368,10 @@ CRITICAL INSTRUCTION:
       { status: 200, headers: corsHeaders }
     );
   } catch (err) {
-    await safeRefund(`${mode}_error_refund`);
+    await refundGuard.refund("exception");
     throw err;
   } finally {
-    if (!responseDelivered) {
-      await safeRefund(`${mode}_unhandled_abort_refund`);
-    }
+    request.signal.removeEventListener("abort", onAbort);
+    await refundGuard.refund("unhandled_abort");
   }
 }
