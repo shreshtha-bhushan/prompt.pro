@@ -4,6 +4,7 @@ import { resolveAuthUserId } from "@/lib/auth-resolver";
 import { rateLimit, buildRateLimitResponse } from "@/lib/ratelimit";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
 import { resolveRequestId } from "@/lib/request-id";
+import { getAutocompleteModel } from "@/lib/models";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ completion: null }, { headers: corsHeaders });
     }
 
-    const model = process.env.OPENROUTER_MODEL || "openrouter/free";
+    const model = getAutocompleteModel();
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 4000); // 4s fast timeout for autocomplete
 
