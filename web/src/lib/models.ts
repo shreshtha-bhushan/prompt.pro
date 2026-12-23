@@ -6,29 +6,76 @@
  *   - V4 engine (analyzer / Quick, compiler, ranker)
  *   - /api/autocomplete
  *
+ * TEMPORARY OVERRIDE:
+ *   Set `TEMP_SINGLE_MODEL_OVERRIDE = null` below to switch all 6 slots back
+ *   to the paid model picks in one place.
+ *
+ * OPENROUTER_MODEL env var:
+ *   - Does NOT override quick/advanced/max/analyzer/compiler/ranker.
+ *   - Used only by /api/autocomplete (which is disabled in dev unless
+ *     AUTOCOMPLETE_ENABLED=true).
+ *
  * Pricing snapshot from https://openrouter.ai/api/v1/models (2026-12-23, USD per 1M tokens).
  * Verify catalog presence anytime with: node web/scripts/check-models.ts
  */
 
 import type { OptimizationMode } from "./plans";
 
+/**
+ * Single switch for temporary free-model testing.
+ * Set to `null` to restore PAID_MODE_MODELS and PAID_V4_MODELS immediately.
+ */
+export const TEMP_SINGLE_MODEL_OVERRIDE: string | null =
+  "google/gemma-4-31b-it:free";
+
 export const DEFAULT_AUTOCOMPLETE_MODEL = "openrouter/free";
 
-/** Legacy (non-V4) models per mode */
-export const MODE_MODELS: Record<OptimizationMode, string> = {
+/** Token caps applied across OpenRouter optimization requests */
+export const DEFAULT_MAX_TOKENS = 1024;
+export const HARD_MAX_TOKENS_CAP = 1536;
+
+export function capMaxTokens(requested?: number): number {
+  if (typeof requested !== "number" || !Number.isFinite(requested) || requested <= 0) {
+    return DEFAULT_MAX_TOKENS;
+  }
+  return Math.min(Math.floor(requested), HARD_MAX_TOKENS_CAP);
+}
+
+/** Approved paid picks (restored when TEMP_SINGLE_MODEL_OVERRIDE is null) */
+export const PAID_MODE_MODELS: Record<OptimizationMode, string> = {
   quick: "anthropic/claude-haiku-5.5",
   advanced: "anthropic/claude-sonnet-5.6",
   max: "openai/gpt-4o",
 };
 
-/** V4 engine models by pipeline role */
-export const V4_MODELS = {
-  /** Also executes Quick mode (single combined analyze + compile call) */
+export const PAID_V4_MODELS = {
   analyzer: "anthropic/claude-haiku-5.5",
   compiler: "anthropic/claude-sonnet-5.6",
-  /** Distinct model family from compiler for Max-mode candidate ranking */
   ranker: "openai/gpt-5.6-terra",
 } as const;
+
+/** Active non-V4 models per mode */
+export const MODE_MODELS: Record<OptimizationMode, string> =
+  TEMP_SINGLE_MODEL_OVERRIDE
+    ? {
+        quick: TEMP_SINGLE_MODEL_OVERRIDE,
+        advanced: TEMP_SINGLE_MODEL_OVERRIDE,
+        max: TEMP_SINGLE_MODEL_OVERRIDE,
+      }
+    : PAID_MODE_MODELS;
+
+/** Active V4 engine models by pipeline role */
+export const V4_MODELS: {
+  readonly analyzer: string;
+  readonly compiler: string;
+  readonly ranker: string;
+} = TEMP_SINGLE_MODEL_OVERRIDE
+  ? {
+      analyzer: TEMP_SINGLE_MODEL_OVERRIDE,
+      compiler: TEMP_SINGLE_MODEL_OVERRIDE,
+      ranker: TEMP_SINGLE_MODEL_OVERRIDE,
+    }
+  : PAID_V4_MODELS;
 
 export const AUTOCOMPLETE_MODEL = DEFAULT_AUTOCOMPLETE_MODEL;
 
@@ -37,6 +84,7 @@ export const MODEL_PRICING_PER_MILLION: Record<
   string,
   { input: number; output: number }
 > = {
+  "google/gemma-4-31b-it:free": { input: 0.0, output: 0.0 },
   "anthropic/claude-haiku-5.5": { input: 0.1, output: 0.5 },
   "anthropic/claude-sonnet-5.6": { input: 2.0, output: 10.0 },
   "openai/gpt-4o": { input: 2.5, output: 10.0 },
@@ -46,25 +94,35 @@ export const MODEL_PRICING_PER_MILLION: Record<
 
 /**
  * Resolve the non-V4 OpenRouter model ID for a given optimization mode.
- * NOTE: `process.env.OPENROUTER_MODEL` overrides `quick` mode when set.
+ * Intentionally ignores `process.env.OPENROUTER_MODEL`.
  */
 export function getModelForMode(mode: OptimizationMode): string {
-  if (mode === "quick") {
-    return process.env.OPENROUTER_MODEL || MODE_MODELS.quick;
-  }
   return MODE_MODELS[mode];
 }
 
 /**
  * Resolve the OpenRouter model ID for `/api/autocomplete`.
- * Preserves existing behavior: honors `process.env.OPENROUTER_MODEL` override.
  */
 export function getAutocompleteModel(): string {
   return process.env.OPENROUTER_MODEL || AUTOCOMPLETE_MODEL;
 }
 
 /**
- * All statically configured model IDs that must exist on OpenRouter.
+ * Autocomplete shares free-tier quota, so it is disabled by default outside
+ * production unless AUTOCOMPLETE_ENABLED=true. In production it stays enabled
+ * unless AUTOCOMPLETE_ENABLED=false.
+ */
+export function isAutocompleteEnabled(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  const flag = env.AUTOCOMPLETE_ENABLED?.trim().toLowerCase();
+  if (flag === "false" || flag === "0") return false;
+  if (flag === "true" || flag === "1") return true;
+  return env.NODE_ENV === "production";
+}
+
+/**
+ * All active configured model IDs that must exist on OpenRouter.
  */
 export function getAllConfiguredModelIds(): string[] {
   return Array.from(

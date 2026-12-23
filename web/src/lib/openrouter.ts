@@ -12,6 +12,8 @@
  * own model selection. This module only handles transport resilience.
  */
 
+import { capMaxTokens } from "./models.ts";
+
 export interface OpenRouterRequest {
   model: string;
   messages: Array<{ role: string; content: string }>;
@@ -19,11 +21,20 @@ export interface OpenRouterRequest {
   max_tokens?: number;
 }
 
+export interface OpenRouterUsage {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  reasoningTokens?: number;
+}
+
 export interface OpenRouterSuccess {
   ok: true;
   content: string;
   model: string;
   requestId: string;
+  usage?: OpenRouterUsage;
+  latencyMs?: number;
 }
 
 export interface OpenRouterError {
@@ -51,8 +62,8 @@ const DEFAULT_RETRY_CONFIG: RetryConfig = {
   timeoutMs: 20000,    // 20s per-attempt timeout
 };
 
-/** HTTP status codes that are safe to retry */
-const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
+/** HTTP status codes that are safe to retry (429 intentionally excluded) */
+const RETRYABLE_STATUSES = new Set([500, 502, 503, 504]);
 
 /**
  * Call OpenRouter with automatic retry on transient failures.
@@ -92,6 +103,7 @@ export async function callOpenRouter(
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), rc.timeoutMs);
+    const attemptStart = Date.now();
 
     try {
       const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -108,7 +120,7 @@ export async function callOpenRouter(
           model: payload.model,
           messages: payload.messages,
           temperature: payload.temperature ?? 0.3,
-          ...(payload.max_tokens ? { max_tokens: payload.max_tokens } : {}),
+          max_tokens: capMaxTokens(payload.max_tokens),
         }),
       });
 
@@ -165,11 +177,26 @@ export async function callOpenRouter(
         .replace(/^(here is|here's|sure,?\s*here is|sure,?\s*here's)\s+the\s+(enhanced|rewritten|optimized|upgraded)?\s*prompt:?\n*/i, "")
         .trim();
 
+      const rawUsage = data.usage;
+      const usage: OpenRouterUsage | undefined =
+        rawUsage && typeof rawUsage === "object"
+          ? {
+              inputTokens: Number(rawUsage.prompt_tokens ?? 0),
+              outputTokens: Number(rawUsage.completion_tokens ?? 0),
+              totalTokens: Number(rawUsage.total_tokens ?? 0),
+              ...(typeof rawUsage.completion_tokens_details?.reasoning_tokens === "number"
+                ? { reasoningTokens: rawUsage.completion_tokens_details.reasoning_tokens }
+                : {}),
+            }
+          : undefined;
+
       return {
         ok: true,
         content: cleaned,
         model: payload.model,
         requestId,
+        usage,
+        latencyMs: Date.now() - attemptStart,
       };
     } catch (err: unknown) {
       const isTimeout = (err as Error)?.name === "AbortError";

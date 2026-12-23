@@ -4,7 +4,7 @@ import { resolveAuthUserId } from "@/lib/auth-resolver";
 import { rateLimit, buildRateLimitResponse } from "@/lib/ratelimit";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
 import { resolveRequestId } from "@/lib/request-id";
-import { getAutocompleteModel } from "@/lib/models";
+import { getAutocompleteModel, isAutocompleteEnabled } from "@/lib/models";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +18,11 @@ export async function POST(request: NextRequest) {
   corsHeaders["x-request-id"] = requestId;
 
   try {
+    // 0. Feature flag — disabled in dev by default to protect free-tier quota
+    if (!isAutocompleteEnabled()) {
+      return NextResponse.json({ completion: null }, { headers: corsHeaders });
+    }
+
     // 1. Authentication Check
     const userId = await resolveAuthUserId(request);
     if (!userId) {
