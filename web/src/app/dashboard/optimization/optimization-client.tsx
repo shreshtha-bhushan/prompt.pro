@@ -18,7 +18,6 @@ import {
 } from "lucide-react"
 import { PromptSparkleIcon } from "@/components/shared/PromptSparkleIcon"
 import { toast } from "sonner"
-import { ScorePill } from "@/components/shared/ScorePill"
 import { Skeleton } from "@/components/ui/skeleton"
 
 const STRATEGIES = [
@@ -117,8 +116,6 @@ export function OptimizationClient({
         tone: tone === "none" ? null : tone,
         original_prompt: inputPrompt,
         upgraded_prompt: data.rewritten,
-        score_before: 58,
-        score_after: 92,
       })
     } catch (err: any) {
       toast.error(err.message || "Something went wrong")
@@ -306,7 +303,6 @@ export function OptimizationClient({
                   3. Live Output
                 </span>
               </div>
-              {outputPrompt && <ScorePill delta={34} />}
             </div>
 
             {isOptimizing ? (
