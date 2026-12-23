@@ -1,0 +1,532 @@
+/**
+ * PromptPro V4 Engine — Deterministic Code Validators
+ *
+ * Validates:
+ *   1. TaskSpec schema & constraint sourceQuote grounding (exact substring)
+ *   2. Placeholder restoration integrity (zero missing / duplicated / leftover)
+ *   3. Constraint preservation (numbers, named entities/identifiers, negations)
+ *   4. No invented numbers or named technologies absent from input + Context Blocks
+ *   5. Output length within per-complexity cap (excluding protected payload size)
+ *
+ * Privacy rule: ValidationFailure messages report rule codes and counts ONLY —
+ * never user prompt text or quoted content.
+ */
+
+import {
+  TaskSpecSchema,
+  type ComplexityLevel,
+  type ContextBlock,
+  type ProtectedPrompt,
+  type TaskSpec,
+  type ValidationFailure,
+  type ValidationResult,
+} from "./types.ts";
+import { restoreProtected } from "./protect.ts";
+
+// ── Per-Complexity Length Caps ───────────────────────────────────────────────
+
+export const COMPLEXITY_LENGTH_CAPS: Record<
+  ComplexityLevel,
+  { baseFloorChars: number; proseMultiplier: number }
+> = {
+  trivial: { baseFloorChars: 400, proseMultiplier: 1.6 },
+  standard: { baseFloorChars: 1200, proseMultiplier: 2.5 },
+  complex: { baseFloorChars: 3500, proseMultiplier: 3.0 },
+};
+
+export function computeMaxLengthChars(
+  complexity: ComplexityLevel,
+  originalInputLength: number,
+  protectedBytes: number
+): number {
+  const cap = COMPLEXITY_LENGTH_CAPS[complexity];
+  const proseLen = Math.max(0, originalInputLength - protectedBytes);
+  return (
+    protectedBytes +
+    Math.max(cap.baseFloorChars, Math.round(proseLen * cap.proseMultiplier))
+  );
+}
+
+// ── TaskSpec Validator ───────────────────────────────────────────────────────
+
+export type TaskSpecValidation =
+  | { ok: true; spec: TaskSpec }
+  | { ok: false; failures: ValidationFailure[] };
+
+export function validateTaskSpec(
+  raw: unknown,
+  originalInput: string
+): TaskSpecValidation {
+  const parsed = TaskSpecSchema.safeParse(raw);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      failures: [
+        {
+          rule: "INVALID_TASK_SPEC",
+          detail: `TaskSpec failed schema validation (${parsed.error.issues.length} issue(s))`,
+          count: parsed.error.issues.length,
+        },
+      ],
+    };
+  }
+
+  const invalidQuoteCount = parsed.data.constraints.filter(
+    (c) => !originalInput.includes(c.sourceQuote)
+  ).length;
+
+  if (invalidQuoteCount > 0) {
+    return {
+      ok: false,
+      failures: [
+        {
+          rule: "INVALID_SOURCE_QUOTE",
+          detail: `${invalidQuoteCount} constraint sourceQuote(s) not found as exact substring in input`,
+          count: invalidQuoteCount,
+        },
+      ],
+    };
+  }
+
+  return { ok: true, spec: parsed.data };
+}
+
+// ── Extractors for Fidelity & Hallucination Checks ───────────────────────────
+
+const NEGATION_PATTERN =
+  /\b(not|no|never|don't|do not|does not|doesn't|did not|didn't|cannot|can't|won't|will not|shouldn't|should not|must not|mustn't|without|avoid|exclude|excluding|except|omit|forbid|forbidden|ban|banned|prohibit|prohibited|only)\b/gi;
+
+const STOP_CAPITALIZED_WORDS = new Set([
+  "I",
+  "A",
+  "An",
+  "The",
+  "This",
+  "That",
+  "These",
+  "Those",
+  "Please",
+  "Ensure",
+  "Must",
+  "Should",
+  "Do",
+  "Don't",
+  "Never",
+  "Always",
+  "Only",
+  "Keep",
+  "Make",
+  "Use",
+  "Write",
+  "Create",
+  "Build",
+  "Explain",
+  "Include",
+  "Avoid",
+  "Return",
+  "Provide",
+  "Output",
+  "Format",
+  "Context",
+  "Task",
+  "Constraints",
+  "Constraint",
+  "Requirements",
+  "Requirement",
+  "Scope",
+  "Note",
+  "Notes",
+  "Example",
+  "Examples",
+  "If",
+  "When",
+  "Where",
+  "For",
+  "With",
+  "Without",
+  "From",
+  "Into",
+  "No",
+  "Not",
+  "All",
+  "Any",
+  "Each",
+  "Every",
+]);
+
+/** Curated dictionary of named technologies for invented-tech detection */
+export const KNOWN_TECHNOLOGIES: readonly string[] = [
+  "TypeScript",
+  "JavaScript",
+  "Python",
+  "Rust",
+  "Golang",
+  "Java",
+  "Kotlin",
+  "Swift",
+  "Ruby",
+  "PHP",
+  "C#",
+  "C++",
+  "Elixir",
+  "Scala",
+  "React",
+  "Vue",
+  "Angular",
+  "Svelte",
+  "Next.js",
+  "Nuxt",
+  "Remix",
+  "Astro",
+  "Django",
+  "Flask",
+  "FastAPI",
+  "Express",
+  "NestJS",
+  "Fastify",
+  "Spring Boot",
+  "Laravel",
+  "Rails",
+  "Tailwind",
+  "Bootstrap",
+  "PostgreSQL",
+  "Postgres",
+  "MySQL",
+  "SQLite",
+  "MongoDB",
+  "Redis",
+  "DynamoDB",
+  "Cassandra",
+  "CockroachDB",
+  "Elasticsearch",
+  "OpenSearch",
+  "Supabase",
+  "Firebase",
+  "Prisma",
+  "Drizzle",
+  "Sequelize",
+  "TypeORM",
+  "Mongoose",
+  "GraphQL",
+  "gRPC",
+  "Kafka",
+  "RabbitMQ",
+  "Docker",
+  "Kubernetes",
+  "Terraform",
+  "Ansible",
+  "AWS",
+  "GCP",
+  "Azure",
+  "Cloudflare",
+  "Vercel",
+  "Netlify",
+  "Heroku",
+  "Nginx",
+  "Apache",
+  "Node.js",
+  "Deno",
+  "Bun",
+  "Vite",
+  "Webpack",
+  "esbuild",
+  "Redux",
+  "Zustand",
+  "PyTorch",
+  "TensorFlow",
+  "LangChain",
+  "Stripe",
+  "Twilio",
+  "Prometheus",
+  "Grafana",
+  "Datadog",
+  "Sentry",
+  "Jest",
+  "Vitest",
+  "Playwright",
+  "Cypress",
+  "pytest",
+  "OAuth",
+  "JWT",
+  "SAML",
+  "WebSocket",
+  "WebSockets",
+  "OpenAPI",
+  "Swagger",
+  "SQL",
+  "NoSQL",
+  "HTML",
+  "CSS",
+  "SASS",
+  "SCSS",
+  "YAML",
+  "TOML",
+];
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function buildTechRegex(tech: string): RegExp {
+  const esc = escapeRegex(tech);
+  // Handle technologies ending or containing non-word chars (C++, C#, Next.js, Node.js)
+  const left = /^[a-zA-Z0-9_]/.test(tech) ? "(?<![a-zA-Z0-9_])" : "(?<![a-zA-Z0-9_])";
+  const right = /[a-zA-Z0-9_]$/.test(tech) ? "(?![a-zA-Z0-9_])" : "(?![a-zA-Z0-9_+#])";
+  return new RegExp(`${left}${esc}${right}`, "i");
+}
+
+const TECH_PATTERNS = KNOWN_TECHNOLOGIES.map((name) => ({
+  key: name.toLowerCase(),
+  regex: buildTechRegex(name),
+}));
+
+/** Normalize numeric tokens (e.g., "1,000" → "1000", "50%" → "50") */
+function extractNumbers(text: string): string[] {
+  const matches = text.match(/(?<![a-zA-Z0-9_])\d[\d,]*(?:\.\d+)?(?![a-zA-Z0-9_])/g);
+  if (!matches) return [];
+  return matches.map((m) => m.replace(/,/g, ""));
+}
+
+/**
+ * Extract numbers from prose output while ignoring markdown ordered-list
+ * prefixes (`1. `, `2) `) and placeholder tokens.
+ */
+function extractProseNumbers(outputWithoutPlaceholders: string): string[] {
+  const withoutListMarkers = outputWithoutPlaceholders.replace(
+    /^\s*\d{1,2}[.)]\s+/gm,
+    ""
+  );
+  return extractNumbers(withoutListMarkers);
+}
+
+/**
+ * Strip placeholder tokens from text so metadata inside tokens (like `lines=12`
+ * or `PP_1`) is never mistaken for invented numbers or technologies.
+ */
+function stripPlaceholders(text: string, prefix: string): string {
+  const esc = escapeRegex(prefix);
+  return text.replace(new RegExp(`\\[\\[${esc}\\d+\\s*\\|[^\\]]*\\]\\]`, "g"), " ");
+}
+
+function extractConstraintNames(constraintText: string): string[] {
+  const names = new Set<string>();
+  // Capitalized words / proper nouns / acronyms (2+ chars)
+  const capMatches = constraintText.match(/\b[A-Z][a-zA-Z0-9_+#.-]{1,}\b/g) ?? [];
+  for (const w of capMatches) {
+    const trimmed = w.replace(/[.,;:!?]+$/, "");
+    if (!trimmed || trimmed.length < 2) continue;
+    if (STOP_CAPITALIZED_WORDS.has(trimmed)) continue;
+    names.add(trimmed);
+  }
+  return Array.from(names);
+}
+
+function hasNegation(text: string): boolean {
+  NEGATION_PATTERN.lastIndex = 0;
+  return NEGATION_PATTERN.test(text);
+}
+
+function extractMatchedTechnologies(text: string): Set<string> {
+  const found = new Set<string>();
+  for (const entry of TECH_PATTERNS) {
+    if (entry.regex.test(text)) {
+      found.add(entry.key);
+    }
+  }
+  return found;
+}
+
+// ── Main Output Validator ────────────────────────────────────────────────────
+
+export interface ValidateOutputParams {
+  /** Raw compiled output from the LLM (before restoration) */
+  compiledOutput: string;
+  /** Protected input metadata from protectPrompt() */
+  protectedPrompt: ProtectedPrompt;
+  /** Original raw user prompt (unprotected) */
+  originalInput: string;
+  /** Optional user Context Blocks (treated as allowed sources for numbers/tech) */
+  contextBlocks?: ContextBlock[];
+  /** Validated TaskSpec */
+  taskSpec: TaskSpec;
+  /** Optional extra must-keep constraint strings (used by evals) */
+  extraConstraints?: string[];
+}
+
+export interface ValidateOutputResult extends ValidationResult {
+  restoredOutput: string;
+}
+
+export function validateOutput(
+  params: ValidateOutputParams
+): ValidateOutputResult {
+  const {
+    compiledOutput,
+    protectedPrompt,
+    originalInput,
+    contextBlocks = [],
+    taskSpec,
+    extraConstraints = [],
+  } = params;
+
+  const failures: ValidationFailure[] = [];
+
+  if (!compiledOutput || compiledOutput.trim().length === 0) {
+    return {
+      ok: false,
+      restoredOutput: "",
+      failures: [{ rule: "EMPTY_OUTPUT", detail: "Compiled output is empty" }],
+      lengthChars: 0,
+      maxLengthChars: computeMaxLengthChars(
+        taskSpec.complexity,
+        originalInput.length,
+        protectedPrompt.entries.reduce((s, e) => s + e.original.length, 0)
+      ),
+    };
+  }
+
+  // 1. Placeholder restoration check (must restore all, no duplicates, no leftovers)
+  const restore = restoreProtected(compiledOutput, protectedPrompt);
+  if (restore.missingTokens.length > 0) {
+    failures.push({
+      rule: "PLACEHOLDER_UNRESTORED",
+      detail: `${restore.missingTokens.length} placeholder(s) missing from compiled output`,
+      count: restore.missingTokens.length,
+    });
+  }
+  if (restore.duplicatedTokens.length > 0) {
+    failures.push({
+      rule: "PLACEHOLDER_DUPLICATED",
+      detail: `${restore.duplicatedTokens.length} placeholder(s) duplicated in compiled output`,
+      count: restore.duplicatedTokens.length,
+    });
+  }
+  if (restore.leftoverTokens.length > 0) {
+    failures.push({
+      rule: "PLACEHOLDER_LEFTOVER",
+      detail: `${restore.leftoverTokens.length} unknown leftover placeholder token(s) found`,
+      count: restore.leftoverTokens.length,
+    });
+  }
+
+  // Build allowed source corpus = original input + context blocks
+  const allowedCorpus = [
+    originalInput,
+    ...contextBlocks.map((b) => `${b.title}\n${b.content}`),
+  ].join("\n\n");
+
+  const restoredLower = restore.restoredText.toLowerCase();
+  const outputProse = stripPlaceholders(compiledOutput, protectedPrompt.prefix);
+
+  // 2. Constraint preservation: numbers, names, negations
+  const constraintTexts = [
+    ...taskSpec.constraints.map((c) => c.text),
+    ...taskSpec.constraints.map((c) => c.sourceQuote),
+    ...extraConstraints,
+  ];
+
+  const missingNumbers = new Set<string>();
+  const missingNames = new Set<string>();
+  const outputNums = new Set(extractNumbers(restore.restoredText));
+  let droppedNegationCount = 0;
+
+  for (const cText of constraintTexts) {
+    for (const num of extractNumbers(cText)) {
+      if (!outputNums.has(num)) {
+        missingNumbers.add(num);
+      }
+    }
+
+    for (const name of extractConstraintNames(cText)) {
+      if (!restoredLower.includes(name.toLowerCase())) {
+        missingNames.add(name);
+      }
+    }
+
+    if (hasNegation(cText) && !hasNegation(restore.restoredText)) {
+      droppedNegationCount += 1;
+    }
+  }
+
+  if (missingNumbers.size > 0) {
+    failures.push({
+      rule: "CONSTRAINT_NUMBER_DROPPED",
+      detail: `${missingNumbers.size} numeric constraint value(s) missing from output`,
+      count: missingNumbers.size,
+    });
+  }
+  if (missingNames.size > 0) {
+    failures.push({
+      rule: "CONSTRAINT_NAME_DROPPED",
+      detail: `${missingNames.size} named constraint term(s) missing from output`,
+      count: missingNames.size,
+    });
+  }
+  if (droppedNegationCount > 0) {
+    failures.push({
+      rule: "CONSTRAINT_NEGATION_DROPPED",
+      detail: `${droppedNegationCount} negated constraint(s) lost negation polarity in output`,
+      count: droppedNegationCount,
+    });
+  }
+
+  // 3. No invented numbers or named technologies absent from input or Context Blocks
+  const allowedNumbers = new Set(extractNumbers(allowedCorpus));
+  const inventedNumbers = new Set<string>();
+  for (const num of extractProseNumbers(outputProse)) {
+    if (!allowedNumbers.has(num)) {
+      inventedNumbers.add(num);
+    }
+  }
+  if (inventedNumbers.size > 0) {
+    failures.push({
+      rule: "INVENTED_NUMBER",
+      detail: `${inventedNumbers.size} number(s) in output absent from input and context blocks`,
+      count: inventedNumbers.size,
+    });
+  }
+
+  const allowedTech = extractMatchedTechnologies(allowedCorpus);
+  const outputTech = extractMatchedTechnologies(outputProse);
+  let inventedTechCount = 0;
+  for (const tech of outputTech) {
+    if (!allowedTech.has(tech)) {
+      inventedTechCount += 1;
+    }
+  }
+  if (inventedTechCount > 0) {
+    failures.push({
+      rule: "INVENTED_TECHNOLOGY",
+      detail: `${inventedTechCount} named technology/framework term(s) absent from input and context blocks`,
+      count: inventedTechCount,
+    });
+  }
+
+  // 4. Length cap check per complexity (accounting for protected payload bytes)
+  const protectedBytes = protectedPrompt.entries.reduce(
+    (sum, e) => sum + e.original.length,
+    0
+  );
+  const maxLengthChars = computeMaxLengthChars(
+    taskSpec.complexity,
+    originalInput.length,
+    protectedBytes
+  );
+  const lengthChars = restore.restoredText.length;
+
+  if (lengthChars > maxLengthChars) {
+    failures.push({
+      rule: "LENGTH_CAP_EXCEEDED",
+      detail: `Output length ${lengthChars} exceeds ${taskSpec.complexity} cap ${maxLengthChars}`,
+      count: lengthChars - maxLengthChars,
+    });
+  }
+
+  return {
+    ok: failures.length === 0,
+    restoredOutput: restore.restoredText,
+    failures,
+    lengthChars,
+    maxLengthChars,
+  };
+}
