@@ -279,6 +279,7 @@ export function formatUsageLog(telemetry: EngineRequestTelemetry): string {
     event: "engine_usage",
     requestId: telemetry.requestId,
     engine: telemetry.engine,
+    path: telemetry.engine,
     mode: telemetry.mode,
     inputTokens: telemetry.totalInputTokens,
     outputTokens: telemetry.totalOutputTokens,

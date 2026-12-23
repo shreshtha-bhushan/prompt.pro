@@ -897,8 +897,20 @@ const PromptDatabase = {
 const UPGRADE_CACHE_MAX = 64;
 const upgradeResultCache = new Map();
 
-function upgradeCacheKey(text, strategy, tone, noFluff, lowTokenEnabled) {
-  return `${strategy}\0${tone == null ? '' : String(tone)}\0${noFluff}\0${lowTokenEnabled}\0${text}`;
+function upgradeCacheKey(text, strategy, tone, noFluff, lowTokenEnabled, contextBlocks, siteId) {
+  const ctxKey = Array.isArray(contextBlocks)
+    ? contextBlocks.map((b) => `${b?.title || ''}:${b?.content || ''}`).join('\x01')
+    : '';
+  return `${siteId || ''}\0${strategy}\0${tone == null ? '' : String(tone)}\0${noFluff}\0${lowTokenEnabled}\0${ctxKey}\0${text}`;
+}
+
+function appendContextBlocksForFallback(text, contextBlocks) {
+  if (!Array.isArray(contextBlocks) || contextBlocks.length === 0) return text;
+  const blocksText = contextBlocks
+    .filter((b) => b && typeof b.content === 'string' && b.content.trim().length > 0)
+    .map((b) => `[Context: ${b.title || 'Context'}]\n${b.content}`)
+    .join('\n\n');
+  return blocksText ? `${String(text || '').trim()}\n\n${blocksText}` : text;
 }
 
 function cacheUpgradeGet(key) {
@@ -1347,7 +1359,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // ─────────────────────────────────────────────────────────────
 
   if (message.type === 'UPGRADE_PROMPT') {
-    const { text, siteId, strategy = 'enhance', tone = null } = message.payload || {};
+    const {
+      text,
+      siteId,
+      strategy = 'enhance',
+      tone = null,
+      style = null,
+      contextBlocks = []
+    } = message.payload || {};
 
     if (!text || typeof text !== 'string' || text.trim().length === 0) {
       sendResponse({ error: 'EMPTY', message: 'Please type a prompt first' });
@@ -1358,6 +1377,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ error: 'TOO_LONG', message: 'Prompt too long (max 10,000 characters)' });
       return true;
     }
+
+    const safeContextBlocks = Array.isArray(contextBlocks)
+      ? contextBlocks
+          .filter((b) => b && typeof b.content === 'string' && b.content.trim().length > 0)
+          .slice(0, 10)
+          .map((b) => ({
+            title: String(b.title || 'Context').slice(0, 200),
+            content: String(b.content).slice(0, 4000)
+          }))
+      : [];
 
     const beforeScore = scorePrompt(text);
     const analysis = analyzePrompt(text);
@@ -1374,8 +1403,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const noFluff = settings.noFluff !== false;
       const lowTokenEnabled = !!settings.lowTokenEnabled;
       const apiBase = session.apiBase || 'https://prompt-pro-liart.vercel.app';
+      const fallbackText = appendContextBlocksForFallback(text, safeContextBlocks);
 
-      const cKey = upgradeCacheKey(text, strategy, tone, noFluff, lowTokenEnabled);
+      const cKey = upgradeCacheKey(text, strategy, tone, noFluff, lowTokenEnabled, safeContextBlocks, siteId);
       const cached = cacheUpgradeGet(cKey);
       if (cached) {
         sendResponse(cached);
@@ -1409,6 +1439,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             text: text,
             strategy: strategy,
             tone: tone,
+            style: style,
+            site: siteId || null,
+            contextBlocks: safeContextBlocks,
             lowTokenEnabled: lowTokenEnabled,
             noFluff: noFluff,
             mode: selectedMode
@@ -1423,10 +1456,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               try {
                 response = await fetch('https://prompt-pro-liart.vercel.app/api/upgrade', { method: 'POST', headers, body });
               } catch (_fbErr) {
-                return { text: fallbackLocal(text, strategy, tone, lowTokenEnabled), isLlmApi: false };
+                return { text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' };
               }
             } else {
-              return { text: fallbackLocal(text, strategy, tone, lowTokenEnabled), isLlmApi: false };
+              return { text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' };
             }
           }
 
@@ -1447,14 +1480,35 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }
           }
 
+          // Never silently swallow auth/billing/tier/rate-limit errors behind local fallback
+          if ([401, 402, 403, 429].includes(response.status)) {
+            const errPayload = await response.json().catch(() => ({}));
+            const defaultMsgs = {
+              401: 'Please sign in to PromptPro to optimize prompts.',
+              402: 'You are out of credits for this billing period.',
+              403: 'This optimization mode requires a higher plan tier.',
+              429: 'Rate limit reached. Please wait a moment and try again.'
+            };
+            return {
+              error: errPayload.code || errPayload.error || `HTTP_${response.status}`,
+              status: response.status,
+              message: errPayload.message || defaultMsgs[response.status],
+              balance: errPayload.balance,
+              required: errPayload.required,
+              requiredTier: errPayload.requiredTier,
+              retryAfter: errPayload.retryAfter,
+              path: 'error'
+            };
+          }
+
           if (!response.ok) {
             console.warn(`[PromptPro] API returned HTTP ${response.status}, gracefully falling back to local optimization engine`);
-            return { text: fallbackLocal(text, strategy, tone, lowTokenEnabled), isLlmApi: false, authFallback: response.status === 401 };
+            return { text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' };
           }
 
           const data = await response.json();
           if (!data.success && !data.rewritten) {
-            return { text: fallbackLocal(text, strategy, tone, lowTokenEnabled), isLlmApi: false };
+            return { text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' };
           }
           if (data.creditsBalance !== undefined) {
             chrome.storage.local.get(['entitlementSnapshot'], (snRes) => {
@@ -1469,21 +1523,40 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               }
             });
           }
-          return { text: data.rewritten, isLlmApi: true };
+          const resultPath = data.path === 'v4' ? 'v4' : 'legacy';
+          return { text: data.rewritten, isLlmApi: true, path: resultPath };
         })();
       } else {
         console.log('[PromptPro] Using local fallback engine (Pro Optimization disabled in settings)');
-        rewrittenPromise = Promise.resolve({ text: fallbackLocal(text, strategy, tone, lowTokenEnabled), isLlmApi: false });
+        rewrittenPromise = Promise.resolve({
+          text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled),
+          isLlmApi: false,
+          path: 'fallback'
+        });
       }
 
       Promise.all([rewrittenPromise, suggestionsPromise])
         .then(([rewrittenResult, suggestions]) => {
+          if (rewrittenResult && rewrittenResult.error) {
+            swTrack('optimization_failed', {
+              mode: selectedMode,
+              error_type: rewrittenResult.error,
+              status: rewrittenResult.status,
+              source: 'extension'
+            });
+            sendResponse(rewrittenResult);
+            return;
+          }
+
           const rewritten = (typeof rewrittenResult === 'object' && rewrittenResult !== null && 'text' in rewrittenResult)
             ? rewrittenResult.text
             : rewrittenResult;
           const isLlmApi = (typeof rewrittenResult === 'object' && rewrittenResult !== null && 'isLlmApi' in rewrittenResult)
             ? !!rewrittenResult.isLlmApi
             : false;
+          const resultPath = (typeof rewrittenResult === 'object' && rewrittenResult !== null && rewrittenResult.path)
+            ? rewrittenResult.path
+            : (isLlmApi ? 'legacy' : 'fallback');
           const afterScore = scorePrompt(rewritten);
           const diagnostics = getScoreDiagnostics(text, rewritten, beforeScore, afterScore);
 
@@ -1499,10 +1572,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             strategy,
             tone: tone || null,
             isLlmApi,
+            path: resultPath,
             applied: true
           };
+          console.log(`[PromptPro] Optimization completed via path=${resultPath} mode=${selectedMode}`);
           cacheUpgradeSet(cKey, payload);
-          swTrack('optimization_run', { mode: selectedMode, source: 'extension', is_local: !isLlmApi, strategy, tone });
+          swTrack('optimization_run', { mode: selectedMode, source: 'extension', is_local: !isLlmApi, path: resultPath, strategy, tone });
           sendResponse(payload);
         })
         .catch(err => {

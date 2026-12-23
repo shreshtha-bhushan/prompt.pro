@@ -32,13 +32,31 @@ export const DEFAULT_AUTOCOMPLETE_MODEL = "openrouter/free";
 
 /** Token caps applied across OpenRouter optimization requests */
 export const DEFAULT_MAX_TOKENS = 1024;
-export const HARD_MAX_TOKENS_CAP = 1536;
+export const HARD_MAX_TOKENS_CAP = 4096;
 
 export function capMaxTokens(requested?: number): number {
   if (typeof requested !== "number" || !Number.isFinite(requested) || requested <= 0) {
     return DEFAULT_MAX_TOKENS;
   }
   return Math.min(Math.floor(requested), HARD_MAX_TOKENS_CAP);
+}
+
+/**
+ * Size `max_tokens` proportionally to input character length so short prompts
+ * stay tightly capped while long prompts (up to 10,000 chars ≈ ~2,850 tokens)
+ * are not silently truncated at the 1024 default.
+ */
+export function sizeMaxTokensForInput(
+  inputChars: number,
+  options?: { extraBudget?: number; multiplier?: number; lowToken?: boolean }
+): number {
+  const chars = Math.max(0, Number.isFinite(inputChars) ? inputChars : 0);
+  const multiplier = options?.multiplier ?? 1.25;
+  const extraBudget = options?.extraBudget ?? 512;
+  const estimatedInputTokens = Math.ceil(chars / 3.5);
+  const desired = Math.ceil(estimatedInputTokens * multiplier) + extraBudget;
+  const floor = options?.lowToken ? 768 : DEFAULT_MAX_TOKENS;
+  return capMaxTokens(Math.max(floor, desired));
 }
 
 /** Approved paid picks (restored when TEMP_SINGLE_MODEL_OVERRIDE is null) */

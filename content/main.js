@@ -1140,10 +1140,10 @@
   // Background API
   // ═══════════════════════════════════════════════════════════
 
-  function requestRewrite(text, siteId, strategy, tone) {
+  function requestRewrite(text, siteId, strategy, tone, contextBlocks = [], style = null) {
     return new Promise((resolve, reject) => {
       chrome.runtime.sendMessage(
-        { type: 'UPGRADE_PROMPT', payload: { text, siteId, strategy, tone } },
+        { type: 'UPGRADE_PROMPT', payload: { text, siteId, strategy, tone, style, contextBlocks } },
         (response) => {
           if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
           else resolve(response);
@@ -2231,32 +2231,65 @@
     try {
       // V3: Use resolveEffectiveStyle() as canonical source — fixes Academic-vs-Professional mismatch
       const { tone: finalToneText, strategy: finalStrategy } = resolveEffectiveStyle(adapter);
-      let contextPayload = STATE.originalText;
+      const activeBlocks = (STATE.db && Array.isArray(STATE.db.contextBlocks))
+        ? STATE.db.contextBlocks
+            .filter(b => b && b.active && typeof b.content === 'string' && b.content.trim().length > 0)
+            .map(b => ({ title: b.title || 'Context', content: b.content }))
+        : [];
 
-      // Append active context blocks
-      if (STATE.db && STATE.db.contextBlocks) {
-        const activeBlocks = STATE.db.contextBlocks.filter(b => b.active);
-        if (activeBlocks.length > 0) {
-          const blocksText = activeBlocks.map(b => `[Context: ${b.title}]\n${b.content}`).join('\n\n');
-          contextPayload = contextPayload.trim() + '\n\n' + blocksText;
-        }
-      }
-
-      let result = await requestRewrite(contextPayload, adapter.siteId, finalStrategy, finalToneText);
+      // Send contextBlocks separately (V4 uses them as structured context; legacy appends server-side)
+      let result = await requestRewrite(
+        STATE.originalText,
+        adapter.siteId,
+        finalStrategy,
+        finalToneText,
+        activeBlocks
+      );
 
       // Stale check
       if (requestId !== previewRequestId) return;
 
+      // Never silently replace auth/credits/tier/rate-limit errors with local fallback
+      if (result && [401, 402, 403, 429].includes(result.status)) {
+        const badgeLabels = {
+          401: 'Sign In Required',
+          402: 'Out of Credits',
+          403: 'Plan Required',
+          429: 'Rate Limited'
+        };
+        const badgeEl = document.getElementById('promptpro-change-summary-badge');
+        if (badgeEl) {
+          badgeEl.textContent = badgeLabels[result.status] || 'Error';
+          badgeEl.title = result.message || 'Request could not be completed';
+        }
+        const summaryTextEl = document.getElementById('promptpro-change-summary-text');
+        if (summaryTextEl) {
+          summaryTextEl.textContent = result.message || 'Request failed.';
+        }
+        previewElement.setAttribute('contenteditable', 'false');
+        previewElement.textContent = result.message || 'Optimization unavailable. Please check your account and try again.';
+        STATE.currentRewrite = null;
+        applyBtn.disabled = true;
+        showToast(result.message || 'Optimization unavailable', 'error');
+        return;
+      }
+
       if (result.error || !result.rewritten) {
         console.warn('[PromptPro] Optimization request returned error, applying resilient local synthesis fallback:', result.error || result.message);
-        const localRewritten = synthesizeLocalUpgrade(contextPayload, finalStrategy, finalToneText, !!STATE.settings?.lowTokenEnabled, STATE.settings?.noFluff !== false);
+        let fallbackInput = STATE.originalText;
+        if (activeBlocks.length > 0) {
+          const blocksText = activeBlocks.map(b => `[Context: ${b.title}]\n${b.content}`).join('\n\n');
+          fallbackInput = fallbackInput.trim() + '\n\n' + blocksText;
+        }
+        const localRewritten = synthesizeLocalUpgrade(fallbackInput, finalStrategy, finalToneText, !!STATE.settings?.lowTokenEnabled, STATE.settings?.noFluff !== false);
         const bScore = scorePromptClient(STATE.originalText);
         const aScore = scorePromptClient(localRewritten);
         result = {
           rewritten: localRewritten,
           original: STATE.originalText,
           score: { before: bScore, after: aScore },
-          isLlmApi: false
+          isLlmApi: false,
+          path: 'fallback'
         };
       }
       applyBtn.disabled = false;
@@ -2268,12 +2301,15 @@
       // Update engine truth indicator badge in change summary bar
       const badgeEl = document.getElementById('promptpro-change-summary-badge');
       if (badgeEl) {
-        if (result.isLlmApi) {
+        if (result.path === 'v4') {
+          badgeEl.textContent = 'V4 Engine';
+          badgeEl.title = 'Optimized via PromptPro V4 engine';
+        } else if (result.isLlmApi) {
           badgeEl.textContent = 'Frontier AI';
-          badgeEl.title = 'Optimized via backend LLM API';
+          badgeEl.title = 'Optimized via backend LLM API (legacy)';
         } else {
           badgeEl.textContent = 'Default Engine';
-          badgeEl.title = 'Optimized via local heuristic engine (free offline fallback)';
+          badgeEl.title = 'Optimized via local heuristic engine (fallback)';
         }
       }
 
@@ -2657,6 +2693,14 @@
 
       let result = await requestRewrite(refinementPrompt, adapter.siteId, finalStrategy, finalToneText);
 
+      if (result && [401, 402, 403, 429].includes(result.status)) {
+        if (summaryTextEl) {
+          summaryTextEl.textContent = result.message || 'Refinement unavailable.';
+        }
+        showToast(result.message || 'Refinement unavailable.', 'error');
+        return;
+      }
+
       if (result.error || !result.rewritten) {
         console.warn('[PromptPro] Refinement request returned error, applying local fallback:', result.error || result.message);
         let fallbackRewritten = currentText;
@@ -2672,7 +2716,9 @@
         result = {
           rewritten: fallbackRewritten,
           original: STATE.originalText,
-          score: { before: bScore, after: aScore }
+          score: { before: bScore, after: aScore },
+          isLlmApi: false,
+          path: 'fallback'
         };
       }
 
@@ -2682,12 +2728,15 @@
       // Update engine truth indicator badge in change summary bar
       const badgeEl = document.getElementById('promptpro-change-summary-badge');
       if (badgeEl) {
-        if (result.isLlmApi) {
+        if (result.path === 'v4') {
+          badgeEl.textContent = 'V4 Engine';
+          badgeEl.title = 'Optimized via PromptPro V4 engine';
+        } else if (result.isLlmApi) {
           badgeEl.textContent = 'Frontier AI';
-          badgeEl.title = 'Optimized via backend LLM API';
+          badgeEl.title = 'Optimized via backend LLM API (legacy)';
         } else {
           badgeEl.textContent = 'Default Engine';
-          badgeEl.title = 'Optimized via local heuristic engine (free offline fallback)';
+          badgeEl.title = 'Optimized via local heuristic engine (fallback)';
         }
       }
 

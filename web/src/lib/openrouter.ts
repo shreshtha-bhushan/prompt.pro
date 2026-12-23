@@ -33,6 +33,7 @@ export interface OpenRouterSuccess {
   content: string;
   model: string;
   requestId: string;
+  finishReason?: string;
   usage?: OpenRouterUsage;
   latencyMs?: number;
 }
@@ -144,7 +145,24 @@ export async function callOpenRouter(
 
       // Parse successful response
       const data = await response.json();
-      const content = data.choices?.[0]?.message?.content;
+      const choice = data.choices?.[0];
+      const finishReason: string | undefined =
+        typeof choice?.finish_reason === "string"
+          ? choice.finish_reason
+          : undefined;
+      const content = choice?.message?.content;
+
+      // Never return or charge for truncated output (do not retry same cap)
+      if (finishReason === "length") {
+        return {
+          ok: false,
+          status: 502,
+          code: "OPT_TRUNCATED",
+          message: "AI provider output was cut off before completion.",
+          model: payload.model,
+          requestId,
+        };
+      }
 
       if (!content || typeof content !== "string" || content.trim().length === 0) {
         lastError = {
@@ -195,6 +213,7 @@ export async function callOpenRouter(
         content: cleaned,
         model: payload.model,
         requestId,
+        finishReason,
         usage,
         latencyMs: Date.now() - attemptStart,
       };

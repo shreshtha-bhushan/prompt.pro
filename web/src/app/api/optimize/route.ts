@@ -35,8 +35,9 @@ import { optimizeSchema } from "@/lib/validations/api";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
 import { resolveRequestId, logPrefix } from "@/lib/request-id";
 import { callOpenRouter } from "@/lib/openrouter";
-import { getModelForMode } from "@/lib/models";
+import { getModelForMode, sizeMaxTokensForInput } from "@/lib/models";
 import { SPEND_REASON_BY_MODE, createRefundGuard } from "@/lib/credits";
+import { createUsageRecord, formatUsageLog, summarizeUsage } from "@/lib/engine/types";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -309,11 +310,29 @@ export async function POST(request: NextRequest) {
     }
 
     // ── 8. Success Response ───────────────────────────────────
+    const usageStep = createUsageRecord({
+      step: "legacy_optimize",
+      model: optimizationResult.model,
+      inputTokens: optimizationResult.usage?.inputTokens ?? 0,
+      outputTokens: optimizationResult.usage?.outputTokens ?? 0,
+      latencyMs: optimizationResult.latencyMs ?? 0,
+    });
+    console.log(
+      formatUsageLog(
+        summarizeUsage({
+          requestId,
+          mode,
+          engine: "legacy",
+          steps: [usageStep],
+        })
+      )
+    );
+
     const posthog = getPostHogClient();
     posthog.capture({
       distinctId: userId,
       event: "optimization_run",
-      properties: { mode, credits_balance: newBalance, cost, source: "api", requestId },
+      properties: { mode, path: "legacy", credits_balance: newBalance, cost, source: "api", requestId },
     });
     await shutdownPosthog();
 
@@ -324,6 +343,7 @@ export async function POST(request: NextRequest) {
         result: optimizationResult.content,
         rewritten: optimizationResult.content,
         creditsBalance: newBalance,
+        path: "legacy",
         requestId,
       },
       { headers: corsHeaders }
@@ -376,6 +396,7 @@ SECURITY & EXECUTION RULES:
         { role: "user", content: userContent },
       ],
       temperature: 0.3,
+      max_tokens: sizeMaxTokensForInput(prompt.length),
     },
     requestId,
     { maxRetries: 1, timeoutMs: 11000 }

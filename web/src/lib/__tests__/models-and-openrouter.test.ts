@@ -9,6 +9,7 @@ import {
   capMaxTokens,
   getModelForMode,
   isAutocompleteEnabled,
+  sizeMaxTokensForInput,
 } from "../models.ts";
 import { callOpenRouter } from "../openrouter.ts";
 
@@ -56,6 +57,13 @@ describe("models configuration", () => {
     assert.equal(capMaxTokens(256), 256);
     assert.equal(capMaxTokens(99999), HARD_MAX_TOKENS_CAP);
   });
+
+  it("sizes max_tokens upward for long 10,000-character prompts", () => {
+    assert.equal(sizeMaxTokensForInput(100), DEFAULT_MAX_TOKENS);
+    const sizedLong = sizeMaxTokensForInput(10_000);
+    assert.ok(sizedLong > 3000, `Expected >3000 for 10k chars, got ${sizedLong}`);
+    assert.ok(sizedLong <= HARD_MAX_TOKENS_CAP);
+  });
 });
 
 describe("callOpenRouter 429 & max_tokens behavior", () => {
@@ -94,6 +102,50 @@ describe("callOpenRouter 429 & max_tokens behavior", () => {
       }
       assert.equal(calls, 1);
       assert.equal(sentMaxTokens, HARD_MAX_TOKENS_CAP);
+    } finally {
+      globalThis.fetch = prevFetch;
+      if (prevKey === undefined) delete process.env.OPENROUTER_API_KEY;
+      else process.env.OPENROUTER_API_KEY = prevKey;
+    }
+  });
+
+  it("treats finish_reason='length' as OPT_TRUNCATED failure without retrying", async () => {
+    const prevKey = process.env.OPENROUTER_API_KEY;
+    const prevFetch = globalThis.fetch;
+    process.env.OPENROUTER_API_KEY = "test-key";
+
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              finish_reason: "length",
+              message: { content: "Cut off mid-senten" },
+            },
+          ],
+          usage: { prompt_tokens: 100, completion_tokens: 1024, total_tokens: 1124 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const res = await callOpenRouter(
+        {
+          model: "google/gemma-4-31b-it:free",
+          messages: [{ role: "user", content: "hi" }],
+        },
+        "req-test-trunc",
+        { maxRetries: 2, timeoutMs: 5000 }
+      );
+      assert.equal(res.ok, false);
+      if (!res.ok) {
+        assert.equal(res.status, 502);
+        assert.equal(res.code, "OPT_TRUNCATED");
+      }
+      assert.equal(calls, 1);
     } finally {
       globalThis.fetch = prevFetch;
       if (prevKey === undefined) delete process.env.OPENROUTER_API_KEY;

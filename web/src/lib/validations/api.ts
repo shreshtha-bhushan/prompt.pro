@@ -1,4 +1,11 @@
 import { z } from "zod";
+import {
+  ContextBlockSchema,
+  MAX_CONTEXT_BLOCKS,
+  MAX_STYLE_LENGTH,
+  MAX_TONE_LENGTH,
+  MAX_TOTAL_CONTEXT_LENGTH,
+} from "../engine/types.ts";
 
 // ── Array Length Constants ─────────────────────────────────────
 export const MAX_SYNC_HISTORY_ITEMS = 500;
@@ -6,6 +13,7 @@ export const MAX_SYNC_LIBRARY_ITEMS = 500;
 export const MAX_SYNC_CONTEXT_ITEMS = 500;
 export const MAX_PROMPT_LENGTH = 10000;
 export const MAX_SNIPPET_CONTENT_LENGTH = 20000;
+export const MAX_SITE_LENGTH = 64;
 
 // ── /api/optimize Schema ───────────────────────────────────────
 export const optimizeSchema = z.object({
@@ -26,8 +34,25 @@ export const upgradeSchema = z.object({
     .string({ message: "text is required" })
     .min(1, "prompt text cannot be empty")
     .max(MAX_PROMPT_LENGTH, `prompt text cannot exceed ${MAX_PROMPT_LENGTH} characters`),
-  strategy: z.string().optional().default("enhance"),
-  tone: z.string().max(50).nullable().optional(),
+  strategy: z.string().max(64).optional().default("enhance"),
+  tone: z.string().max(MAX_TONE_LENGTH).nullable().optional(),
+  style: z.string().max(MAX_STYLE_LENGTH).nullable().optional(),
+  site: z.string().max(MAX_SITE_LENGTH).nullable().optional(),
+  contextBlocks: z
+    .array(ContextBlockSchema)
+    .max(
+      MAX_CONTEXT_BLOCKS,
+      `contextBlocks cannot exceed ${MAX_CONTEXT_BLOCKS} items`
+    )
+    .refine(
+      (blocks) =>
+        blocks.reduce((sum, b) => sum + b.content.length, 0) <=
+        MAX_TOTAL_CONTEXT_LENGTH,
+      {
+        message: `Combined contextBlocks content cannot exceed ${MAX_TOTAL_CONTEXT_LENGTH} characters`,
+      }
+    )
+    .optional(),
   lowTokenEnabled: z.boolean().optional().default(false),
   noFluff: z.boolean().optional().default(true),
   mode: z.enum(["quick", "advanced", "max"]).optional(),
