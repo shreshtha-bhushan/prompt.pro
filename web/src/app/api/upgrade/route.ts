@@ -33,6 +33,7 @@ import { upgradeSchema } from "@/lib/validations/api";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
 import { resolveRequestId, logPrefix } from "@/lib/request-id";
 import { callOpenRouter } from "@/lib/openrouter";
+import { getModelForMode } from "@/lib/models";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -296,13 +297,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const modelMap: Record<OptimizationMode, string> = {
-    quick: process.env.OPENROUTER_MODEL || "google/gemma-4-26b-a4b-it:free",
-    advanced: "anthropic/claude-3.5-sonnet",
-    max: "openai/gpt-4o",
-  };
-
-  const selectedModel = modelMap[mode] || process.env.OPENROUTER_MODEL || "google/gemma-4-26b-a4b-it:free";
+  const selectedModel = getModelForMode(mode);
 
   let systemPrompt = `You are PromptPro, an expert prompt engineering AI. Your job is to rewrite and optimize the user's input prompt based on their requested strategy.
 
