@@ -10,7 +10,6 @@ const Heatmap = dynamic(() => import("@/components/ui/heatmap"), {
 interface WorkspaceHeroProps {
   displayName: string
   totalUpgrades?: number
-  avgScoreLift?: number
   latestPrompt?: {
     upgraded_prompt?: string
     source?: string

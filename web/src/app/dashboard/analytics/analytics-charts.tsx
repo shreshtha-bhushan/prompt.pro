@@ -144,6 +144,8 @@ export function AnalyticsCharts({ logs }: { logs: OptimizationLog[] }) {
 
     let totalBefore = 0
     let totalAfter = 0
+    let scoredCount = 0
+    let scoredBeforeCount = 0
     let acceptedFirstTime = 0
     const appCounts = new Map<string, number>()
     const stratCounts = new Map<string, number>()
@@ -151,12 +153,27 @@ export function AnalyticsCharts({ logs }: { logs: OptimizationLog[] }) {
     const scoreDist = { tier90: 0, tier80: 0, tier70: 0, tier60: 0 }
 
     dataToUse.forEach((log) => {
-      const before = log.score_before || 58
-      const after = log.score_after || 67
-      totalBefore += before
-      totalAfter += after
+      const hasBefore = typeof log.score_before === "number" && log.score_before > 0
+      const hasAfter = typeof log.score_after === "number" && log.score_after > 0
+      if (hasBefore) {
+        totalBefore += log.score_before!
+        scoredBeforeCount += 1
+      }
+      if (hasAfter) {
+        const after = log.score_after!
+        totalAfter += after
+        scoredCount += 1
 
-      if (after >= 85 || (after - before >= 8)) acceptedFirstTime += 1
+        if (after >= 85 || (hasBefore && after - log.score_before! >= 8)) {
+          acceptedFirstTime += 1
+        }
+
+        // Score distribution
+        if (after >= 90) scoreDist.tier90 += 1
+        else if (after >= 80) scoreDist.tier80 += 1
+        else if (after >= 70) scoreDist.tier70 += 1
+        else scoreDist.tier60 += 1
+      }
 
       // App counts
       const appName = formatSiteName(log.site)
@@ -173,18 +190,13 @@ export function AnalyticsCharts({ logs }: { logs: OptimizationLog[] }) {
       let dayIdx = d.getDay() - 1 // 0 = Monday
       if (dayIdx === -1) dayIdx = 6
       if (dayIdx >= 0 && dayIdx < 7) dayOfWeekCounts[dayIdx] += 1
-
-      // Score distribution
-      if (after >= 90) scoreDist.tier90 += 1
-      else if (after >= 80) scoreDist.tier80 += 1
-      else if (after >= 70) scoreDist.tier70 += 1
-      else scoreDist.tier60 += 1
     })
 
-    const avgBefore = Math.round(totalBefore / count) || 58
-    const avgAfter = Math.round(totalAfter / count) || 67
-    const avgLift = avgAfter - avgBefore || 9
-    const successRate = Math.round((acceptedFirstTime / count) * 100) || 91
+    const hasScoreData = scoredCount > 0
+    const avgBefore = scoredBeforeCount > 0 ? Math.round(totalBefore / scoredBeforeCount) : null
+    const avgAfter = scoredCount > 0 ? Math.round(totalAfter / scoredCount) : null
+    const avgLift = avgBefore !== null && avgAfter !== null ? avgAfter - avgBefore : null
+    const successRate = scoredCount > 0 ? Math.round((acceptedFirstTime / scoredCount) * 100) : null
 
     // Time & session equivalents
     const totalMinutesSaved = Math.round(count * 4.5)
@@ -255,20 +267,15 @@ export function AnalyticsCharts({ logs }: { logs: OptimizationLog[] }) {
       fill: idx === timeTrendRaw.length - 1 ? "#30D158" : "rgba(255,255,255,0.22)",
     }))
 
-    // Quality distribution chart
+    // Quality distribution chart (empty when no scored logs exist)
     const qualityDist =
-      dataToUse.length === 0
-        ? [
-            { range: "90–100", count: 12, pct: 58 },
-            { range: "80–90", count: 6, pct: 28 },
-            { range: "70–80", count: 2, pct: 10 },
-            { range: "60–70", count: 1, pct: 4 },
-          ]
+      scoredCount === 0
+        ? []
         : [
-            { range: "90–100", count: scoreDist.tier90, pct: Math.round((scoreDist.tier90 / count) * 100) },
-            { range: "80–90", count: scoreDist.tier80, pct: Math.round((scoreDist.tier80 / count) * 100) },
-            { range: "70–80", count: scoreDist.tier70, pct: Math.round((scoreDist.tier70 / count) * 100) },
-            { range: "60–70", count: scoreDist.tier60, pct: Math.round((scoreDist.tier60 / count) * 100) },
+            { range: "90–100", count: scoreDist.tier90, pct: Math.round((scoreDist.tier90 / scoredCount) * 100) },
+            { range: "80–90", count: scoreDist.tier80, pct: Math.round((scoreDist.tier80 / scoredCount) * 100) },
+            { range: "70–80", count: scoreDist.tier70, pct: Math.round((scoreDist.tier70 / scoredCount) * 100) },
+            { range: "60–70", count: scoreDist.tier60, pct: Math.round((scoreDist.tier60 / scoredCount) * 100) },
           ]
 
     // Tokens & Typing avoided
@@ -277,6 +284,7 @@ export function AnalyticsCharts({ logs }: { logs: OptimizationLog[] }) {
 
     return {
       count,
+      hasScoreData,
       avgBefore,
       avgAfter,
       avgLift,
@@ -294,23 +302,31 @@ export function AnalyticsCharts({ logs }: { logs: OptimizationLog[] }) {
     }
   }, [filteredLogs, logs])
 
-  // Quality Over Time AreaChart Data
+  // Quality Over Time AreaChart Data (real scored logs only; empty state if none)
   const evolutionData = useMemo(() => {
     const dataToUse = filteredLogs.length > 0 ? filteredLogs : logs
-    const sorted = [...dataToUse].sort(
-      (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-    )
+    const scored = dataToUse
+      .filter(
+        (log) =>
+          typeof log.score_before === "number" &&
+          log.score_before > 0 &&
+          typeof log.score_after === "number" &&
+          log.score_after > 0
+      )
+      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+
+    if (scored.length === 0) return []
 
     const dayMap = new Map<string, { date: string; totalBefore: number; totalAfter: number; count: number }>()
-    sorted.forEach((log) => {
+    scored.forEach((log) => {
       const d = new Date(log.created_at)
       const label = d.toLocaleDateString("en-US", { month: "short", day: "numeric" })
       if (!dayMap.has(label)) {
         dayMap.set(label, { date: label, totalBefore: 0, totalAfter: 0, count: 0 })
       }
       const entry = dayMap.get(label)!
-      entry.totalBefore += log.score_before || 58
-      entry.totalAfter += log.score_after || 67
+      entry.totalBefore += log.score_before!
+      entry.totalAfter += log.score_after!
       entry.count += 1
     })
 
@@ -320,28 +336,21 @@ export function AnalyticsCharts({ logs }: { logs: OptimizationLog[] }) {
       score_after: Math.round(item.totalAfter / item.count),
     }))
 
-    if (arr.length < 3 && sorted.length >= 3) {
-      const step = Math.max(1, Math.floor(sorted.length / 6))
+    if (arr.length < 3 && scored.length >= 3) {
+      const step = Math.max(1, Math.floor(scored.length / 6))
       const points = []
-      for (let i = 0; i < sorted.length; i += step) {
-        const item = sorted[i]
+      for (let i = 0; i < scored.length; i += step) {
+        const item = scored[i]
         points.push({
           date: `Prompt #${i + 1}`,
-          score_before: item.score_before || 58,
-          score_after: item.score_after || 67,
+          score_before: item.score_before!,
+          score_after: item.score_after!,
         })
       }
       if (points.length >= 3) return points
     }
 
-    if (arr.length > 0) return arr
-    return [
-      { date: "Apr 7", score_before: 58, score_after: 86 },
-      { date: "Apr 14", score_before: 61, score_after: 88 },
-      { date: "Apr 21", score_before: 64, score_after: 90 },
-      { date: "Apr 28", score_before: 62, score_after: 91 },
-      { date: "May 5", score_before: 65, score_after: 92 },
-    ]
+    return arr
   }, [filteredLogs, logs])
 
   return (
@@ -461,19 +470,23 @@ export function AnalyticsCharts({ logs }: { logs: OptimizationLog[] }) {
           <div className="rounded-[18px] border border-white/[0.05] bg-[#131313] p-5 flex flex-col justify-between h-[152px] transition-all duration-[160ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] hover:border-white/[0.12] hover:-translate-y-[1px]">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[13px] font-medium text-[#A1A1AA]">Average Quality Score</span>
-              <span className="min-w-[96px] inline-flex items-center justify-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-[#30D158]/[0.12] text-[#30D158] border border-[#30D158]/[0.2]">
-                <ArrowUpRight className="w-3.5 h-3.5" />
-                <span>↑ +{stats.avgLift} baseline</span>
-              </span>
+              {stats.avgLift !== null && (
+                <span className="min-w-[96px] inline-flex items-center justify-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-[#30D158]/[0.12] text-[#30D158] border border-[#30D158]/[0.2]">
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                  <span>{stats.avgLift >= 0 ? `+${stats.avgLift}` : stats.avgLift} baseline</span>
+                </span>
+              )}
             </div>
             <div className="my-1 flex items-baseline gap-2">
               <span className="text-[44px] font-semibold tracking-tight text-[#FFFFFF] font-sans leading-none">
-                {stats.avgAfter}
+                {stats.avgAfter !== null ? stats.avgAfter : "—"}
               </span>
-              <span className="text-[15px] font-medium text-[#71717A] font-mono">/ 100</span>
+              {stats.avgAfter !== null && (
+                <span className="text-[15px] font-medium text-[#71717A] font-mono">/ 100</span>
+              )}
             </div>
             <div className="text-[12px] text-[#71717A] truncate">
-              Average optimized score
+              {stats.avgAfter !== null ? "Average optimized score" : "No scored prompts yet"}
             </div>
           </div>
 
@@ -481,18 +494,14 @@ export function AnalyticsCharts({ logs }: { logs: OptimizationLog[] }) {
           <div className="rounded-[18px] border border-white/[0.05] bg-[#131313] p-5 flex flex-col justify-between h-[152px] transition-all duration-[160ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] hover:border-white/[0.12] hover:-translate-y-[1px]">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[13px] font-medium text-[#A1A1AA]">Success Rate</span>
-              <span className="min-w-[96px] inline-flex items-center justify-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-[#30D158]/[0.12] text-[#30D158] border border-[#30D158]/[0.2]">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>↑ +4% period</span>
-              </span>
             </div>
             <div className="my-1">
               <span className="text-[44px] font-semibold tracking-tight text-[#FFFFFF] font-sans leading-none">
-                {stats.successRate}%
+                {stats.successRate !== null ? `${stats.successRate}%` : "—"}
               </span>
             </div>
             <div className="text-[12px] text-[#71717A] truncate">
-              Accepted without editing
+              {stats.successRate !== null ? "Accepted without editing" : "No scored prompts yet"}
             </div>
           </div>
 
@@ -577,26 +586,35 @@ export function AnalyticsCharts({ logs }: { logs: OptimizationLog[] }) {
               </div>
             </div>
 
-            <ChartContainer config={scoreEvolutionConfig} className="h-[180px] w-full aspect-auto">
-              <AreaChart data={evolutionData} margin={{ top: 8, right: 10, left: -22, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="fillAfter" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#FFFFFF" stopOpacity={0.16} />
-                    <stop offset="95%" stopColor="#FFFFFF" stopOpacity={0.0} />
-                  </linearGradient>
-                  <linearGradient id="fillBefore" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#64748b" stopOpacity={0.12} />
-                    <stop offset="95%" stopColor="#64748b" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" vertical={false} />
-                <XAxis dataKey="date" stroke="rgba(255,255,255,0.35)" fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis domain={[40, 100]} stroke="rgba(255,255,255,0.35)" fontSize={11} tickLine={false} axisLine={false} />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                <Area type="monotone" dataKey="score_after" stroke="#FFFFFF" strokeWidth={2.5} fillOpacity={1} fill="url(#fillAfter)" dot={{ fill: "#FFFFFF", r: 3, strokeWidth: 0 }} activeDot={{ fill: "#30D158", r: 5, stroke: "#131313", strokeWidth: 2 }} animationDuration={300} />
-                <Area type="monotone" dataKey="score_before" stroke="#64748b" strokeWidth={2} fillOpacity={1} fill="url(#fillBefore)" dot={{ fill: "#64748b", r: 2.5, strokeWidth: 0 }} activeDot={{ fill: "#A1A1AA", r: 4 }} animationDuration={300} />
-              </AreaChart>
-            </ChartContainer>
+            {evolutionData.length === 0 ? (
+              <div className="h-[180px] w-full flex flex-col items-center justify-center rounded-xl border border-dashed border-white/[0.08] bg-white/[0.015] text-center px-4">
+                <p className="text-[13px] font-medium text-white/70">No score history yet</p>
+                <p className="text-[12px] text-[#71717A] mt-1">
+                  Quality trends appear once prompts with verified scores are logged.
+                </p>
+              </div>
+            ) : (
+              <ChartContainer config={scoreEvolutionConfig} className="h-[180px] w-full aspect-auto">
+                <AreaChart data={evolutionData} margin={{ top: 8, right: 10, left: -22, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="fillAfter" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#FFFFFF" stopOpacity={0.16} />
+                      <stop offset="95%" stopColor="#FFFFFF" stopOpacity={0.0} />
+                    </linearGradient>
+                    <linearGradient id="fillBefore" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#64748b" stopOpacity={0.12} />
+                      <stop offset="95%" stopColor="#64748b" stopOpacity={0.0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" vertical={false} />
+                  <XAxis dataKey="date" stroke="rgba(255,255,255,0.35)" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis domain={[40, 100]} stroke="rgba(255,255,255,0.35)" fontSize={11} tickLine={false} axisLine={false} />
+                  <ChartTooltip content={<ChartTooltipContent />} />
+                  <Area type="monotone" dataKey="score_after" stroke="#FFFFFF" strokeWidth={2.5} fillOpacity={1} fill="url(#fillAfter)" dot={{ fill: "#FFFFFF", r: 3, strokeWidth: 0 }} activeDot={{ fill: "#30D158", r: 5, stroke: "#131313", strokeWidth: 2 }} animationDuration={300} />
+                  <Area type="monotone" dataKey="score_before" stroke="#64748b" strokeWidth={2} fillOpacity={1} fill="url(#fillBefore)" dot={{ fill: "#64748b", r: 2.5, strokeWidth: 0 }} activeDot={{ fill: "#A1A1AA", r: 4 }} animationDuration={300} />
+                </AreaChart>
+              </ChartContainer>
+            )}
           </div>
 
           {/* Chart 2: Daily Upgrades (Neutral gray bars + Green peak day - 3 Cols) */}
@@ -804,29 +822,40 @@ export function AnalyticsCharts({ logs }: { logs: OptimizationLog[] }) {
               <p className="text-[12px] text-[#71717A] mt-0.5">Post-optimization score breakdown</p>
             </div>
 
-            <div className="space-y-3 my-2">
-              {stats.qualityDist.map((tier, idx) => (
-                <div key={tier.range} className="space-y-1">
-                  <div className="flex items-center justify-between text-[13px] font-mono">
-                    <span className={idx === 0 ? "text-[#30D158] font-bold text-[14px] w-12" : "text-white/80 font-medium text-[13px] w-12"}>
-                      {tier.pct}%
-                    </span>
-                    <span className="text-white/80 font-medium flex-1">{tier.range}</span>
-                  </div>
-                  <div className="h-1.5 w-full bg-white/[0.06] rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-[160ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
-                        idx === 0 ? "bg-[#30D158]" : "bg-white/[0.25]"
-                      }`}
-                      style={{ width: `${tier.pct}%` }}
-                    />
-                  </div>
+            {stats.qualityDist.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center rounded-xl border border-dashed border-white/[0.08] bg-white/[0.015] text-center px-4 my-2">
+                <p className="text-[13px] font-medium text-white/70">No scored prompts yet</p>
+                <p className="text-[11px] text-[#71717A] mt-1">
+                  Distribution appears once scores are recorded.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="space-y-3 my-2">
+                  {stats.qualityDist.map((tier, idx) => (
+                    <div key={tier.range} className="space-y-1">
+                      <div className="flex items-center justify-between text-[13px] font-mono">
+                        <span className={idx === 0 ? "text-[#30D158] font-bold text-[14px] w-12" : "text-white/80 font-medium text-[13px] w-12"}>
+                          {tier.pct}%
+                        </span>
+                        <span className="text-white/80 font-medium flex-1">{tier.range}</span>
+                      </div>
+                      <div className="h-1.5 w-full bg-white/[0.06] rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-[160ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
+                            idx === 0 ? "bg-[#30D158]" : "bg-white/[0.25]"
+                          }`}
+                          style={{ width: `${tier.pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-            <div className="text-[12px] text-[#71717A] truncate">
-              {stats.qualityDist[0].pct + stats.qualityDist[1].pct}% of prompts score 80+ post-upgrade
-            </div>
+                <div className="text-[12px] text-[#71717A] truncate">
+                  {stats.qualityDist[0].pct + stats.qualityDist[1].pct}% of prompts score 80+ post-upgrade
+                </div>
+              </>
+            )}
           </div>
 
           {/* Visual Blocks Rewrite Reduction (Before = Dark, After = Slightly green - 4 Cols) */}
@@ -876,20 +905,29 @@ export function AnalyticsCharts({ logs }: { logs: OptimizationLog[] }) {
               <p className="text-[12px] text-[#71717A] mt-0.5">Average gain per prompt</p>
             </div>
 
-            <div className="flex flex-col items-center justify-center my-auto space-y-2.5">
-              <div className="text-[36px] font-semibold text-[#71717A] font-mono leading-none">
-                {stats.avgBefore}
-              </div>
+            {stats.avgBefore !== null && stats.avgAfter !== null && stats.avgLift !== null ? (
+              <div className="flex flex-col items-center justify-center my-auto space-y-2.5">
+                <div className="text-[36px] font-semibold text-[#71717A] font-mono leading-none">
+                  {stats.avgBefore}
+                </div>
 
-              <div className="flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#30D158]/[0.15] border border-[#30D158]/[0.3] text-[#30D158] font-mono text-[13px] font-semibold shadow-sm">
-                <ArrowDown className="w-3.5 h-3.5" />
-                <span>+{stats.avgLift}</span>
-              </div>
+                <div className="flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#30D158]/[0.15] border border-[#30D158]/[0.3] text-[#30D158] font-mono text-[13px] font-semibold shadow-sm">
+                  <ArrowDown className="w-3.5 h-3.5" />
+                  <span>{stats.avgLift >= 0 ? `+${stats.avgLift}` : stats.avgLift}</span>
+                </div>
 
-              <div className="text-[44px] font-semibold text-[#30D158] font-mono leading-none">
-                {stats.avgAfter}
+                <div className="text-[44px] font-semibold text-[#30D158] font-mono leading-none">
+                  {stats.avgAfter}
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center rounded-xl border border-dashed border-white/[0.08] bg-white/[0.015] text-center px-4 my-2">
+                <p className="text-[13px] font-medium text-white/70">No lift data yet</p>
+                <p className="text-[11px] text-[#71717A] mt-1">
+                  Before/after gains appear when prompts are scored.
+                </p>
+              </div>
+            )}
 
             <div className="text-[12px] text-[#71717A] truncate text-center">
               Direct structural clarity &amp; reasoning boost

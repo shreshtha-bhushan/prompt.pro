@@ -7,16 +7,14 @@ import { PromptProIcon } from "@/components/shared/PromptProIcon"
 interface StatCardsProps {
   todayCount: number
   totalUpgrades: number
-  avgScoreLift: number
-  avgAfterScore: number
+  avgAfterScore: number | null
   libraryCount: number
 }
 
 export function StatCards({
   todayCount = 0,
   totalUpgrades = 0,
-  avgScoreLift = 0,
-  avgAfterScore = 89,
+  avgAfterScore = null,
   libraryCount = 0
 }: StatCardsProps) {
   // Calculate time saved: ~4.5 minutes saved per prompt improved
@@ -43,11 +41,6 @@ export function StatCards({
           <span className="text-[40px] font-semibold tracking-tight text-white font-sans leading-none">
             {todayCount}
           </span>
-          {avgScoreLift > 0 && (
-            <span className="inline-flex items-center text-[13px] font-medium text-[--score-positive]">
-              ↑+{avgScoreLift} avg lift
-            </span>
-          )}
         </div>
         <div className="text-[13px] text-white/50 truncate relative z-10">
           {todayCount > 0
@@ -93,12 +86,16 @@ export function StatCards({
         </div>
         <div className="my-2 flex items-baseline gap-3 relative z-10">
           <span className="text-[40px] font-semibold tracking-tight text-white font-sans leading-none">
-            {avgAfterScore || 89}
+            {avgAfterScore !== null ? avgAfterScore : "—"}
           </span>
-          <span className="text-[13px] font-medium text-[--score-positive]">/ 100</span>
+          {avgAfterScore !== null && (
+            <span className="text-[13px] font-medium text-[--score-positive]">/ 100</span>
+          )}
         </div>
         <div className="text-[13px] text-white/50 truncate relative z-10">
-          Consistent clarity across all LLMs
+          {avgAfterScore !== null
+            ? "Consistent clarity across all LLMs"
+            : "No scored prompts yet"}
         </div>
       </div>
 

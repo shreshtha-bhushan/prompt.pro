@@ -52,7 +52,6 @@ export default async function DashboardHome() {
           <WorkspaceHero
             displayName={displayName}
             totalUpgrades={0}
-            avgScoreLift={31}
           />
           <EmptyState />
         </div>
@@ -60,20 +59,19 @@ export default async function DashboardHome() {
     )
   }
 
-  // Compute metrics
+  // Compute metrics (only average rows that actually have real scores)
   const totalUpgrades = upgrades.length
-  let totalLift = 0
-  let totalBefore = 0
   let totalAfter = 0
+  let scoredAfterCount = 0
 
   upgrades.forEach((u) => {
-    totalLift += (u.score_after || 0) - (u.score_before || 0)
-    totalBefore += u.score_before || 0
-    totalAfter += u.score_after || 0
+    if (typeof u.score_after === "number" && u.score_after > 0) {
+      totalAfter += u.score_after
+      scoredAfterCount += 1
+    }
   })
 
-  const avgScoreLift = Math.round(totalLift / (totalUpgrades || 1))
-  const avgAfterScore = Math.round(totalAfter / (totalUpgrades || 1))
+  const avgAfterScore = scoredAfterCount > 0 ? Math.round(totalAfter / scoredAfterCount) : null
 
   const todayStr = new Date().toISOString().split("T")[0]
   const todayItems = upgrades
@@ -125,7 +123,6 @@ export default async function DashboardHome() {
         <WorkspaceHero
           displayName={displayName}
           totalUpgrades={totalUpgrades}
-          avgScoreLift={avgScoreLift}
           latestPrompt={latestPrompt}
         />
 
@@ -133,7 +130,6 @@ export default async function DashboardHome() {
         <StatCards
           todayCount={todayItems.length}
           totalUpgrades={totalUpgrades}
-          avgScoreLift={avgScoreLift}
           avgAfterScore={avgAfterScore}
           libraryCount={libraryItems.length}
         />
