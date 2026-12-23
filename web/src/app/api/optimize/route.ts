@@ -172,6 +172,20 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  // ── 5b. Fail closed before spending credits if AI provider is unconfigured ──
+  if (!process.env.OPENROUTER_API_KEY) {
+    console.error(lp("OPENROUTER_API_KEY is not configured — aborting before credit deduction."));
+    return NextResponse.json(
+      {
+        error: "provider_not_configured",
+        message: "AI optimization service is temporarily unavailable.",
+        code: "PROVIDER_NOT_CONFIGURED",
+        requestId,
+      },
+      { status: 503, headers: corsHeaders }
+    );
+  }
+
   // ── 6. Transactional Credit Spend & Safe Refund Watchdog ──
   const cost = CREDIT_COSTS[mode];
   let newBalance = profile.credits_balance;
@@ -333,31 +347,6 @@ async function runOptimization(
   mode: OptimizationMode,
   requestId: string
 ): Promise<OpenRouterResult> {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    const lower = prompt.toLowerCase();
-    let role = "Senior Systems Architect & Technical Advisor";
-    let format = "Provide your response with well-commented code blocks, architecture rationale, and operational edge cases.";
-    let constraints = "Ensure all code adheres to modern best practices, includes error handling, and eliminates vulnerabilities.";
-
-    if (/\b(essay|article|write|story|blog|post|paragraph|summary|speech|letter|review)\b/.test(lower)) {
-      role = "Distinguished Academic Essayist, Literary Editor & Subject-Matter Scholar";
-      format = "Structure into: 1) Thesis statement & framing, 2) Thematic body arguments with analytical depth, 3) Critical perspectives & counterpoints, 4) Compelling, synthesis-driven conclusion.";
-      constraints = "Maintain intellectual rigor, academic vocabulary, coherent transitions, and avoid clichés or repetitive formulations.";
-    } else if (/\b(analyze|analysis|compare|difference|evaluate|pros and cons|benchmark|metric|audit)\b/.test(lower)) {
-      role = "Strategic Business Analyst & Quantitative Decision Architect";
-      format = "Present a comparative multi-dimensional analysis with scoring criteria, tradeoff matrices, and an executive recommendation summary.";
-      constraints = "Ground all claims in analytical rigor, highlight hidden assumptions, and address high-impact risks.";
-    }
-
-    return {
-      ok: true,
-      content: `**Role:**\n${role}\n\n**Task:**\nProvide an exhaustive, high-fidelity response optimized via PromptPro ${mode.toUpperCase()} engine:\n"${prompt}"\n\n**Output Format:**\n${format}\n\n**Quality Constraints:**\n${constraints}`,
-      model: "local-fallback",
-      requestId,
-    };
-  }
-
   const selectedModel = getModelForMode(mode);
 
   const systemPrompt = `You are PromptPro, an elite prompt engineering AI. Your job is to rewrite and optimize the user's input prompt into a high-performance, production-ready prompt.

@@ -49,55 +49,6 @@ function mapStrategyToMode(strategy?: string, requestedMode?: OptimizationMode):
   return "quick";
 }
 
-function synthesizePromptUpgrade(text: string, strategy?: string, tone?: string | null, lowTokenEnabled?: boolean, noFluff?: boolean): string {
-  const lower = text.toLowerCase();
-  
-  let role = "Senior Systems Architect & Technical Advisor";
-  let format = "Provide your response with well-commented code blocks, architecture rationale, and operational edge cases.";
-  let constraints = "Ensure all code adheres to modern best practices, includes error handling, and eliminates vulnerabilities.";
-  
-  if (/\b(essay|article|write|story|blog|post|paragraph|summary|speech|letter|review)\b/.test(lower)) {
-    role = "Distinguished Academic Essayist, Literary Editor & Subject-Matter Scholar";
-    format = "Structure into: 1) Thesis statement & framing, 2) Thematic body arguments with analytical depth, 3) Critical perspectives & counterpoints, 4) Compelling, synthesis-driven conclusion.";
-    constraints = "Maintain intellectual rigor, academic vocabulary, coherent transitions, and avoid clichés or repetitive formulations.";
-  } else if (/\b(analyze|analysis|compare|difference|evaluate|pros and cons|benchmark|metric|audit)\b/.test(lower)) {
-    role = "Strategic Business Analyst & Quantitative Decision Architect";
-    format = "Present a comparative multi-dimensional analysis with scoring criteria, tradeoff matrices, and an executive recommendation summary.";
-    constraints = "Ground all claims in analytical rigor, highlight hidden assumptions, and address high-impact risks.";
-  } else if (/\b(brainstorm|idea|creative|campaign|slogan|concept|pitch|script)\b/.test(lower)) {
-    role = "Principal Creative Director & Innovation Strategist";
-    format = "Deliver an organized breakdown of distinct, high-impact concepts categorized by execution complexity and strategic upside.";
-    constraints = "Prioritize non-obvious, differentiated ideas over common tropes; include practical execution angles.";
-  }
-
-  const sections: string[] = [];
-  sections.push(`**Role:**\n${role}`);
-  
-  if (strategy === "cot" || strategy === "elaborate") {
-    sections.push(`**Task & Reasoning Steps:**\nExecute a multi-stage, systematic breakdown of:\n"${text}"\n\n1. Deconstruct the underlying objectives and contextual requirements.\n2. Examine potential trade-offs, methodologies, and edge scenarios.\n3. Formulate the comprehensive solution with explicit justification for each step.`);
-  } else if (strategy === "concise") {
-    sections.push(`**Task:**\n${text}`);
-    sections.push(`**Formatting Rules:**\n• Lead with immediate answers with zero fluff.\n• Use dense, informative bullet points.\n• Maximize information density per sentence.`);
-  } else {
-    sections.push(`**Task:**\nProvide an exhaustive, high-fidelity response to the following prompt:\n"${text}"`);
-  }
-
-  sections.push(`**Output Format:**\n${format}`);
-  sections.push(`**Quality Constraints:**\n${constraints}`);
-
-  if (tone) {
-    sections.push(`**Tone Requirement:**\nEnforce a strictly ${tone} tone throughout.`);
-  }
-  if (noFluff) {
-    sections.push(`**No-Fluff Directive:**\nZero filler, maximum precision. Retain all technical specifications, constraints, and instructions without repetitive prose.`);
-  }
-  if (lowTokenEnabled) {
-    sections.push(`**Token Efficiency:**\nKeep the output dense, concise, and under 200 words.`);
-  }
-
-  return sections.join("\n\n");
-}
-
 export async function OPTIONS(request: NextRequest) {
   return handleOptions(request);
 }
@@ -194,6 +145,20 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // ── 5b. Fail closed before spending credits if AI provider is unconfigured ──
+  if (!process.env.OPENROUTER_API_KEY) {
+    console.error(lp("OPENROUTER_API_KEY is not configured — aborting before credit deduction."));
+    return NextResponse.json(
+      {
+        error: "provider_not_configured",
+        message: "AI optimization service is temporarily unavailable.",
+        code: "PROVIDER_NOT_CONFIGURED",
+        requestId,
+      },
+      { status: 503, headers: corsHeaders }
+    );
+  }
+
   // ── 6. Transactional Credit Deduction & Safe Refund Watchdog ──
   const cost = CREDIT_COSTS[mode];
   let newBalance = profile.credits_balance;
@@ -280,18 +245,6 @@ export async function POST(request: NextRequest) {
   }
 
   // ── 7. Execute AI Optimization via Resilient OpenRouter Client ──
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    const synthesized = synthesizePromptUpgrade(text, strategy, tone, lowTokenEnabled, noFluff);
-    return NextResponse.json(
-      {
-        success: true,
-        rewritten: synthesized,
-        creditsBalance: newBalance,
-      },
-      { status: 200, headers: corsHeaders }
-    );
-  }
 
   const selectedModel = getModelForMode(mode);
 
