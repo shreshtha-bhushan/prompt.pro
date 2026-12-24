@@ -4,37 +4,52 @@ import {
   DEFAULT_MAX_TOKENS,
   HARD_MAX_TOKENS_CAP,
   MODE_MODELS,
-  TEMP_SINGLE_MODEL_OVERRIDE,
   V4_MODELS,
   capMaxTokens,
   getModelForMode,
+  getModelOverride,
+  getV4Model,
   isAutocompleteEnabled,
   sizeMaxTokensForInput,
 } from "../models.ts";
 import { callOpenRouter } from "../openrouter.ts";
 
 describe("models configuration", () => {
-  it("routes all 6 model slots to google/gemma-4-31b-it:free temporarily", () => {
-    assert.equal(TEMP_SINGLE_MODEL_OVERRIDE, "google/gemma-4-31b-it:free");
-    assert.equal(MODE_MODELS.quick, "google/gemma-4-31b-it:free");
-    assert.equal(MODE_MODELS.advanced, "google/gemma-4-31b-it:free");
-    assert.equal(MODE_MODELS.max, "google/gemma-4-31b-it:free");
-    assert.equal(V4_MODELS.analyzer, "google/gemma-4-31b-it:free");
-    assert.equal(V4_MODELS.compiler, "google/gemma-4-31b-it:free");
-    assert.equal(V4_MODELS.ranker, "google/gemma-4-31b-it:free");
+  it("uses paid picks when MODEL_OVERRIDE is unset", () => {
+    const cleanEnv = { NODE_ENV: "production" };
+    assert.equal(getModelOverride(cleanEnv), null);
+    assert.equal(MODE_MODELS.quick, "anthropic/claude-haiku-5.5");
+    assert.equal(MODE_MODELS.advanced, "anthropic/claude-sonnet-5.6");
+    assert.equal(MODE_MODELS.max, "openai/gpt-4o");
+    assert.equal(V4_MODELS.analyzer, "anthropic/claude-haiku-5.5");
+    assert.equal(V4_MODELS.compiler, "anthropic/claude-sonnet-5.6");
+    assert.equal(V4_MODELS.ranker, "openai/gpt-5.6-terra");
+
+    assert.equal(getModelForMode("quick", cleanEnv), "anthropic/claude-haiku-5.5");
+    assert.equal(getModelForMode("advanced", cleanEnv), "anthropic/claude-sonnet-5.6");
+    assert.equal(getModelForMode("max", cleanEnv), "openai/gpt-4o");
+    assert.equal(getV4Model("analyzer", cleanEnv), "anthropic/claude-haiku-5.5");
+    assert.equal(getV4Model("compiler", cleanEnv), "anthropic/claude-sonnet-5.6");
+    assert.equal(getV4Model("ranker", cleanEnv), "openai/gpt-5.6-terra");
   });
 
-  it("does not allow OPENROUTER_MODEL to override quick/advanced/max", () => {
-    const prev = process.env.OPENROUTER_MODEL;
-    process.env.OPENROUTER_MODEL = "some-other/model";
-    try {
-      assert.equal(getModelForMode("quick"), "google/gemma-4-31b-it:free");
-      assert.equal(getModelForMode("advanced"), "google/gemma-4-31b-it:free");
-      assert.equal(getModelForMode("max"), "google/gemma-4-31b-it:free");
-    } finally {
-      if (prev === undefined) delete process.env.OPENROUTER_MODEL;
-      else process.env.OPENROUTER_MODEL = prev;
-    }
+  it("overrides all 6 slots when MODEL_OVERRIDE is set", () => {
+    const overrideEnv = { MODEL_OVERRIDE: "google/gemma-4-31b-it:free" };
+    assert.equal(getModelOverride(overrideEnv), "google/gemma-4-31b-it:free");
+    assert.equal(getModelForMode("quick", overrideEnv), "google/gemma-4-31b-it:free");
+    assert.equal(getModelForMode("advanced", overrideEnv), "google/gemma-4-31b-it:free");
+    assert.equal(getModelForMode("max", overrideEnv), "google/gemma-4-31b-it:free");
+    assert.equal(getV4Model("analyzer", overrideEnv), "google/gemma-4-31b-it:free");
+    assert.equal(getV4Model("compiler", overrideEnv), "google/gemma-4-31b-it:free");
+    assert.equal(getV4Model("ranker", overrideEnv), "google/gemma-4-31b-it:free");
+  });
+
+  it("does not allow OPENROUTER_MODEL to override quick/advanced/max or V4 roles", () => {
+    const env = { OPENROUTER_MODEL: "some-other/model" };
+    assert.equal(getModelForMode("quick", env), "anthropic/claude-haiku-5.5");
+    assert.equal(getModelForMode("advanced", env), "anthropic/claude-sonnet-5.6");
+    assert.equal(getModelForMode("max", env), "openai/gpt-4o");
+    assert.equal(getV4Model("analyzer", env), "anthropic/claude-haiku-5.5");
   });
 
   it("disables autocomplete in dev by default behind AUTOCOMPLETE_ENABLED", () => {

@@ -6,9 +6,10 @@
  *   - V4 engine (analyzer / Quick, compiler, ranker)
  *   - /api/autocomplete
  *
- * TEMPORARY OVERRIDE:
- *   Set `TEMP_SINGLE_MODEL_OVERRIDE = null` below to switch all 6 slots back
- *   to the paid model picks in one place.
+ * MODEL_OVERRIDE env var:
+ *   - When unset/empty: uses the production paid model picks below.
+ *   - When set (e.g. `MODEL_OVERRIDE=google/gemma-4-31b-it:free` in .env.local):
+ *     overrides quick/advanced/max/analyzer/compiler/ranker.
  *
  * OPENROUTER_MODEL env var:
  *   - Does NOT override quick/advanced/max/analyzer/compiler/ranker.
@@ -20,13 +21,6 @@
  */
 
 import type { OptimizationMode } from "./plans";
-
-/**
- * Single switch for temporary free-model testing.
- * Set to `null` to restore PAID_MODE_MODELS and PAID_V4_MODELS immediately.
- */
-export const TEMP_SINGLE_MODEL_OVERRIDE: string | null =
-  "google/gemma-4-31b-it:free";
 
 export const DEFAULT_AUTOCOMPLETE_MODEL = "openrouter/free";
 
@@ -59,41 +53,20 @@ export function sizeMaxTokensForInput(
   return capMaxTokens(Math.max(floor, desired));
 }
 
-/** Approved paid picks (restored when TEMP_SINGLE_MODEL_OVERRIDE is null) */
-export const PAID_MODE_MODELS: Record<OptimizationMode, string> = {
+/** Default paid picks (active whenever MODEL_OVERRIDE is unset) */
+export const MODE_MODELS: Record<OptimizationMode, string> = {
   quick: "anthropic/claude-haiku-5.5",
   advanced: "anthropic/claude-sonnet-5.6",
   max: "openai/gpt-4o",
 };
 
-export const PAID_V4_MODELS = {
+export const V4_MODELS = {
   analyzer: "anthropic/claude-haiku-5.5",
   compiler: "anthropic/claude-sonnet-5.6",
   ranker: "openai/gpt-5.6-terra",
 } as const;
 
-/** Active non-V4 models per mode */
-export const MODE_MODELS: Record<OptimizationMode, string> =
-  TEMP_SINGLE_MODEL_OVERRIDE
-    ? {
-        quick: TEMP_SINGLE_MODEL_OVERRIDE,
-        advanced: TEMP_SINGLE_MODEL_OVERRIDE,
-        max: TEMP_SINGLE_MODEL_OVERRIDE,
-      }
-    : PAID_MODE_MODELS;
-
-/** Active V4 engine models by pipeline role */
-export const V4_MODELS: {
-  readonly analyzer: string;
-  readonly compiler: string;
-  readonly ranker: string;
-} = TEMP_SINGLE_MODEL_OVERRIDE
-  ? {
-      analyzer: TEMP_SINGLE_MODEL_OVERRIDE,
-      compiler: TEMP_SINGLE_MODEL_OVERRIDE,
-      ranker: TEMP_SINGLE_MODEL_OVERRIDE,
-    }
-  : PAID_V4_MODELS;
+export type V4ModelRole = keyof typeof V4_MODELS;
 
 export const AUTOCOMPLETE_MODEL = DEFAULT_AUTOCOMPLETE_MODEL;
 
@@ -111,11 +84,36 @@ export const MODEL_PRICING_PER_MILLION: Record<
 };
 
 /**
- * Resolve the non-V4 OpenRouter model ID for a given optimization mode.
- * Intentionally ignores `process.env.OPENROUTER_MODEL`.
+ * Optional single-model override via `MODEL_OVERRIDE` env var.
+ * Returns null when unset/blank so paid picks are used.
  */
-export function getModelForMode(mode: OptimizationMode): string {
-  return MODE_MODELS[mode];
+export function getModelOverride(
+  env: Record<string, string | undefined> = process.env
+): string | null {
+  const raw = env.MODEL_OVERRIDE?.trim();
+  return raw ? raw : null;
+}
+
+/**
+ * Resolve the non-V4 OpenRouter model ID for a given optimization mode.
+ * Honors `MODEL_OVERRIDE` when set; intentionally ignores `OPENROUTER_MODEL`.
+ */
+export function getModelForMode(
+  mode: OptimizationMode,
+  env: Record<string, string | undefined> = process.env
+): string {
+  return getModelOverride(env) ?? MODE_MODELS[mode];
+}
+
+/**
+ * Resolve the V4 OpenRouter model ID for a given pipeline role.
+ * Honors `MODEL_OVERRIDE` when set; intentionally ignores `OPENROUTER_MODEL`.
+ */
+export function getV4Model(
+  role: V4ModelRole,
+  env: Record<string, string | undefined> = process.env
+): string {
+  return getModelOverride(env) ?? V4_MODELS[role];
 }
 
 /**
@@ -140,14 +138,19 @@ export function isAutocompleteEnabled(
 }
 
 /**
- * All active configured model IDs that must exist on OpenRouter.
+ * All configured model IDs (paid picks, autocomplete, plus MODEL_OVERRIDE if set)
+ * that must exist on OpenRouter.
  */
-export function getAllConfiguredModelIds(): string[] {
+export function getAllConfiguredModelIds(
+  env: Record<string, string | undefined> = process.env
+): string[] {
+  const override = getModelOverride(env);
   return Array.from(
     new Set([
       ...Object.values(MODE_MODELS),
       ...Object.values(V4_MODELS),
       AUTOCOMPLETE_MODEL,
+      ...(override ? [override] : []),
     ])
   );
 }
