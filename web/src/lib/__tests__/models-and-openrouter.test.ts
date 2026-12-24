@@ -10,6 +10,7 @@ import {
   getModelOverride,
   getV4Model,
   isAutocompleteEnabled,
+  shouldDisableReasoning,
   sizeMaxTokensForInput,
 } from "../models.ts";
 import { callOpenRouter } from "../openrouter.ts";
@@ -78,6 +79,13 @@ describe("models configuration", () => {
     const sizedLong = sizeMaxTokensForInput(10_000);
     assert.ok(sizedLong > 3000, `Expected >3000 for 10k chars, got ${sizedLong}`);
     assert.ok(sizedLong <= HARD_MAX_TOKENS_CAP);
+  });
+
+  it("disables reasoning only for allowlisted models", () => {
+    assert.equal(shouldDisableReasoning("nvidia/nemotron-3.5-super-vl:free"), true);
+    assert.equal(shouldDisableReasoning("nvidia/nemotron-3.5-lightning:free"), true);
+    assert.equal(shouldDisableReasoning("anthropic/claude-haiku-5.5"), false);
+    assert.equal(shouldDisableReasoning("z-ai/glm-5.3:free"), false);
   });
 });
 
@@ -161,6 +169,52 @@ describe("callOpenRouter 429 & max_tokens behavior", () => {
         assert.equal(res.code, "OPT_TRUNCATED");
       }
       assert.equal(calls, 1);
+    } finally {
+      globalThis.fetch = prevFetch;
+      if (prevKey === undefined) delete process.env.OPENROUTER_API_KEY;
+      else process.env.OPENROUTER_API_KEY = prevKey;
+    }
+  });
+
+  it("sends reasoning:{enabled:false} for allowlisted free models and omits it otherwise", async () => {
+    const prevKey = process.env.OPENROUTER_API_KEY;
+    const prevFetch = globalThis.fetch;
+    process.env.OPENROUTER_API_KEY = "test-key";
+
+    const sentBodies: Array<Record<string, unknown>> = [];
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      sentBodies.push(JSON.parse(String(init?.body ?? "{}")));
+      return new Response(
+        JSON.stringify({
+          choices: [{ finish_reason: "stop", message: { content: "ok" } }],
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    try {
+      await callOpenRouter(
+        { model: "nvidia/nemotron-3.5-super-vl:free", messages: [{ role: "user", content: "hi" }] },
+        "req-reason-off",
+        { maxRetries: 0, timeoutMs: 5000 }
+      );
+      await callOpenRouter(
+        { model: "anthropic/claude-haiku-5.5", messages: [{ role: "user", content: "hi" }] },
+        "req-reason-default",
+        { maxRetries: 0, timeoutMs: 5000 }
+      );
+      await callOpenRouter(
+        {
+          model: "z-ai/glm-5.3:free",
+          messages: [{ role: "user", content: "hi" }],
+        },
+        "req-reason-mandatory",
+        { maxRetries: 0, timeoutMs: 5000 }
+      );
+      assert.deepEqual(sentBodies[0].reasoning, { enabled: false });
+      assert.equal("reasoning" in sentBodies[1], false);
+      assert.equal("reasoning" in sentBodies[2], false);
     } finally {
       globalThis.fetch = prevFetch;
       if (prevKey === undefined) delete process.env.OPENROUTER_API_KEY;

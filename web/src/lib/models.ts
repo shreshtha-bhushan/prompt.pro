@@ -76,12 +76,28 @@ export const MODEL_PRICING_PER_MILLION: Record<
   { input: number; output: number }
 > = {
   "google/gemma-4-31b-it:free": { input: 0.0, output: 0.0 },
+  "nvidia/nemotron-3.5-super-vl:free": { input: 0.0, output: 0.0 },
+  "nvidia/nemotron-3.5-lightning:free": { input: 0.0, output: 0.0 },
   "anthropic/claude-haiku-5.5": { input: 0.1, output: 0.5 },
   "anthropic/claude-sonnet-5.6": { input: 2.0, output: 10.0 },
   "openai/gpt-4o": { input: 2.5, output: 10.0 },
   "openai/gpt-5.6-terra": { input: 2.0, output: 12.0 },
   "openrouter/free": { input: 0.0, output: 0.0 },
 };
+
+/**
+ * Models verified to accept `reasoning: { enabled: false }` on OpenRouter.
+ * Restricting this allowlist avoids HTTP 400 on mandatory-reasoning endpoints
+ * and avoids changing behavior on paid picks.
+ */
+export const MODELS_WITH_REASONING_DISABLED: ReadonlySet<string> = new Set([
+  "nvidia/nemotron-3.5-super-vl:free",
+  "nvidia/nemotron-3.5-lightning:free",
+]);
+
+export function shouldDisableReasoning(model: string): boolean {
+  return MODELS_WITH_REASONING_DISABLED.has(model);
+}
 
 /**
  * Optional single-model override via `MODEL_OVERRIDE` env var.

@@ -12,13 +12,14 @@
  * own model selection. This module only handles transport resilience.
  */
 
-import { capMaxTokens } from "./models.ts";
+import { capMaxTokens, shouldDisableReasoning } from "./models.ts";
 
 export interface OpenRouterRequest {
   model: string;
   messages: Array<{ role: string; content: string }>;
   temperature?: number;
   max_tokens?: number;
+  reasoning?: { enabled: boolean };
 }
 
 export interface OpenRouterUsage {
@@ -122,6 +123,11 @@ export async function callOpenRouter(
           messages: payload.messages,
           temperature: payload.temperature ?? 0.3,
           max_tokens: capMaxTokens(payload.max_tokens),
+          ...(payload.reasoning !== undefined
+            ? { reasoning: payload.reasoning }
+            : shouldDisableReasoning(payload.model)
+              ? { reasoning: { enabled: false } }
+              : {}),
         }),
       });
 
