@@ -42,6 +42,8 @@ import {
   createUsageRecord,
   formatUsageLog,
   isEngineV4Enabled,
+  runAdvancedV4,
+  runMaxV4,
   runQuickV4,
   summarizeUsage,
 } from "@/lib/engine";
@@ -306,29 +308,32 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // ── 7. Execute AI Optimization (V4 Quick behind ENGINE_V4, else Legacy) ──
-  const useV4Quick = isEngineV4Enabled() && mode === "quick";
+  // ── 7. Execute AI Optimization (V4 for Quick/Advanced/Max behind ENGINE_V4, else Legacy) ──
+  const useV4 = isEngineV4Enabled();
 
   try {
-    if (useV4Quick) {
-      const v4Result = await runQuickV4(
-        {
-          prompt: text,
-          mode: "quick",
-          tone,
-          style,
-          site,
-          contextBlocks: contextBlocks ?? [],
-          deadlineMs: SHARED_REQUEST_DEADLINE_MS,
-          requestId,
-        },
-        callOpenRouter
-      );
+    if (useV4) {
+      const engineInput = {
+        prompt: text,
+        mode,
+        tone,
+        style,
+        site,
+        contextBlocks: contextBlocks ?? [],
+        deadlineMs: SHARED_REQUEST_DEADLINE_MS,
+        requestId,
+      };
+      const v4Result =
+        mode === "max"
+          ? await runMaxV4(engineInput, callOpenRouter)
+          : mode === "advanced"
+            ? await runAdvancedV4(engineInput, callOpenRouter)
+            : await runQuickV4(engineInput, callOpenRouter);
 
       console.log(formatUsageLog(v4Result.telemetry));
 
       if (!v4Result.ok) {
-        console.error(lp(`V4 Quick failed: ${v4Result.code} (HTTP ${v4Result.status})`));
+        console.error(lp(`V4 ${mode} failed: ${v4Result.code} (HTTP ${v4Result.status})`));
         const refunded = await refundGuard.refund("provider_error");
 
         return NextResponse.json(
@@ -366,7 +371,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Legacy path (ENGINE_V4 off, or advanced/max pending Step 4).
+    // Legacy path (ENGINE_V4 off).
     // Preserve exact legacy behavior by appending contextBlocks to the prompt string.
     let legacyText = text;
     if (contextBlocks && contextBlocks.length > 0) {
