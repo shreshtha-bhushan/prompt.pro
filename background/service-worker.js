@@ -1085,25 +1085,39 @@ function isJwtExpired(token) {
   return Date.now() >= (payload.exp * 1000 - 5000); // Expired or expiring within 5s
 }
 
+function getCookieDomainMatches(cookieDomain, targetHostname) {
+  if (!cookieDomain || !targetHostname) return false;
+  const cd = cookieDomain.replace(/^\./, '').toLowerCase();
+  const th = targetHostname.toLowerCase();
+  return th === cd || th.endsWith(`.${cd}`);
+}
+
 async function getCookieToken(apiBase = 'https://prompt-pro-liart.vercel.app') {
-  if (typeof chrome !== 'undefined' && chrome.cookies) {
-    try {
-      if (chrome.cookies.getAll) {
-        const cookies = await new Promise(r => chrome.cookies.getAll({ name: '__session' }, r));
-        if (cookies && cookies.length > 0) {
-          const matched = cookies.find(c => c.domain.includes('prompt-pro') || c.domain.includes('vercel') || c.domain.includes('localhost'));
-          if (matched?.value) return matched.value;
-          if (cookies[0]?.value) return cookies[0].value;
-        }
+  if (typeof chrome === 'undefined' || !chrome.cookies) return null;
+  let targetHostname = '';
+  try {
+    targetHostname = new URL(apiBase).hostname;
+  } catch (_e) {}
+
+  try {
+    // 1. Exact URL lookup for apiBase FIRST (never mix localhost and production cookies!)
+    if (chrome.cookies.get) {
+      const exact = await new Promise(r => chrome.cookies.get({ url: apiBase, name: '__session' }, r));
+      if (exact?.value && !isJwtExpired(exact.value)) {
+        return exact.value;
       }
-      if (chrome.cookies.get) {
-        const c1 = await new Promise(r => chrome.cookies.get({ url: apiBase, name: '__session' }, r));
-        if (c1 && c1.value) return c1.value;
-        const c2 = await new Promise(r => chrome.cookies.get({ url: 'https://prompt-pro-liart.vercel.app', name: '__session' }, r));
-        if (c2 && c2.value) return c2.value;
+    }
+
+    // 2. Fallback: scan __session cookies strictly matching apiBase hostname, preferring non-expired
+    if (chrome.cookies.getAll && targetHostname) {
+      const cookies = await new Promise(r => chrome.cookies.getAll({ name: '__session' }, r));
+      if (cookies && cookies.length > 0) {
+        const domainMatches = cookies.filter(c => c?.value && getCookieDomainMatches(c.domain, targetHostname));
+        const freshMatch = domainMatches.find(c => !isJwtExpired(c.value));
+        if (freshMatch?.value) return freshMatch.value;
       }
-    } catch (_e) {}
-  }
+    }
+  } catch (_e) {}
   return null;
 }
 
@@ -1115,8 +1129,10 @@ async function resolveFreshToken(session, apiBase) {
       token = cookieToken;
       chrome.storage.local.get(['authSession'], (res) => {
         const cur = res.authSession || {};
-        chrome.storage.local.set({ authSession: { ...cur, token: cookieToken } });
+        chrome.storage.local.set({ authSession: { ...cur, token: cookieToken }, authExpired: false });
       });
+    } else if (!cookieToken) {
+      return null;
     }
   }
   return token;
@@ -1154,44 +1170,66 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       };
 
       if (!session || !session.token) {
-        chrome.storage.local.set({ entitlementSnapshot: defaultSnapshot }, () => {
-          sendResponse({ success: true, snapshot: defaultSnapshot });
+        chrome.storage.local.set({ entitlementSnapshot: defaultSnapshot, authExpired: false }, () => {
+          sendResponse({ success: true, snapshot: defaultSnapshot, authExpired: false });
         });
         return;
       }
 
-      const endpoints = [
-        'https://prompt-pro-liart.vercel.app',
-        'http://localhost:3000'
-      ];
+      const primaryBase = session.apiBase || 'https://prompt-pro-liart.vercel.app';
+      const token = await resolveFreshToken(session, primaryBase);
+      if (!token) {
+        chrome.storage.local.set({ entitlementSnapshot: defaultSnapshot, authExpired: true }, () => {
+          sendResponse({ success: false, authExpired: true, snapshot: defaultSnapshot });
+        });
+        return;
+      }
+
+      const endpoints = [primaryBase];
+      const altBase = primaryBase.includes('localhost')
+        ? 'https://prompt-pro-liart.vercel.app'
+        : 'http://localhost:3000';
+      if (!endpoints.includes(altBase) && !session.apiBase) {
+        endpoints.push(altBase);
+      }
 
       let snapshot = null;
+      let gotUnauthorized = false;
       for (const base of endpoints) {
         try {
           const resp = await fetch(`${base}/api/entitlement`, {
             headers: {
-              'Authorization': `Bearer ${session.token}`
+              'Authorization': `Bearer ${token}`
             }
           });
           if (resp.ok) {
             snapshot = await resp.json();
             break;
           }
+          if (resp.status === 401) {
+            gotUnauthorized = true;
+            break;
+          }
         } catch (e) {
-          // try next endpoint
+          // try next endpoint only on network error
         }
       }
 
       // Admin status is determined exclusively by the server-returned snapshot.
       // publicMetadata.role is set via Clerk Dashboard only — never trust client-side signals.
       if (snapshot) {
-        chrome.storage.local.set({ entitlementSnapshot: snapshot }, () => {
-          sendResponse({ success: true, snapshot });
+        chrome.storage.local.set({ entitlementSnapshot: snapshot, authExpired: false }, () => {
+          sendResponse({ success: true, snapshot, authExpired: false });
+        });
+      } else if (gotUnauthorized) {
+        // Clear stale snapshot (e.g. old ADMIN badge) so popup matches inline popover 401 state
+        chrome.storage.local.set({ entitlementSnapshot: defaultSnapshot, authExpired: true }, () => {
+          sendResponse({ success: false, authExpired: true, snapshot: defaultSnapshot });
         });
       } else {
         const fallback = result.entitlementSnapshot || defaultSnapshot;
         chrome.storage.local.set({ entitlementSnapshot: fallback }, () => {
-          sendResponse({ success: true, snapshot: fallback });
+          sendResponse({ success: true, snapshot: fallback, authExpired: false });
         });
       }
     });
@@ -1472,7 +1510,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               headers['Authorization'] = `Bearer ${freshCookie}`;
               chrome.storage.local.get(['authSession'], (res) => {
                 const cur = res.authSession || {};
-                chrome.storage.local.set({ authSession: { ...cur, token: freshCookie } });
+                chrome.storage.local.set({ authSession: { ...cur, token: freshCookie }, authExpired: false });
               });
               try {
                 response = await fetch(apiUrl, { method: 'POST', headers, body });
@@ -1483,6 +1521,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // Never silently swallow auth/billing/tier/rate-limit errors behind local fallback
           if ([401, 402, 403, 429].includes(response.status)) {
             const errPayload = await response.json().catch(() => ({}));
+            if (response.status === 401) {
+              // Keep popup and inline popover in sync when session expires/invalidates
+              chrome.storage.local.set({
+                authExpired: true,
+                entitlementSnapshot: {
+                  tier: 'free',
+                  planStatus: 'none',
+                  creditsBalance: 50,
+                  monthlyCredits: 50,
+                  creditsResetAt: null,
+                  allowedModes: ['quick'],
+                  isAdmin: false
+                }
+              });
+            }
             const defaultMsgs = {
               401: 'Please sign in to PromptPro to optimize prompts.',
               402: 'You are out of credits for this billing period.',
@@ -1770,7 +1823,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           apiBase: apiBase || oldSession?.apiBase || 'https://prompt-pro-liart.vercel.app',
           linkedAt: Date.now()
         };
-        chrome.storage.local.set({ authSession, skipLogin: false }, () => {
+        chrome.storage.local.set({ authSession, authExpired: false, skipLogin: false }, () => {
           console.log('[PromptPro] Extension synced with Clerk session for:', user.email, 'apiBase:', authSession.apiBase);
         });
 
@@ -1830,11 +1883,13 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (!tab.url) return;
 
   let token = null;
+  let callbackOrigin = null;
   try {
     const url = new URL(tab.url);
     if (!url.hostname.includes('prompt-pro') && !url.hostname.includes('localhost')) return;
     token = url.searchParams.get('extensionToken') || url.searchParams.get('token');
     if (!token) return;
+    callbackOrigin = url.origin;
   } catch (e) {
     return;
   }
@@ -1855,10 +1910,11 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
       name: payload.name || '',
       picture: payload.picture || null
     },
+    apiBase: callbackOrigin || 'https://prompt-pro-liart.vercel.app',
     linkedAt: Date.now()
   };
 
-  chrome.storage.local.set({ authSession, skipLogin: false }, () => {
+  chrome.storage.local.set({ authSession, authExpired: false, skipLogin: false }, () => {
     console.log('[PromptPro] Extension linked successfully for:', payload.email);
     // Do NOT close the tab — user stays on the PromptPro dashboard
   });

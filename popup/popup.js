@@ -196,14 +196,19 @@
   if (typeof initAnalytics === 'function') { initAnalytics(); }
 
   let promptDb = null;
-  let authSession = null; // { token, user: { id, email, name, picture }, linkedAt }
+  let authSession = null; // { token, apiBase, user: { id, email, name, picture }, linkedAt }
+  let authExpired = false;
+
+  function getActiveApiBase() {
+    return (authSession && authSession.apiBase) ? authSession.apiBase : API_BASE;
+  }
 
   // ═══════════════════════════════════════════════════════════════
   // AUTH STATE MANAGEMENT
   // ═══════════════════════════════════════════════════════════════
 
   function isAuthenticated() {
-    return authSession && authSession.token;
+    return !!(authSession && authSession.token && !authExpired);
   }
 
   function showAuthScreen() {
@@ -260,10 +265,14 @@
         headerUserInitials.style.display = 'block';
       }
       if (headerAvatarBtn) {
-        headerAvatarBtn.title = 'Sign in with Clerk';
+        headerAvatarBtn.title = authExpired ? 'Session expired — Click to sign in' : 'Sign in with Clerk';
         headerAvatarBtn.classList.remove('popup__avatar-btn--loading');
       }
-      updateSyncStatus('offline', 'Sync offline', 'Sign in to enable cloud sync');
+      if (authExpired) {
+        updateSyncStatus('error', 'Session expired', 'Sign in on dashboard to reconnect');
+      } else {
+        updateSyncStatus('offline', 'Sync offline', 'Sign in to enable cloud sync');
+      }
     }
   }
 
@@ -303,7 +312,14 @@
       ...(options.headers || {})
     };
     try {
-      const resp = await fetch(`${API_BASE}${path}`, { ...options, headers });
+      const resp = await fetch(`${getActiveApiBase()}${path}`, { ...options, headers });
+      if (resp.status === 401) {
+        authExpired = true;
+        chrome.storage.local.set({ authExpired: true });
+        updateHeaderForAuth();
+        updateSyncStatus('error', 'Session expired', 'Sign in on dashboard to reconnect');
+        return null;
+      }
       if (!resp.ok) {
         return null;
       }
@@ -477,7 +493,7 @@
 
   function startLogin() {
     // Open the web app dashboard — ExtensionSync will broadcast the token
-    chrome.tabs.create({ url: `${API_BASE}/dashboard` });
+    chrome.tabs.create({ url: `${getActiveApiBase()}/dashboard` });
     // Popup will close when the tab opens. When user reopens, auth will be loaded from storage.
   }
 
@@ -512,8 +528,9 @@
       )
     );
     await new Promise((resolve) =>
-      chrome.storage.local.remove(['authSession', 'skipLogin', 'lastUserId'], resolve)
+      chrome.storage.local.remove(['authSession', 'skipLogin', 'lastUserId', 'entitlementSnapshot', 'authExpired'], resolve)
     );
+    authExpired = false;
 
     renderTabContent('history');
     renderTabContent('library');
@@ -536,7 +553,8 @@
       }
       
       if (!foundTab) {
-        chrome.tabs.create({ url: `${API_BASE}/signout`, active: false }, (tab) => {
+        const signoutBase = (sessionSnapshot && sessionSnapshot.apiBase) ? sessionSnapshot.apiBase : API_BASE;
+        chrome.tabs.create({ url: `${signoutBase}/signout`, active: false }, (tab) => {
           setTimeout(() => { if (tab && tab.id) chrome.tabs.remove(tab.id).catch(()=>{}); }, 3000);
         });
       }
@@ -545,7 +563,6 @@
     updateHeaderForAuth();
     // Show the login screen again
     showAuthScreen();
-    if (headerSignInBtn) headerSignInBtn.style.display = 'none';
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -729,9 +746,11 @@
                 name: payload.name || '',
                 picture: payload.picture || null
               },
+              apiBase: url.origin,
               linkedAt: Date.now()
             };
-            chrome.storage.local.set({ authSession, skipLogin: false }, () => {
+            authExpired = false;
+            chrome.storage.local.set({ authSession, authExpired: false, skipLogin: false }, () => {
               console.log('[PromptPro Popup] Extracted token from active tab for:', payload.email);
               resolve(true);
             });
@@ -747,10 +766,11 @@
   // INITIALIZATION
   // ═══════════════════════════════════════════════════════════════
 
-  chrome.storage.local.get(['settings', 'promptDb', 'authSession', 'skipLogin', 'pp_analytics_opt_out'], (result) => {
+  chrome.storage.local.get(['settings', 'promptDb', 'authSession', 'authExpired', 'skipLogin', 'pp_analytics_opt_out'], (result) => {
     const settings = { ...DEFAULT_SETTINGS, ...result.settings };
     promptDb = result.promptDb || { history: [], library: [], contextBlocks: [], historyLimit: 50 };
     authSession = result.authSession || null;
+    authExpired = result.authExpired === true;
     const skipLogin = result.skipLogin || false;
 
     // ── Analytics opt-out toggle: reflect stored preference ──
@@ -784,11 +804,9 @@
         } else if (!skipLogin) {
           // Show login screen on first use / not skipped
           showAuthScreen();
-          if (headerSignInBtn) headerSignInBtn.style.display = 'none';
         } else {
-          // User skipped login — show sign-in button in header
+          // User skipped login
           hideAuthScreen();
-          if (headerSignInBtn) headerSignInBtn.style.display = 'flex';
         }
       });
     }
@@ -862,10 +880,10 @@
     e.preventDefault();
     if (isAuthenticated()) {
       // Open Clerk Account Management in web dashboard
-      chrome.tabs.create({ url: API_BASE + '/dashboard/settings' });
+      chrome.tabs.create({ url: getActiveApiBase() + '/dashboard/settings' });
     } else {
       // Open Clerk Sign-In
-      chrome.tabs.create({ url: API_BASE + '/login' });
+      chrome.tabs.create({ url: getActiveApiBase() + '/login' });
     }
   });
 
@@ -875,6 +893,12 @@
     if (isAuthenticated()) {
       updateSyncStatus('syncing', 'Syncing…', 'Refreshing state…');
       chrome.runtime.sendMessage({ type: 'REFRESH_ENTITLEMENT' }, (res) => {
+        if (res && res.authExpired) {
+          authExpired = true;
+          updateHeaderForAuth();
+          if (res.snapshot) renderEntitlement(res.snapshot);
+          return;
+        }
         if (res && res.snapshot) {
           renderEntitlement(res.snapshot);
           updateSyncStatus('synced', 'Synced', 'Last sync just now');
@@ -1898,22 +1922,9 @@
     window.__promptProEntitlementSnapshot = snapshot;
 
     const tier = snapshot.tier || 'free';
-    let isAdmin = !!snapshot.isAdmin;
-    if (!isAdmin && authSession && authSession.user) {
-      const uEmail = (authSession.user.email || '').toLowerCase();
-      const uUsername = (authSession.user.username || '').toLowerCase();
-      const uName = (authSession.user.name || '').toLowerCase();
-      if (
-        uUsername === 'admin-ceo' ||
-        uUsername.includes('admin') ||
-        uEmail.includes('shreshthabhushan19') ||
-        uEmail.includes('shreshtha') ||
-        uName.includes('shreshtha') ||
-        authSession.user.role === 'admin'
-      ) {
-        isAdmin = true;
-      }
-    }
+    // Admin status comes strictly from the server-verified entitlement snapshot.
+    // Never infer admin from client-side email/username/metadata strings.
+    const isAdmin = snapshot.isAdmin === true;
     const allowedModes = isAdmin ? ['quick', 'advanced', 'max'] : (snapshot.allowedModes || ['quick']);
     const creditsBalance = isAdmin ? 999999 : (snapshot.creditsBalance ?? (tier === 'max' ? 2000 : tier === 'plus' ? 500 : 50));
     const monthlyCredits = isAdmin ? 999999 : (snapshot.monthlyCredits || (tier === 'max' ? 2000 : tier === 'plus' ? 500 : 50));
@@ -2007,7 +2018,7 @@
       if (labelGroup) {
         labelGroup.innerHTML = `
           <span class="credit-meter__warning">0 / ${monthlyCredits.toLocaleString()} credits · resets ${countdownStr}</span>
-          <a href="${API_BASE}/dashboard/billing" target="_blank" class="credit-meter__upgrade-link font-medium">Upgrade plan →</a>
+          <a href="${getActiveApiBase()}/dashboard/billing" target="_blank" class="credit-meter__upgrade-link font-medium">Upgrade plan →</a>
         `;
       }
     } else if (ratio <= 0.20) {
@@ -2063,7 +2074,7 @@
     if (!box || !textEl || !linkEl) return;
 
     textEl.textContent = text;
-    linkEl.href = url || (API_BASE + '/dashboard/billing');
+    linkEl.href = url || (getActiveApiBase() + '/dashboard/billing');
     linkEl.onclick = (e) => {
       e.preventDefault();
       if (typeof track === 'function') track('upgrade_link_clicked', { source: 'upgrade_message' });
@@ -2091,7 +2102,7 @@
 
         showUpgradeMessage(
           `This mode requires ${requiredTier.charAt(0).toUpperCase() + requiredTier.slice(1)} — upgrade to unlock it.`,
-          `${API_BASE}/upgrade?tier=${requiredTier}`
+          `${getActiveApiBase()}/upgrade?tier=${requiredTier}`
         );
         return;
       }
@@ -2119,6 +2130,12 @@
       refreshBtn.classList.add('spin');
 
       chrome.runtime.sendMessage({ type: 'REFRESH_ENTITLEMENT' }, (res) => {
+        if (res && res.authExpired) {
+          authExpired = true;
+          updateHeaderForAuth();
+        } else if (res && res.authExpired === false) {
+          authExpired = false;
+        }
         if (res && res.snapshot) {
           renderEntitlement(res.snapshot);
         }
@@ -2146,19 +2163,48 @@
   renderEntitlement(DEFAULT_ENTITLEMENT);
 
   // ── Read cached snapshot & restore selected mode ──
-  chrome.storage.local.get(['entitlementSnapshot', 'authSession', 'selectedOptimizeMode'], (result) => {
+  chrome.storage.local.get(['entitlementSnapshot', 'authSession', 'authExpired', 'selectedOptimizeMode'], (result) => {
+    authExpired = result.authExpired === true;
     if (result.selectedOptimizeMode && ['quick', 'advanced', 'max'].includes(result.selectedOptimizeMode)) {
       selectOptimizeMode(result.selectedOptimizeMode);
     }
-    if (result.entitlementSnapshot) {
+    if (!authExpired && result.entitlementSnapshot) {
       renderEntitlement(result.entitlementSnapshot);
+    } else if (authExpired) {
+      renderEntitlement(DEFAULT_ENTITLEMENT);
+      updateSyncStatus('error', 'Session expired', 'Sign in on dashboard to reconnect');
     }
     if (result.authSession && result.authSession.token) {
       chrome.runtime.sendMessage({ type: 'REFRESH_ENTITLEMENT' }, (res) => {
+        if (res && res.authExpired) {
+          authExpired = true;
+          updateHeaderForAuth();
+        } else if (res && res.authExpired === false) {
+          authExpired = false;
+        }
         if (res && res.snapshot) {
           renderEntitlement(res.snapshot);
         }
       });
+    }
+  });
+
+  // Keep popup account state in sync if background/inline popover hits 401 or refreshes
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes.authExpired) {
+      authExpired = changes.authExpired.newValue === true;
+      updateHeaderForAuth();
+      if (authExpired) {
+        renderEntitlement(DEFAULT_ENTITLEMENT);
+      }
+    }
+    if (changes.authSession) {
+      authSession = changes.authSession.newValue || null;
+      updateHeaderForAuth();
+    }
+    if (changes.entitlementSnapshot && changes.entitlementSnapshot.newValue) {
+      renderEntitlement(changes.entitlementSnapshot.newValue);
     }
   });
 
