@@ -1318,12 +1318,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       const endpoints = [primaryBase];
-      const altBase = primaryBase.includes('localhost')
-        ? 'https://prompt-pro-liart.vercel.app'
-        : 'http://localhost:3000';
-      if (!endpoints.includes(altBase) && !session.apiBase) {
-        endpoints.push(altBase);
-      }
+      // Any program can listen on this port, so a store build must never send a token there
+      if (isDevBuild() && !session.apiBase) endpoints.push('http://localhost:3000');
 
       let snapshot = null;
       let gotUnauthorized = false;

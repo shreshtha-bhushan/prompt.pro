@@ -147,6 +147,18 @@ const tests = {
     await c.send('CLEAR_AUTH_SESSION'); await tick();
     assert.strictEqual(c.db.size, 0);
   },
+  async 'a store build never sends the token to localhost'() {
+    const run = async (storeBuild) => {
+      const b = boot({ store: { authSession: { token: jwt(), user } }, storeBuild, server: (c) => {
+        if (c.url.startsWith(PROD)) throw new Error('offline');
+        return { status: 200, body: { tier: 'max' } };
+      } });
+      await b.send('REFRESH_ENTITLEMENT');
+      return b.calls.some((c) => c.url.startsWith('http://localhost'));
+    };
+    assert.strictEqual(await run(true), false);
+    assert.strictEqual(await run(false), true);
+  },
 };
 
 (async () => {
