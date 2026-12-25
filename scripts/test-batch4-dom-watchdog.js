@@ -38,7 +38,7 @@ console.log('  ✓ PASS: Self-healing periodic watchdog heartbeat active');
 
 // Check streamlined MutationObserver without dropped mutation delays
 assert(
-  mainJsCode.includes('this.bodyObserver = new MutationObserver(() => {\n        // Fast path: button exists AND is connected to active composer\n        if (isInjected(this.adapter)) return;\n\n        // Button gone or in stale container — schedule reinject\n        this._scheduleReinject();\n      });'),
+  mainJsCode.includes('this.bodyObserver = new MutationObserver(() => this._scheduleReinject());'),
   'Must use direct debounced reinjection on mutation'
 );
 console.log('  ✓ PASS: Streamlined MutationObserver eliminates dropped mutation window');

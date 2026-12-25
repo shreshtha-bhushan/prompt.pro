@@ -199,8 +199,20 @@
   let authSession = null; // { token, apiBase, user: { id, email, name, picture }, linkedAt }
   let authExpired = false;
 
+  // Prompts and tokens go to this origin, so never trust a stored value blindly
+  function isAllowedApiBase(value) {
+    try {
+      const url = new URL(value);
+      if (url.origin === API_BASE) return true;
+      return !chrome.runtime.getManifest().update_url && url.protocol === 'http:'
+        && (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
+    } catch {
+      return false;
+    }
+  }
+
   function getActiveApiBase() {
-    return (authSession && authSession.apiBase) ? authSession.apiBase : API_BASE;
+    return isAllowedApiBase(authSession?.apiBase) ? authSession.apiBase : API_BASE;
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -553,7 +565,7 @@
       }
       
       if (!foundTab) {
-        const signoutBase = (sessionSnapshot && sessionSnapshot.apiBase) ? sessionSnapshot.apiBase : API_BASE;
+        const signoutBase = isAllowedApiBase(sessionSnapshot?.apiBase) ? sessionSnapshot.apiBase : API_BASE;
         chrome.tabs.create({ url: `${signoutBase}/signout`, active: false }, (tab) => {
           setTimeout(() => { if (tab && tab.id) chrome.tabs.remove(tab.id).catch(()=>{}); }, 3000);
         });
@@ -726,7 +738,7 @@
           try {
             const url = new URL(tabs[0].url);
             const token = url.searchParams.get('extensionToken');
-            if (!token) {
+            if (!token || !isAllowedApiBase(url.origin)) {
               resolve(false);
               return;
             }

@@ -1092,6 +1092,33 @@ function getCookieDomainMatches(cookieDomain, targetHostname) {
   return th === cd || th.endsWith(`.${cd}`);
 }
 
+// ═══════════════════════════════════════════════════════════════
+// API ORIGIN ALLOWLIST
+// Prompts and session tokens are sent to session.apiBase, so it must never be
+// taken from a page. Localhost is accepted only in an unpacked dev build
+// (store builds always carry update_url).
+// ═══════════════════════════════════════════════════════════════
+
+const PROD_API_BASE = 'https://prompt-pro-liart.vercel.app';
+
+function isDevBuild() {
+  try { return !chrome.runtime.getManifest().update_url; } catch { return false; }
+}
+
+function isAllowedApiBase(value) {
+  try {
+    const url = new URL(value);
+    if (url.origin === PROD_API_BASE) return true;
+    return isDevBuild() && url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
+  } catch {
+    return false;
+  }
+}
+
+function safeApiBase(value) {
+  return isAllowedApiBase(value) ? new URL(value).origin : PROD_API_BASE;
+}
+
 async function getCookieToken(apiBase = 'https://prompt-pro-liart.vercel.app') {
   if (typeof chrome === 'undefined' || !chrome.cookies) return null;
   let targetHostname = '';
@@ -1176,7 +1203,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
-      const primaryBase = session.apiBase || 'https://prompt-pro-liart.vercel.app';
+      const primaryBase = safeApiBase(session.apiBase);
       const token = await resolveFreshToken(session, primaryBase);
       if (!token) {
         chrome.storage.local.set({ entitlementSnapshot: defaultSnapshot, authExpired: true }, () => {
@@ -1440,7 +1467,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const openrouterEnabled = settings.openrouterEnabled !== false;
       const noFluff = settings.noFluff !== false;
       const lowTokenEnabled = !!settings.lowTokenEnabled;
-      const apiBase = session.apiBase || 'https://prompt-pro-liart.vercel.app';
+      const apiBase = safeApiBase(session.apiBase);
       const fallbackText = appendContextBlocksForFallback(text, safeContextBlocks);
 
       const cKey = upgradeCacheKey(text, strategy, tone, noFluff, lowTokenEnabled, safeContextBlocks, siteId);
@@ -1787,7 +1814,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       const session = res.authSession || {};
-      const apiBase = session.apiBase || 'https://prompt-pro-liart.vercel.app';
+      const apiBase = safeApiBase(session.apiBase);
 
       fetch(`${apiBase}/api/autocomplete`, {
         method: 'POST',
@@ -1802,7 +1829,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'SYNC_CLERK_TOKEN') {
-    const { token, user, apiBase } = message.payload || {};
+    // Only the dashboard may hand over a session
+    if (!isAllowedApiBase(sender.origin || sender.url || '')) {
+      sendResponse({ error: 'Untrusted origin' });
+      return false;
+    }
+    const { token, user } = message.payload || {};
+    const apiBase = safeApiBase(sender.origin || sender.url);
     if (token && user) {
       chrome.storage.local.get(['authSession', 'ignoreSyncUntil'], (result) => {
         if (result.ignoreSyncUntil && Date.now() < result.ignoreSyncUntil) {
@@ -1820,7 +1853,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const authSession = {
           token: token,
           user: user,
-          apiBase: apiBase || oldSession?.apiBase || 'https://prompt-pro-liart.vercel.app',
+          apiBase,
           linkedAt: Date.now()
         };
         chrome.storage.local.set({ authSession, authExpired: false, skipLogin: false }, () => {
@@ -1886,7 +1919,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   let callbackOrigin = null;
   try {
     const url = new URL(tab.url);
-    if (!url.hostname.includes('prompt-pro') && !url.hostname.includes('localhost')) return;
+    if (!isAllowedApiBase(url.origin)) return;
     token = url.searchParams.get('extensionToken') || url.searchParams.get('token');
     if (!token) return;
     callbackOrigin = url.origin;
@@ -1910,7 +1943,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
       name: payload.name || '',
       picture: payload.picture || null
     },
-    apiBase: callbackOrigin || 'https://prompt-pro-liart.vercel.app',
+    apiBase: safeApiBase(callbackOrigin),
     linkedAt: Date.now()
   };
 

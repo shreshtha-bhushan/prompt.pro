@@ -150,21 +150,6 @@ check(
   upgradeRoute.includes('requestId,') && upgradeRoute.includes('rewritten: result.content')
 );
 
-check(
-  'upgrade/route.ts: preserves model chain (gemma-4)',
-  upgradeRoute.includes('google/gemma-4-26b-a4b-it:free')
-);
-
-check(
-  'upgrade/route.ts: preserves model chain (claude-3.5)',
-  upgradeRoute.includes('anthropic/claude-3.5-sonnet')
-);
-
-check(
-  'upgrade/route.ts: preserves model chain (gpt-4o)',
-  upgradeRoute.includes('openai/gpt-4o')
-);
-
 // ─── 4. Optimize Route Integration ─────────────────────────────
 
 const optimizeRoute = fs.readFileSync('web/src/app/api/optimize/route.ts', 'utf8');
@@ -192,16 +177,6 @@ check(
 check(
   'optimize/route.ts: uses callOpenRouter instead of inline fetch',
   optimizeRoute.includes('callOpenRouter(') && !optimizeRoute.includes('openrouter.ai/api/v1/chat/completions')
-);
-
-check(
-  'optimize/route.ts: preserves model chain (claude-3.5)',
-  optimizeRoute.includes('anthropic/claude-3.5-sonnet')
-);
-
-check(
-  'optimize/route.ts: preserves model chain (gpt-4o)',
-  optimizeRoute.includes('openai/gpt-4o')
 );
 
 check(

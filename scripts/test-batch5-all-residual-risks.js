@@ -111,8 +111,8 @@ check(
 );
 
 check(
-  'upgrade route: bounds OpenRouter call to { maxRetries: 1, timeoutMs: 11000 }',
-  upgradeRoute.includes('maxRetries: 1, timeoutMs: 11000')
+  'upgrade route: bounds OpenRouter call to { maxRetries: 1, timeoutMs: 12000 }',
+  upgradeRoute.includes('maxRetries: 1, timeoutMs: 12000')
 );
 
 check(
@@ -175,13 +175,13 @@ check(
 );
 
 check(
-  'upgrade route: wraps inference in try/finally safe refund',
-  upgradeRoute.includes('safeRefund') && upgradeRoute.includes('finally {\n    if (!responseDelivered) {')
+  'upgrade route: refunds through the shared at-most-once guard',
+  upgradeRoute.includes('createRefundGuard') && upgradeRoute.includes('refundGuard.refund(') && upgradeRoute.includes('refundGuard.markDelivered()')
 );
 
 check(
-  'optimize route: wraps inference in try/finally safe refund',
-  optimizeRoute.includes('safeRefund') && optimizeRoute.includes('finally {\n    if (!responseDelivered) {')
+  'optimize route: refunds through the shared at-most-once guard',
+  optimizeRoute.includes('createRefundGuard') && optimizeRoute.includes('refundGuard.refund(') && optimizeRoute.includes('refundGuard.markDelivered()')
 );
 
 // ─── Summary ───────────────────────────────────────────────────

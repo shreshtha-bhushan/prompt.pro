@@ -234,6 +234,106 @@
   }
 
   // ═══════════════════════════════════════════════════════════
+  // Composer Detection
+  // Chat sites keep hidden twins of the message box and Send button in the page,
+  // and Project pages add other text fields (instructions, knowledge, rename).
+  // Only visible elements count, and the message box is chosen by score rather
+  // than by position.
+  // ═══════════════════════════════════════════════════════════
+
+  const EDITOR_SELECTOR = '#prompt-textarea, div.ProseMirror, [contenteditable="true"], [contenteditable="plaintext-only"], div[role="textbox"], textarea';
+  const OWN_UI_SELECTOR = '#promptpro-host, .promptpro-container, .promptpro-popover, [id^="promptpro-"]';
+  const HOST_BUTTON_SELECTOR = 'button:not([data-promptpro]):not([id*="promptpro"]), [role="button"]:not([id*="promptpro"])';
+  const SEND_SELECTOR = 'button[data-testid="send-button"], button[data-testid="fruitjuice-send-button"], button[data-testid*="send" i], button[aria-label^="send" i], button[type="submit"]';
+  const VOICE_SELECTOR = 'button[data-testid*="speech" i], button[data-testid*="mic" i], button[data-testid*="voice" i], button[aria-label*="dictat" i], button[aria-label*="voice" i], button[aria-label*="microphone" i], button[aria-label*="record" i], button[aria-label^="stop" i]';
+  const COMPOSER_MAX_DEPTH = 12;
+
+  function isVisible(el) {
+    if (!el || !el.isConnected) return false;
+    if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true })) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  }
+
+  function firstVisible(root, selector) {
+    for (const el of root.querySelectorAll(selector)) {
+      if (!el.closest(OWN_UI_SELECTOR) && isVisible(el)) return el;
+    }
+    return null;
+  }
+
+  /** Smallest box around the message box that also holds its Send or voice button. */
+  function composerRootOf(input) {
+    let withButton = null;
+    let walk = input?.parentElement;
+    const maxHeight = Math.max(420, window.innerHeight * 0.75);
+    for (let i = 0; i < COMPOSER_MAX_DEPTH && walk && walk !== document.body && walk.tagName !== 'MAIN'; i++) {
+      if (walk.getBoundingClientRect().height > maxHeight) break;
+      if (firstVisible(walk, SEND_SELECTOR) || firstVisible(walk, VOICE_SELECTOR)) return walk;
+      if (!withButton && firstVisible(walk, HOST_BUTTON_SELECTOR)) withButton = walk;
+      walk = walk.parentElement;
+    }
+    return withButton;
+  }
+
+  function scoreEditor(el, root) {
+    const label = [
+      el.getAttribute('aria-label'), el.getAttribute('placeholder'), el.getAttribute('data-placeholder'),
+      el.querySelector?.('[data-placeholder]')?.getAttribute('data-placeholder'), el.id, el.getAttribute('name')
+    ].filter(Boolean).join(' ').toLowerCase();
+    let score = 0;
+    if (el.id === 'prompt-textarea') score += 50;
+    if (root && (firstVisible(root, SEND_SELECTOR) || firstVisible(root, VOICE_SELECTOR))) score += 40;
+    else if (root) score += 5;
+    if (el.closest('form, fieldset, [data-testid*="composer"]')) score += 10;
+    if (/message|prompt|ask|reply|chat|help you|write/.test(label)) score += 20;
+    if (/instruction|description|knowledge|search|rename|title|project name|feedback/.test(label)) score -= 70;
+    if (el.closest('[role="dialog"], dialog')) score -= 60;
+    if (el === document.activeElement || el.contains(document.activeElement)) score += 5;
+    return score;
+  }
+
+  /** The visible message box on this page, or null. */
+  function findMessageBox() {
+    let best = null;
+    let bestScore = 0;
+    let bestTop = -Infinity;
+    for (const el of document.querySelectorAll(EDITOR_SELECTOR)) {
+      if (el.parentElement?.closest('[contenteditable="true"]')) continue;
+      if (el.closest('aside, nav, [data-testid*="sidebar"]') || el.closest(OWN_UI_SELECTOR)) continue;
+      if (!isVisible(el)) continue;
+      const score = scoreEditor(el, composerRootOf(el));
+      const top = el.getBoundingClientRect().top;
+      // Ties go to the lower box: message edits sit above the main composer
+      if (score > bestScore || (score === bestScore && score > 0 && top > bestTop)) {
+        best = el;
+        bestScore = score;
+        bestTop = top;
+      }
+    }
+    return best;
+  }
+
+  /** Places to try, best first. Every one is next to something the user can see. */
+  function findInjectPoints(input) {
+    const root = composerRootOf(input);
+    const points = [];
+    const before = (el) => { if (el?.parentElement) points.push({ parent: el.parentElement, before: el }); };
+    if (root) {
+      before(firstVisible(root, VOICE_SELECTOR));
+      before(firstVisible(root, SEND_SELECTOR));
+      const following = [...root.querySelectorAll(HOST_BUTTON_SELECTOR)].filter((b) =>
+        isVisible(b) && (input.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
+      before(following[following.length - 1]);
+      points.push({ parent: root, before: null });
+    }
+    if (input?.parentElement?.parentElement) {
+      points.push({ parent: input.parentElement.parentElement, before: input.parentElement.nextSibling });
+    }
+    return points;
+  }
+
+  // ═══════════════════════════════════════════════════════════
   // Canonical Prompt Reader
   // ═══════════════════════════════════════════════════════════
 
@@ -481,7 +581,13 @@
       };
     }
 
+    get checksVisibility() { return true; }
+
     getInputField() {
+      const box = findMessageBox();
+      if (box) return box;
+
+      // Nothing visible scored as a message box: fall back to the older lookup
       // 1. If activeElement is an editor, prioritize it (excluding sidebar)
       const active = document.activeElement;
       if (active && (active.isContentEditable || active.tagName === 'TEXTAREA')) {
@@ -670,7 +776,13 @@
       };
     }
 
+    get checksVisibility() { return true; }
+
     getInputField() {
+      const box = findMessageBox();
+      if (box) return box;
+
+      // Nothing visible scored as a message box: fall back to the older lookup
       // 1. If activeElement is an editor, prioritize it (excluding sidebar)
       const active = document.activeElement;
       if (active && (active.isContentEditable || active.tagName === 'TEXTAREA')) {
@@ -2427,6 +2539,12 @@
           if (!areInSameComposer(btn, input)) {
             return false;
           }
+          // Present but hidden, or left beside another text field, is not injected
+          if (adapter.checksVisibility && isVisible(input)) {
+            if (!isVisible(btn)) return false;
+            const root = composerRootOf(input);
+            if (root && !root.contains(btn)) return false;
+          }
         }
       } catch { /* ignore */ }
     }
@@ -2481,12 +2599,33 @@
     cleanupOrphans(adapter);
     if (isInjected(adapter)) return true;
 
+    // No visible message box (settings, login, closed panel): wait for one
+    if (adapter.checksVisibility && !isVisible(adapter.getInputField())) return false;
+
+    // A leftover button that failed the check above would block the new one
+    document.querySelectorAll('.promptpro-container').forEach((el) => el.remove());
+
     const container = createUIElements(adapter);
     let placed = false;
 
+    // ── Visible placement (ChatGPT, Claude): keep the first spot that shows ──
+    if (adapter.checksVisibility) {
+      const input = adapter.getInputField();
+      if (input && isVisible(input)) {
+        for (const point of findInjectPoints(input)) {
+          try {
+            point.parent.insertBefore(container, point.before);
+          } catch { continue; }
+          if (isVisible(container.querySelector('#' + IDS.BTN))) { placed = true; break; }
+          container.remove();
+        }
+        if (!placed) return false;
+      }
+    }
+
     // ── Primary path: use findInjectPoint() if defined (ChatGPT, Claude, Gemini) ──
     // Each adapter has deep platform knowledge; this is preferred over generic fallback.
-    if (typeof adapter.findInjectPoint === 'function') {
+    if (!placed && typeof adapter.findInjectPoint === 'function') {
       const point = adapter.findInjectPoint();
       if (point?.parent) {
         try {
@@ -2927,6 +3066,7 @@
       if (this._watchdogInterval) clearInterval(this._watchdogInterval);
       this._watchdogInterval = setInterval(() => {
         if (document.hidden) return;
+        this._checkNavigation?.();
         if (!isInjected(this.adapter)) {
           this._attemptInject();
         }
@@ -3779,13 +3919,9 @@
     _startBodyObserver() {
       if (this.bodyObserver) return; // already running
 
-      this.bodyObserver = new MutationObserver(() => {
-        // Fast path: button exists AND is connected to active composer
-        if (isInjected(this.adapter)) return;
-
-        // Button gone or in stale container — schedule reinject
-        this._scheduleReinject();
-      });
+      // Checking placement reads layout, so do it once per throttle window
+      // instead of on every mutation (replies stream hundreds per second).
+      this.bodyObserver = new MutationObserver(() => this._scheduleReinject());
 
       this.bodyObserver.observe(document.body, {
         childList: true,
@@ -3811,6 +3947,7 @@
 
         // Invalidate element cache
         invalidateCache();
+        self._nextAttemptAt = 0;
 
         // Remove old button and reinject after DOM settles
         setTimeout(() => {
@@ -3819,6 +3956,10 @@
           self._attemptInject();
         }, NAV_SETTLE_MS);
       };
+
+      // The page's own pushState calls are invisible here (content scripts run in
+      // an isolated world), so the observer and heartbeat compare the URL too.
+      this._checkNavigation = onNavigate;
 
       // Hook pushState
       const origPush = history.pushState;
@@ -3839,33 +3980,42 @@
     }
 
     _scheduleReinject() {
-      if (isInjected(this.adapter)) return;
-      clearTimeout(this.debounceTimer);
-      if (this._rafId) cancelAnimationFrame(this._rafId);
+      // Throttle, not debounce: a streaming reply would postpone a debounce forever
+      if (this.debounceTimer || this._rafId) return;
 
       this.debounceTimer = setTimeout(() => {
         this.debounceTimer = null;
         this._rafId = requestAnimationFrame(() => {
           this._rafId = null;
+          this._checkNavigation?.();
           this._attemptInject();
         });
       }, INJECT_DEBOUNCE_MS);
     }
 
     _attemptInject() {
-      if (isInjected(this.adapter)) return;
+      if (isInjected(this.adapter)) {
+        this.injectRetryCount = 0;
+        return;
+      }
+      // Our own failed attempts mutate the page; back off so they cannot loop
+      const now = Date.now();
+      if (this._nextAttemptAt && now < this._nextAttemptAt) return;
       try {
         if (injectUI(this.adapter)) {
           this.injectRetryCount = 0;
+          this._nextAttemptAt = 0;
           return;
         }
         // Pages without a composer (login, settings) are not failures
-        if (!this.adapter.getInputField?.()) return;
+        const box = this.adapter.getInputField?.();
+        if (!box || (this.adapter.checksVisibility && !isVisible(box))) return;
       } catch (err) {
         console.warn('[PromptPro] Injection error:', err);
       }
       // Observer will retry on the next DOM mutation
       this.injectRetryCount = (this.injectRetryCount || 0) + 1;
+      this._nextAttemptAt = now + Math.min(100 * 2 ** Math.min(this.injectRetryCount, 5), 2400);
       if (this.injectRetryCount === 20) {
         console.warn('[PromptPro] Found a message box but nowhere to place the button');
         chrome.runtime.sendMessage({
