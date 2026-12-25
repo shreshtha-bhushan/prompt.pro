@@ -1148,22 +1148,127 @@ async function getCookieToken(apiBase = 'https://prompt-pro-liart.vercel.app') {
   return null;
 }
 
-async function resolveFreshToken(session, apiBase) {
-  let token = session?.token;
-  if (!token || isJwtExpired(token)) {
-    const cookieToken = await getCookieToken(apiBase);
-    if (cookieToken && !isJwtExpired(cookieToken)) {
-      token = cookieToken;
-      chrome.storage.local.get(['authSession'], (res) => {
-        const cur = res.authSession || {};
-        chrome.storage.local.set({ authSession: { ...cur, token: cookieToken }, authExpired: false });
-      });
-    } else if (!cookieToken) {
-      return null;
-    }
-  }
-  return token;
+// ─── Session renewal without an open dashboard ───────────────────
+// Clerk session tokens last about a minute. The server gives us a refresh token for
+// the current session, and swaps it for a new session token when we need one. It is
+// kept in IndexedDB because content scripts can read chrome.storage.local.
+
+const REFRESH_DB = 'promptpro-auth';
+const REFRESH_STORE = 'refresh';
+
+function withRefreshStore(mode, run) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open(REFRESH_DB, 1);
+    open.onupgradeneeded = () => open.result.createObjectStore(REFRESH_STORE);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction(REFRESH_STORE, mode);
+      const req = run(tx.objectStore(REFRESH_STORE));
+      tx.oncomplete = () => { db.close(); resolve(req.result); };
+      tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  });
 }
+
+const refreshRecord = {
+  get: () => withRefreshStore('readonly', (s) => s.get('current')).catch(() => null),
+  set: (record) => withRefreshStore('readwrite', (s) => s.put(record, 'current')).catch(() => {}),
+  clear: () => withRefreshStore('readwrite', (s) => s.delete('current')).catch(() => {})
+};
+
+async function postExtensionToken(apiBase, { token = null, refreshToken = null }) {
+  return fetch(`${apiBase}/api/extension/token`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+    },
+    body: JSON.stringify(refreshToken ? { refreshToken } : {})
+  });
+}
+
+/** Get a refresh token for the session behind `token`, unless we already hold one. */
+async function ensureRefreshToken(token, apiBase) {
+  const claims = decodeJWTPayload(token);
+  if (!claims?.sub || !claims.sid || isJwtExpired(token)) return;
+  const held = await refreshRecord.get();
+  if (held && held.sessionId === claims.sid && held.apiBase === apiBase) return;
+  try {
+    const resp = await postExtensionToken(apiBase, { token });
+    const data = resp.ok ? await resp.json() : null;
+    if (!data?.refreshToken) return;
+    // The user may have signed out while we waited
+    const { authSession } = await chrome.storage.local.get(['authSession']);
+    if (authSession?.user?.id !== claims.sub) return;
+    await refreshRecord.set({
+      userId: claims.sub,
+      sessionId: claims.sid,
+      apiBase,
+      refreshToken: data.refreshToken
+    });
+  } catch (_e) {
+    // Tried again on the next dashboard sync
+  }
+}
+
+async function saveSessionToken(token) {
+  const { authSession } = await chrome.storage.local.get(['authSession']);
+  // Never bring back a session that was signed out, or mix two users
+  if (!authSession?.user || decodeJWTPayload(token)?.sub !== authSession.user.id) return false;
+  await chrome.storage.local.set({ authSession: { ...authSession, token }, authExpired: false });
+  return true;
+}
+
+let renewalInFlight = null;
+
+/**
+ * A new session token from our refresh token.
+ * null: the session is over. undefined: could not ask right now.
+ */
+function renewSessionToken(session, apiBase) {
+  renewalInFlight ??= (async () => {
+    const held = await refreshRecord.get();
+    if (!held || held.userId !== session?.user?.id || held.apiBase !== apiBase) return null;
+    try {
+      const resp = await postExtensionToken(apiBase, { refreshToken: held.refreshToken });
+      if (resp.status === 401) {
+        await refreshRecord.clear();
+        return null;
+      }
+      const data = resp.ok ? await resp.json() : null;
+      if (!data?.token) return undefined;
+      return (await saveSessionToken(data.token)) ? data.token : null;
+    } catch (_e) {
+      return undefined;
+    }
+  })().finally(() => { renewalInFlight = null; });
+  return renewalInFlight;
+}
+
+/** A session token other than `rejected`: from the dashboard's cookie, else renewed. */
+async function getNewToken(session, apiBase, rejected = null) {
+  const cookieToken = await getCookieToken(apiBase);
+  if (cookieToken && cookieToken !== rejected && (await saveSessionToken(cookieToken))) {
+    return cookieToken;
+  }
+  return renewSessionToken(session, apiBase);
+}
+
+async function resolveFreshToken(session, apiBase) {
+  const token = session?.token;
+  if (!token) return null;
+  if (!isJwtExpired(token)) return token;
+  const fresh = await getNewToken(session, apiBase);
+  // When we could not ask, let the request itself show whether we are offline
+  return fresh === undefined ? token : fresh;
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.authSession && !changes.authSession.newValue) {
+    refreshRecord.clear();
+  }
+});
 
 // ═══════════════════════════════════════════════════════════════
 // MESSAGE HANDLER
@@ -1342,13 +1447,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // Transparent 401 retry: JWT might have expired during session
         if (response.status === 401) {
           console.warn('[PromptPro] OPTIMIZE_PROMPT 401, checking for fresh session cookie...');
-          const freshCookie = await getCookieToken(API_BASE);
-          if (freshCookie && freshCookie !== token) {
-            token = freshCookie;
-            chrome.storage.local.get(['authSession'], (res) => {
-              const cur = res.authSession || {};
-              chrome.storage.local.set({ authSession: { ...cur, token: freshCookie } });
-            });
+          const freshToken = await getNewToken(session, API_BASE, token);
+          if (freshToken) {
+            token = freshToken;
             response = await executeOptimize(token);
           }
         }
@@ -1531,14 +1632,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // Transparent 401 retry: Check fresh cookie if token expired mid-session
           if (response.status === 401) {
             console.warn('[PromptPro] UPGRADE_PROMPT 401 received, checking for fresh session cookie...');
-            const freshCookie = await getCookieToken(apiBase);
-            if (freshCookie && freshCookie !== tokenToSend) {
-              tokenToSend = freshCookie;
-              headers['Authorization'] = `Bearer ${freshCookie}`;
-              chrome.storage.local.get(['authSession'], (res) => {
-                const cur = res.authSession || {};
-                chrome.storage.local.set({ authSession: { ...cur, token: freshCookie }, authExpired: false });
-              });
+            const freshToken = await getNewToken(session, apiBase, tokenToSend);
+            if (freshToken) {
+              tokenToSend = freshToken;
+              headers['Authorization'] = `Bearer ${freshToken}`;
               try {
                 response = await fetch(apiUrl, { method: 'POST', headers, body });
               } catch (_retryErr) {}
@@ -1846,6 +1943,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const oldSession = result.authSession;
         if (oldSession && oldSession.token === token && (!apiBase || oldSession.apiBase === apiBase)) {
           // Token and apiBase are the same, do nothing to prevent infinite onChanged loops
+          ensureRefreshToken(token, apiBase);
           sendResponse({ success: true });
           return;
         }
@@ -1858,6 +1956,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         };
         chrome.storage.local.set({ authSession, authExpired: false, skipLogin: false }, () => {
           console.log('[PromptPro] Extension synced with Clerk session for:', user.email, 'apiBase:', authSession.apiBase);
+          ensureRefreshToken(token, apiBase);
         });
 
         // Track extension authentication — user linked dashboard session to extension
@@ -1949,6 +2048,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 
   chrome.storage.local.set({ authSession, authExpired: false, skipLogin: false }, () => {
     console.log('[PromptPro] Extension linked successfully for:', payload.email);
+    ensureRefreshToken(token, authSession.apiBase);
     // Do NOT close the tab — user stays on the PromptPro dashboard
   });
 });
