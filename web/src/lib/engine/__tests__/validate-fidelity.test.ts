@@ -104,3 +104,31 @@ describe("technologies that are also everyday words", () => {
     assert.equal(flagged("Build a login form with React.", "make a login form in react"), false);
   });
 });
+
+describe("numbers that only give an order", () => {
+  const flagged = (output: string) =>
+    check("explain how to make tea", output).includes("INVENTED_NUMBER");
+
+  it("allows numbered steps, headings and lists", () => {
+    for (const output of [
+      "## Step 1: Boil water\n## Step 2: Steep the tea",
+      "**1. Boil water**\n**2. Steep**\nRepeat step 2 if it is weak.",
+      "## 1 Water\n## 2 Tea",
+      "Phase 1 covers water. Phase 2 covers tea. Phases 1 and 2 overlap.",
+      "Follow steps 1-3 in order.",
+    ]) {
+      assert.equal(flagged(output), false, output);
+    }
+  });
+
+  it("still flags invented amounts", () => {
+    for (const output of [
+      "## Step 1: Boil 2 cups of water",
+      "Steep for 5 minutes.",
+      "Mention the phase 3 trial.",
+      "Step 1: heat it. Step 2: wait 10 minutes.",
+    ]) {
+      assert.equal(flagged(output), true, output);
+    }
+  });
+});

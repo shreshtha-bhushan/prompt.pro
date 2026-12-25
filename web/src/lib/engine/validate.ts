@@ -366,16 +366,44 @@ function extractNumbers(text: string): string[] {
   return matches.map((m) => m.replace(/,/g, ""));
 }
 
+const LIST_NUMBER = /^[\s>#*_]*(\d{1,2})[.):]\**\s+|^\s*#{1,6}\s+\**(\d{1,2})\s/gm;
+const LABELLED_NUMBER =
+  /\b(step|phase|part|section|stage|option|task|question|point|item|chapter|example|variant|variation|version|round|day|week)s?\s+(\d{1,2})(?:\s*(-|\u2013|to|and|&|,)\s*(\d{1,2}))?(?![\d.,]*\d|\s?%)\b/gi;
+
 /**
- * Extract numbers from prose output while ignoring markdown ordered-list
- * prefixes (`1. `, `2) `) and placeholder tokens.
+ * Extract numbers from prose output, leaving out numbers that only give an order: list
+ * and heading numbers, and "Step 2" when there is also a step 1. "Phase 3 trial" alone
+ * is a claim, not an order.
  */
 function extractProseNumbers(outputWithoutPlaceholders: string): string[] {
-  const withoutListMarkers = outputWithoutPlaceholders.replace(
-    /^\s*\d{1,2}[.)]\s+/gm,
-    ""
+  const listed = new Set<number>();
+  const text = outputWithoutPlaceholders.replace(LIST_NUMBER, (_m, a, b) => {
+    listed.add(Number(a ?? b));
+    return " ";
+  });
+
+  const labelled = new Map<string, Set<number>>();
+  for (const [, label, first, joiner, second] of text.matchAll(LABELLED_NUMBER)) {
+    const key = label.toLowerCase();
+    const seen = labelled.get(key) ?? new Set(listed);
+    seen.add(Number(first));
+    if (second) {
+      const isRange = /^(-|\u2013|to)$/i.test(joiner);
+      for (let n = isRange ? Number(first) : Number(second); n <= Number(second); n++) seen.add(n);
+    }
+    labelled.set(key, seen);
+  }
+
+  const isOrder = (label: string, n: number) => {
+    const seen = labelled.get(label.toLowerCase());
+    for (let i = 1; i <= n; i++) if (!seen?.has(i)) return false;
+    return true;
+  };
+  return extractNumbers(
+    text.replace(LABELLED_NUMBER, (match, label, first, _joiner, second) =>
+      isOrder(label, Number(second ?? first)) && isOrder(label, Number(first)) ? " " : match
+    )
   );
-  return extractNumbers(withoutListMarkers);
 }
 
 /**
