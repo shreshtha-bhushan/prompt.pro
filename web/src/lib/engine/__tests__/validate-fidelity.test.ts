@@ -132,3 +132,32 @@ describe("numbers that only give an order", () => {
     }
   });
 });
+
+describe("numbers with units", () => {
+  const prompt = "make the page load under 200ms";
+  const c = [quoted("under 200ms")];
+
+  it("accepts the same limit in another spelling", () => {
+    for (const limit of ["200ms", "200 ms", "200 milliseconds", "200-ms"]) {
+      assert.deepEqual(check(prompt, `Make the page load in under ${limit}.`, c), [], limit);
+    }
+  });
+
+  it("flags a dropped or changed limit", () => {
+    assert.deepEqual(check(prompt, "Make the page load quickly.", c), ["CONSTRAINT_NUMBER_DROPPED"]);
+    for (const limit of ["900ms", "200 seconds", "200s"]) {
+      assert.deepEqual(
+        check(prompt, `Make the page load in under ${limit}.`, c),
+        ["CONSTRAINT_NUMBER_DROPPED", "INVENTED_NUMBER"],
+        limit
+      );
+    }
+  });
+
+  it("reads thousands, decades, sizes and labels sensibly", () => {
+    assert.deepEqual(check("reach 10k users", "Reach 10,000 users.", [quoted("10k users")]), []);
+    assert.deepEqual(check("90s music quiz", "A quiz on 1990s music.", [quoted("90s music")]), []);
+    assert.deepEqual(check("make a banner", "Make a 3D banner for the 1st page."), []);
+    assert.deepEqual(check("make a banner", "Make a banner 10px high."), ["INVENTED_NUMBER"]);
+  });
+});

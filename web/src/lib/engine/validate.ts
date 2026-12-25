@@ -364,11 +364,48 @@ function namesEverydayTech(text: string, name: string): boolean {
   return false;
 }
 
-/** Normalize numeric tokens (e.g., "1,000" → "1000", "50%" → "50") */
-function extractNumbers(text: string): string[] {
-  const matches = text.match(/(?<![a-zA-Z0-9_])\d[\d,]*(?:\.\d+)?(?![a-zA-Z0-9_])/g);
-  if (!matches) return [];
-  return matches.map((m) => m.replace(/,/g, ""));
+interface Quantity {
+  value: string;
+  /** Null when there is none, or when it could mean several things (5m) */
+  unit: string | null;
+}
+
+/** One spelling per unit. Units of one letter count only when attached: "5s", not "5 s". */
+const UNITS: Record<string, string | null> = {
+  ms: "ms", msec: "ms", millisecond: "ms", milliseconds: "ms",
+  s: "s", sec: "s", secs: "s", second: "s", seconds: "s",
+  min: "min", mins: "min", minute: "min", minutes: "min",
+  h: "h", hr: "h", hrs: "h", hour: "h", hours: "h",
+  m: null, k: null, x: "x", "%": "%", percent: "%",
+  px: "px", pixel: "px", pixels: "px", em: "em", rem: "rem", vh: "vh", vw: "vw", fps: "fps",
+  kb: "kb", mb: "mb", gb: "gb", tb: "tb",
+  mm: "mm", cm: "cm", km: "km", mg: "mg", g: "g", kg: "kg",
+};
+
+/** Numbers with their unit: "1,000" → 1000, "200ms" and "200 ms" → 200 ms, "10k" → 10000 */
+function extractNumbers(text: string): Quantity[] {
+  const found: Quantity[] = [];
+  const pattern =
+    /(?<![a-zA-Z0-9_])(\d[\d,]*(?:\.\d+)?)([ \t\u00A0-]?)([a-zA-Z%]+)?(?![a-zA-Z0-9_])/g;
+  for (const [, digits, gap, word] of text.matchAll(pattern)) {
+    let value = digits.replace(/,/g, "");
+    const suffix = word?.toLowerCase() ?? "";
+    const known = Object.hasOwn(UNITS, suffix) && (!gap || suffix.length > 1);
+    if (suffix && !gap && !known) continue; // "1st", "3D"
+
+    if (suffix === "k" && !gap) value = String(Number(value) * 1000);
+    // "1990s" is the same decade as "90s"
+    if (suffix === "s" && !gap && /^(?:19|20)\d0$/.test(value)) value = value.slice(2);
+    found.push({ value, unit: known ? UNITS[suffix] : null });
+  }
+  return found;
+}
+
+/** A missing unit is not a contradiction, but 200 ms and 200 s are different things. */
+function hasQuantity(list: Quantity[], wanted: Quantity): boolean {
+  return list.some(
+    (q) => q.value === wanted.value && (!q.unit || !wanted.unit || q.unit === wanted.unit)
+  );
 }
 
 const LIST_NUMBER = /^[\s>#*_]*(\d{1,2})[.):]\**\s+|^\s*#{1,6}\s+\**(\d{1,2})\s/gm;
@@ -380,7 +417,7 @@ const LABELLED_NUMBER =
  * and heading numbers, and "Step 2" when there is also a step 1. "Phase 3 trial" alone
  * is a claim, not an order.
  */
-function extractProseNumbers(outputWithoutPlaceholders: string): string[] {
+function extractProseNumbers(outputWithoutPlaceholders: string): Quantity[] {
   const listed = new Set<number>();
   const text = outputWithoutPlaceholders.replace(LIST_NUMBER, (_m, a, b) => {
     listed.add(Number(a ?? b));
@@ -557,13 +594,13 @@ export function validateOutput(
 
   const missingNumbers = new Set<string>();
   const missingNames = new Set<string>();
-  const outputNums = new Set(extractNumbers(restore.restoredText));
+  const outputNums = extractNumbers(restore.restoredText);
   let droppedNegationCount = 0;
 
   for (const cText of constraintTexts) {
     for (const num of extractNumbers(cText)) {
-      if (!outputNums.has(num)) {
-        missingNumbers.add(num);
+      if (!hasQuantity(outputNums, num)) {
+        missingNumbers.add(num.value);
       }
     }
 
@@ -603,11 +640,11 @@ export function validateOutput(
   }
 
   // 3. No invented numbers or named technologies absent from input or Context Blocks
-  const allowedNumbers = new Set(extractNumbers(allowedCorpus));
+  const allowedNumbers = extractNumbers(allowedCorpus);
   const inventedNumbers = new Set<string>();
   for (const num of extractProseNumbers(outputProse)) {
-    if (!allowedNumbers.has(num)) {
-      inventedNumbers.add(num);
+    if (!hasQuantity(allowedNumbers, num)) {
+      inventedNumbers.add(num.value);
     }
   }
   if (inventedNumbers.size > 0) {
