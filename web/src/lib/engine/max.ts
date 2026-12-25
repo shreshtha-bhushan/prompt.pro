@@ -465,7 +465,7 @@ export async function runMaxV4(
   steps.push(
     createUsageRecord({
       step: "rank",
-      model: rankerModel,
+      model: rankRes.model,
       inputTokens: rankRes.ok ? rankRes.usage?.inputTokens ?? 0 : 0,
       outputTokens: rankRes.ok ? rankRes.usage?.outputTokens ?? 0 : 0,
       latencyMs: rankLatency,

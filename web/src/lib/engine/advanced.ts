@@ -168,7 +168,7 @@ export async function runAnalyzeStep(params: {
 
   const usage = createUsageRecord({
     step: "analyze",
-    model: analyzerModel,
+    model: res.model,
     inputTokens: res.ok ? res.usage?.inputTokens ?? 0 : 0,
     outputTokens: res.ok ? res.usage?.outputTokens ?? 0 : 0,
     latencyMs,
@@ -300,7 +300,7 @@ export async function runCompileStep(params: {
 
   const usage = createUsageRecord({
     step: stepName,
-    model: compilerModel,
+    model: modelResult.model,
     inputTokens: modelResult.ok ? modelResult.usage?.inputTokens ?? 0 : 0,
     outputTokens: modelResult.ok ? modelResult.usage?.outputTokens ?? 0 : 0,
     latencyMs,
@@ -382,7 +382,7 @@ export async function runRepairStep(params: {
 
   const usage = createUsageRecord({
     step: "repair",
-    model: compilerModel,
+    model: modelResult.model,
     inputTokens: modelResult.ok ? modelResult.usage?.inputTokens ?? 0 : 0,
     outputTokens: modelResult.ok ? modelResult.usage?.outputTokens ?? 0 : 0,
     latencyMs,

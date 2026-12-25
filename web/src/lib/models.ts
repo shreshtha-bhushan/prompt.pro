@@ -68,6 +68,26 @@ export const V4_MODELS = {
 
 export type V4ModelRole = keyof typeof V4_MODELS;
 
+/**
+ * Tried once when a model's provider is rate-limited or down. Each one is from a
+ * different provider at a similar or lower price, and does not spend max_tokens on
+ * reasoning by default.
+ */
+export const FALLBACK_MODELS: Record<string, string> = {
+  "anthropic/claude-haiku-5.5": "openai/gpt-4o-mini",
+  "anthropic/claude-sonnet-5.6": "openai/gpt-4o",
+  "openai/gpt-4o": "anthropic/claude-sonnet-5.6",
+  "openai/gpt-5.6-terra": "anthropic/claude-haiku-5.5",
+};
+
+/** No fallback under MODEL_OVERRIDE: it asks for one specific model. */
+export function getFallbackModel(
+  model: string,
+  env: Record<string, string | undefined> = process.env
+): string | null {
+  return getModelOverride(env) ? null : (FALLBACK_MODELS[model] ?? null);
+}
+
 export const AUTOCOMPLETE_MODEL = DEFAULT_AUTOCOMPLETE_MODEL;
 
 /** USD per 1M tokens (input / output) for cost estimation & logging */
@@ -81,6 +101,7 @@ export const MODEL_PRICING_PER_MILLION: Record<
   "anthropic/claude-haiku-5.5": { input: 0.1, output: 0.5 },
   "anthropic/claude-sonnet-5.6": { input: 2.0, output: 10.0 },
   "openai/gpt-4o": { input: 2.5, output: 10.0 },
+  "openai/gpt-4o-mini": { input: 0.15, output: 0.6 },
   "openai/gpt-5.6-terra": { input: 2.0, output: 12.0 },
   "openrouter/free": { input: 0.0, output: 0.0 },
 };
@@ -165,6 +186,7 @@ export function getAllConfiguredModelIds(
     new Set([
       ...Object.values(MODE_MODELS),
       ...Object.values(V4_MODELS),
+      ...Object.values(FALLBACK_MODELS),
       AUTOCOMPLETE_MODEL,
       ...(override ? [override] : []),
     ])

@@ -12,6 +12,7 @@ import { auth, currentUser, clerkClient } from "@clerk/nextjs/server";
 import { getAdminClient } from "./supabase/admin";
 import { PLAN_LIMITS, type PlanTier, type OptimizationMode } from "./plans";
 import { getRole } from "./roles";
+import { findOrCreateProfile } from "./profile-store";
 
 /** The shape returned to both Server Components and the /api/entitlement route */
 export type EntitlementSnapshot = {
@@ -68,80 +69,24 @@ export async function getEntitlement(): Promise<EntitlementSnapshot | null> {
 }
 
 /**
- * Ensure a profile row exists for the given Clerk user id.
- * Called on first sign-in / sync — creates a row with free-tier defaults
- * if none exists. Safe to call repeatedly (upsert with no-op on conflict).
+ * Ensure a profile row exists for the given Clerk user id, and return it.
+ * Safe to call repeatedly and at the same time. Returns null when the profile
+ * could not be read or created; never treat that as a new Free user.
  */
 export async function ensureProfile(userId: string): Promise<any> {
   try {
-    const supabase = getAdminClient();
-
-    const { data: existing } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("clerk_id", userId)
-      .maybeSingle();
-
-    if (existing) {
-      return existing;
-    }
-
-    let email = `${userId}@promptpro.internal`;
-    let fullName = "";
-
-    try {
+    return await findOrCreateProfile(getAdminClient(), userId, async () => {
       const client = await clerkClient();
-      const clerkUser = await client.users.getUser(userId);
-      if (clerkUser) {
-        email = clerkUser.primaryEmailAddress?.emailAddress || email;
-        fullName = clerkUser.fullName || `${clerkUser.firstName || ''} ${clerkUser.lastName || ''}`.trim();
-      }
-    } catch (_ce) {}
-
-    // Satisfy profiles_id_fkey by checking or creating a shadow user in auth.users
-    let authUserId: string | null = null;
-    try {
-      // Create first: listing users returns one page and gets slower with every signup.
-      // If the email is taken, the fallback below makes a row keyed to this Clerk ID.
-      const { data: created } = await supabase.auth.admin.createUser({
-        email,
-        email_confirm: true,
-        user_metadata: { clerk_id: userId, full_name: fullName }
-      });
-      authUserId = created?.user?.id || null;
-    } catch (_ae) {}
-
-    if (!authUserId) {
-      const fallbackEmail = `${userId}_${Date.now()}@promptpro.internal`;
-      const { data: fbUser } = await supabase.auth.admin.createUser({
-        email: fallbackEmail,
-        email_confirm: true,
-        user_metadata: { clerk_id: userId }
-      }).catch(() => ({ data: null }));
-      authUserId = fbUser?.user?.id || null;
-    }
-
-    if (authUserId) {
-      const { data: inserted, error: pErr } = await supabase.from("profiles").upsert(
-        {
-          id: authUserId,
-          clerk_id: userId,
-          email: email.includes('@promptpro.internal') ? null : email,
-          full_name: fullName || null,
-          plan_tier: "free",
-          plan_status: "none",
-          credits_balance: 50,
-        },
-        { onConflict: "clerk_id" }
-      ).select().single();
-
-      if (inserted) return inserted;
-      if (pErr) console.error("[ensureProfile] Upsert error:", pErr);
-    }
+      const user = await client.users.getUser(userId);
+      return {
+        email: user.primaryEmailAddress?.emailAddress ?? null,
+        fullName: user.fullName || `${user.firstName || ""} ${user.lastName || ""}`.trim(),
+      };
+    });
   } catch (err) {
     console.error("[ensureProfile] Error:", err);
+    return null;
   }
-  return null;
 }
 
 /**
@@ -182,6 +127,12 @@ export async function checkWhopAccess(
           process.env.WHOP_PLUS_PRODUCT_ID,
           process.env.WHOP_MAX_PRODUCT_ID,
         ].filter(Boolean) as string[];
+
+    // Nothing to check against is a setup gap, not a cancelled subscription
+    if (productIds.length === 0) {
+      console.warn("[checkWhopAccess] No Whop product IDs set — skipping live check");
+      return true;
+    }
 
     for (const pid of productIds) {
       const result = await whop.users.checkAccess(pid, { id: whopUserId });

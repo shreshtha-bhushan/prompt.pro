@@ -2,14 +2,14 @@
  * PromptPro — Resilient OpenRouter Client
  *
  * Wraps OpenRouter API calls with:
- *   1. Exponential backoff retry for transient errors (429, 5xx)
+ *   1. Exponential backoff retry for transient errors (5xx, timeouts), never on 429
  *   2. Per-request AbortController timeout (configurable, default 20s)
  *   3. Request ID forwarding for end-to-end trace correlation
  *   4. Sanitized error classification (never leaks upstream details)
  *   5. Structured error types for caller-side handling
  *
- * IMPORTANT: Model chain configuration is NOT modified — callers pass their
- * own model selection. This module only handles transport resilience.
+ * Callers choose the model. A second model is tried only when the caller passes
+ * `fallbackModel`, so evals never measure a different model than they asked for.
  */
 
 import { capMaxTokens, shouldDisableReasoning } from "./models.ts";
@@ -46,6 +46,8 @@ export interface OpenRouterError {
   message: string;
   model: string;
   requestId: string;
+  /** Seconds the provider asked us to wait, when it said */
+  retryAfterSeconds?: number;
 }
 
 export type OpenRouterResult = OpenRouterSuccess | OpenRouterError;
@@ -55,6 +57,10 @@ interface RetryConfig {
   baseDelayMs: number;
   maxDelayMs: number;
   timeoutMs: number;
+  /** Absolute time (ms) by which this call must be finished, retries included */
+  deadlineAt?: number;
+  /** Tried once if `payload.model` is rate-limited or unavailable */
+  fallbackModel?: string | null;
 }
 
 const DEFAULT_RETRY_CONFIG: RetryConfig = {
@@ -67,8 +73,21 @@ const DEFAULT_RETRY_CONFIG: RetryConfig = {
 /** HTTP status codes that are safe to retry (429 intentionally excluded) */
 const RETRYABLE_STATUSES = new Set([500, 502, 503, 504]);
 
+/** Failures of one model's provider that a different provider may not share */
+const FALLBACK_CODES = new Set(["PROVIDER_RATE_LIMITED", "PROVIDER_UNAVAILABLE"]);
+/** Not worth starting a call with less time than this */
+const MIN_FALLBACK_MS = 4_000;
+const MIN_ATTEMPT_MS = 500;
+/** Longest wait for our own OpenRouter in-flight budget to free up */
+const MAX_BUDGET_WAIT_MS = 3_000;
+
+function timeLeft(rc: Pick<RetryConfig, "deadlineAt">): number {
+  return rc.deadlineAt === undefined ? Infinity : rc.deadlineAt - Date.now();
+}
+
 /**
- * Call OpenRouter with automatic retry on transient failures.
+ * Call OpenRouter with automatic retry on transient failures, then one fallback
+ * model if the caller allows it and there is time.
  *
  * @param payload    - The chat completion request body
  * @param requestId  - Trace correlation ID (forwarded to OpenRouter)
@@ -78,6 +97,42 @@ export async function callOpenRouter(
   payload: OpenRouterRequest,
   requestId: string,
   config: Partial<RetryConfig> = {}
+): Promise<OpenRouterResult> {
+  let result = await callModel(payload, requestId, config);
+
+  if (!result.ok && result.code === "PROVIDER_BUDGET_BUSY" && config.deadlineAt !== undefined) {
+    const wait = (result.retryAfterSeconds ?? Infinity) * 1000;
+    if (wait <= MAX_BUDGET_WAIT_MS && timeLeft(config) - wait >= MIN_FALLBACK_MS) {
+      await sleep(wait);
+      result = await callModel(payload, requestId, { ...config, maxRetries: 0 });
+    }
+  }
+
+  const { fallbackModel } = config;
+  if (
+    result.ok ||
+    !fallbackModel ||
+    fallbackModel === payload.model ||
+    !FALLBACK_CODES.has(result.code) ||
+    timeLeft(config) < MIN_FALLBACK_MS
+  ) {
+    return result;
+  }
+
+  console.warn(
+    `[openrouter] [${requestId}] ${payload.model} failed (${result.code}), trying ${fallbackModel}`
+  );
+  const second = await callModel({ ...payload, model: fallbackModel }, requestId, {
+    ...config,
+    maxRetries: 0,
+  });
+  return second.ok ? second : result;
+}
+
+async function callModel(
+  payload: OpenRouterRequest,
+  requestId: string,
+  config: Partial<RetryConfig>
 ): Promise<OpenRouterResult> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
@@ -100,11 +155,27 @@ export async function callOpenRouter(
       const delay = Math.min(rc.baseDelayMs * Math.pow(2, attempt - 1), rc.maxDelayMs);
       // Add ±25% jitter to prevent thundering herd
       const jitter = delay * (0.75 + Math.random() * 0.5);
-      await sleep(Math.round(jitter));
+      const wait = Math.max(Math.round(jitter), (lastError?.retryAfterSeconds ?? 0) * 1000);
+      if (lastError && timeLeft(rc) - wait < MIN_ATTEMPT_MS) return lastError;
+      await sleep(wait);
+    }
+
+    const attemptMs = Math.min(rc.timeoutMs, timeLeft(rc));
+    if (attemptMs < MIN_ATTEMPT_MS) {
+      return (
+        lastError ?? {
+          ok: false,
+          status: 504,
+          code: "OPT_TIMEOUT",
+          message: "There was not enough time left to call the AI provider.",
+          model: payload.model,
+          requestId,
+        }
+      );
     }
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), rc.timeoutMs);
+    const timeoutId = setTimeout(() => controller.abort(), attemptMs);
     const attemptStart = Date.now();
 
     try {
@@ -136,7 +207,10 @@ export async function callOpenRouter(
         const rawMsg = errJson?.error?.message || errJson?.error?.metadata?.raw || "";
         const status = response.status;
 
-        lastError = classifyError(status, rawMsg, payload.model, requestId);
+        lastError = classifyError(status, rawMsg, payload.model, requestId, {
+          retryAfterSeconds: parseRetryAfter(response.headers.get("retry-after")),
+          limitSource: errJson?.error?.metadata?.limit_source,
+        });
 
         // Only retry on transient errors
         if (RETRYABLE_STATUSES.has(status) && attempt < rc.maxRetries) {
@@ -231,7 +305,7 @@ export async function callOpenRouter(
         status: isTimeout ? 504 : 502,
         code: isTimeout ? "OPT_TIMEOUT" : "OPT_NETWORK_ERROR",
         message: isTimeout
-          ? `AI provider request timed out (${rc.timeoutMs / 1000}s).`
+          ? `AI provider request timed out (${Math.round(attemptMs / 1000)}s).`
           : "Failed to connect to AI provider.",
         model: payload.model,
         requestId,
@@ -263,7 +337,8 @@ function classifyError(
   status: number,
   rawMsg: string,
   model: string,
-  requestId: string
+  requestId: string,
+  hints: { retryAfterSeconds?: number; limitSource?: unknown } = {}
 ): OpenRouterError {
   let message: string;
   let code: string;
@@ -276,8 +351,16 @@ function classifyError(
   } else if (status === 401 || status === 403) {
     message = "AI provider authentication failed. Please verify API configuration.";
     code = "PROVIDER_AUTH_FAILED";
+  } else if (status === 402 && hints.limitSource === "openrouter_in_flight_budget") {
+    // Too many requests running for our balance. It clears by itself, so it is a
+    // "busy", unlike an empty balance.
+    message = "The AI service is very busy right now. Please retry in a few seconds.";
+    code = "PROVIDER_BUDGET_BUSY";
+    status = 429;
   } else if (status === 402) {
-    message = "AI provider payment/credits limit reached.";
+    // Someone has to add credits at openrouter.ai: every upgrade fails until then
+    console.error(`[openrouter] [${requestId}] ALERT: OpenRouter balance or key limit exhausted`);
+    message = "The AI service is temporarily unavailable. Please try again later.";
     code = "PROVIDER_CREDIT_LIMIT";
   } else if (status >= 500) {
     message = "AI provider service is temporarily unavailable. Please retry in a moment.";
@@ -287,7 +370,22 @@ function classifyError(
     code = "OPT_PROVIDER_ERROR";
   }
 
-  return { ok: false, status, code, message, model, requestId };
+  return {
+    ok: false,
+    status,
+    code,
+    message,
+    model,
+    requestId,
+    ...(hints.retryAfterSeconds !== undefined
+      ? { retryAfterSeconds: hints.retryAfterSeconds }
+      : {}),
+  };
+}
+
+function parseRetryAfter(value: string | null): number | undefined {
+  const seconds = Number(value);
+  return value && Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds) : undefined;
 }
 
 function sleep(ms: number): Promise<void> {

@@ -1,90 +1,41 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { enforceWhopSubscription } from "../whop-gate.ts";
+import { resolveActiveTier, type WhopGateOptions } from "../whop-gate.ts";
 
-describe("enforceWhopSubscription", () => {
-  it("allows admins without calling Whop or downgrading", async () => {
-    let checked = false;
-    let downgraded = false;
-    const res = await enforceWhopSubscription({
-      userId: "user_admin",
-      isAdmin: true,
-      whopCustomerId: "cust_123",
-      checkAccess: async () => {
-        checked = true;
-        return false;
-      },
-      downgradeProfile: async () => {
-        downgraded = true;
-      },
-    });
-
-    assert.deepEqual(res, { allowed: true });
-    assert.equal(checked, false);
-    assert.equal(downgraded, false);
+async function run(opts: Partial<WhopGateOptions>, access = false) {
+  const events: string[] = [];
+  const result = await resolveActiveTier({
+    tier: "plus",
+    isAdmin: false,
+    whopCustomerId: "cus_1",
+    checkAccess: async (id) => {
+      events.push(`check:${id}`);
+      return access;
+    },
+    downgradeProfile: async (id) => {
+      events.push(`downgrade:${id}`);
+    },
+    ...opts,
   });
+  return { ...result, events };
+}
 
-  it("allows free users without whop_customer_id without calling Whop", async () => {
-    let checked = false;
-    const res = await enforceWhopSubscription({
-      userId: "user_free",
-      isAdmin: false,
-      whopCustomerId: null,
-      checkAccess: async () => {
-        checked = true;
-        return false;
-      },
-      downgradeProfile: async () => {},
-    });
-
-    assert.deepEqual(res, { allowed: true });
-    assert.equal(checked, false);
+describe("resolveActiveTier", () => {
+  it("never checks a Free user, even one with a past subscription", async () => {
+    assert.deepEqual(await run({ tier: "free" }), { tier: "free", lapsed: false, events: [] });
   });
-
-  it("allows active paid subscribers and does not downgrade", async () => {
-    let downgraded = false;
-    let inactiveCalled = false;
-    const res = await enforceWhopSubscription({
-      userId: "user_paid",
-      isAdmin: false,
-      whopCustomerId: "cust_active",
-      checkAccess: async (id) => id === "cust_active",
-      downgradeProfile: async () => {
-        downgraded = true;
-      },
-      onInactive: () => {
-        inactiveCalled = true;
-      },
-    });
-
-    assert.deepEqual(res, { allowed: true });
-    assert.equal(downgraded, false);
-    assert.equal(inactiveCalled, false);
+  it("does not check admins or profiles without a Whop customer", async () => {
+    assert.deepEqual((await run({ isAdmin: true })).events, []);
+    assert.deepEqual((await run({ whopCustomerId: null })).events, []);
   });
-
-  it("blocks canceled subscribers, downgrades profile, and triggers inactive callback", async () => {
-    const events: string[] = [];
-    const res = await enforceWhopSubscription({
-      userId: "user_canceled",
-      isAdmin: false,
-      whopCustomerId: "cust_canceled",
-      checkAccess: async () => {
-        events.push("checkAccess");
-        return false;
-      },
-      downgradeProfile: async (uid) => {
-        events.push(`downgrade:${uid}`);
-      },
-      onInactive: async () => {
-        events.push("onInactive");
-      },
+  it("keeps an active subscriber's plan", async () => {
+    assert.deepEqual(await run({}, true), { tier: "plus", lapsed: false, events: ["check:cus_1"] });
+  });
+  it("moves a lapsed subscriber to Free", async () => {
+    assert.deepEqual(await run({ tier: "max" }), {
+      tier: "free",
+      lapsed: true,
+      events: ["check:cus_1", "downgrade:cus_1"],
     });
-
-    assert.deepEqual(res, { allowed: false, code: "SUBSCRIPTION_INACTIVE" });
-    assert.deepEqual(events, [
-      "checkAccess",
-      "downgrade:user_canceled",
-      "onInactive",
-    ]);
   });
 });

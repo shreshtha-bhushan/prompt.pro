@@ -94,7 +94,7 @@ export function OptimizationClient({
 
       if (!res.ok) {
         const errCode = data.code || "UPGRADE_FAILED"
-        let friendlyMessage = data.error || "Failed to optimize prompt"
+        let friendlyMessage = data.message || data.error || "Failed to optimize prompt"
         if (errCode === "RATE_LIMITED") {
           friendlyMessage = "Too many requests. Please wait a moment before trying again."
         } else if (errCode === "INSUFFICIENT_CREDITS") {

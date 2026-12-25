@@ -1,42 +1,29 @@
 /**
- * PromptPro — Shared Whop Subscription Gate Helper
+ * PromptPro — Live Whop subscription check
  *
- * Mirrors /api/optimize's secondary live Whop check so canceled subscribers
- * cannot retain paid access while the DB profile still holds an old tier.
+ * Catches cancellations whose webhook was missed or delayed. A lapsed subscriber
+ * becomes a Free user; they are not locked out, because whop_customer_id stays on
+ * the profile after a cancellation and Free users must never be checked.
  */
 
+import type { PlanTier } from "./plans";
+
 export interface WhopGateOptions {
-  userId: string;
+  tier: PlanTier;
   isAdmin: boolean;
   whopCustomerId: string | null | undefined;
   checkAccess: (whopCustomerId: string) => Promise<boolean>;
-  downgradeProfile: (userId: string) => Promise<unknown>;
-  onInactive?: () => Promise<void> | void;
+  downgradeProfile: (whopCustomerId: string) => Promise<unknown>;
 }
 
-export type WhopGateResult =
-  | { allowed: true }
-  | { allowed: false; code: "SUBSCRIPTION_INACTIVE" };
-
-export async function enforceWhopSubscription(
+export async function resolveActiveTier(
   options: WhopGateOptions
-): Promise<WhopGateResult> {
-  const { userId, isAdmin, whopCustomerId, checkAccess, downgradeProfile, onInactive } =
-    options;
+): Promise<{ tier: PlanTier; lapsed: boolean }> {
+  const { tier, isAdmin, whopCustomerId, checkAccess, downgradeProfile } = options;
 
-  if (isAdmin || !whopCustomerId) {
-    return { allowed: true };
-  }
+  if (isAdmin || tier === "free" || !whopCustomerId) return { tier, lapsed: false };
+  if (await checkAccess(whopCustomerId)) return { tier, lapsed: false };
 
-  const hasAccess = await checkAccess(whopCustomerId);
-  if (hasAccess) {
-    return { allowed: true };
-  }
-
-  await downgradeProfile(userId);
-  if (onInactive) {
-    await onInactive();
-  }
-
-  return { allowed: false, code: "SUBSCRIPTION_INACTIVE" };
+  await downgradeProfile(whopCustomerId);
+  return { tier: "free", lapsed: true };
 }

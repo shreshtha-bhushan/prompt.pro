@@ -8,35 +8,27 @@
  *   4. Server-verified RBAC check via Clerk publicMetadata
  *   5. Tier access gate via canUseMode()
  *   6. Whop live subscription check
- *   7. Transactional credit deduction via spend_credits() Postgres RPC with refund on LLM failure
+ *   7. Durable credit reservation: charged once per request ID, always settled or refunded
  *   8. Prompt injection delimiters and guardrails
  *   9. Error response sanitization (no internal/upstream error leakage)
  *  10. Strict CORS allowlisting
  *  11. End-to-end request ID trace correlation (x-request-id)
- *  12. Resilient OpenRouter calls with exponential backoff retry
+ *  12. Resilient OpenRouter calls with retry, a fallback model and one shared deadline
  */
 
 import type { NextRequest } from "next/server";
-import { NextResponse } from "next/server";
-import { clerkClient } from "@clerk/nextjs/server";
+import { NextResponse, after } from "next/server";
 import { resolveAuthUserId } from "@/lib/auth-resolver";
-import { getAdminClient } from "@/lib/supabase/admin";
-import {
-  CREDIT_COSTS,
-  canUseMode,
-  type OptimizationMode,
-  type PlanTier,
-} from "@/lib/plans";
-import { getRole } from "@/lib/roles";
-import { ensureProfile, checkWhopAccess } from "@/lib/entitlement";
+import { type OptimizationMode } from "@/lib/plans";
+import { runMeteredUpgrade } from "@/lib/metered-upgrade";
+import { modelCaller, upgradeDeps, upgradeResponse } from "@/lib/upgrade-deps";
 import { getPostHogClient, shutdownPosthog } from "@/lib/posthog-server";
 import { rateLimit, buildRateLimitResponse } from "@/lib/ratelimit";
 import { optimizeSchema } from "@/lib/validations/api";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
 import { resolveRequestId, logPrefix } from "@/lib/request-id";
-import { callOpenRouter } from "@/lib/openrouter";
+import type { OpenRouterResult } from "@/lib/openrouter";
 import { getModelForMode, sizeMaxTokensForInput } from "@/lib/models";
-import { SPEND_REASON_BY_MODE, createRefundGuard } from "@/lib/credits";
 import { createUsageRecord, formatUsageLog, summarizeUsage } from "@/lib/engine/types";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +40,7 @@ export async function OPTIONS(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const startedAt = Date.now();
   const corsHeaders = getCorsHeaders(request);
   const requestId = resolveRequestId(request);
   const lp = (msg: string) => logPrefix(requestId, "/api/optimize") + " " + msg;
@@ -95,85 +88,7 @@ export async function POST(request: NextRequest) {
 
   const { mode, prompt } = parseResult.data;
 
-  // ── 4. Admin Check (Server Metadata Only) ─────────────────
-  let isAdmin = false;
-  try {
-    const client = await clerkClient();
-    const user = await client.users.getUser(userId);
-    isAdmin = getRole(user) === "admin";
-  } catch (err) {
-    console.error(lp("Error reading Clerk user metadata:"), err);
-  }
-
-  // ── 5. Profile Fetch & Tier Verification ──────────────────
-  const supabase = getAdminClient();
-  let profile = await ensureProfile(userId);
-
-  if (!profile) {
-    const { data: pData } = await supabase
-      .from("profiles")
-      .select("plan_tier, credits_balance, whop_customer_id")
-      .eq("clerk_id", userId)
-      .maybeSingle();
-    profile = pData;
-  }
-
-  // Gracefully fallback for verified Clerk users to free tier defaults (50 credits)
-  if (!profile) {
-    profile = {
-      plan_tier: "free",
-      credits_balance: 50,
-      whop_customer_id: null,
-    };
-  }
-
-  // Tier gate
-  if (!isAdmin && !canUseMode(profile.plan_tier as PlanTier, mode)) {
-    const posthog = getPostHogClient();
-    posthog.capture({
-      distinctId: userId,
-      event: "optimization_failed",
-      properties: { mode, error_type: "MODE_NOT_AVAILABLE", required_tier: mode === "max" ? "max" : "plus" },
-    });
-    await shutdownPosthog();
-
-    return NextResponse.json(
-      {
-        error: "mode_not_available",
-        message: `This mode requires ${mode === "max" ? "Max" : "Plus"} tier.`,
-        requiredTier: mode === "max" ? "max" : "plus",
-        currentTier: profile.plan_tier,
-        code: "TIER_LOCKED",
-      },
-      { status: 403, headers: corsHeaders }
-    );
-  }
-
-  // Secondary Whop Subscription Check
-  if (!isAdmin && profile.whop_customer_id) {
-    const hasAccess = await checkWhopAccess(profile.whop_customer_id);
-    if (!hasAccess) {
-      await supabase
-        .from("profiles")
-        .update({ plan_tier: "free", plan_status: "canceled", plan_updated_at: new Date().toISOString() })
-        .eq("clerk_id", userId);
-
-      const posthog = getPostHogClient();
-      posthog.capture({
-        distinctId: userId,
-        event: "optimization_failed",
-        properties: { mode, error_type: "SUBSCRIPTION_INACTIVE" },
-      });
-      await shutdownPosthog();
-
-      return NextResponse.json(
-        { error: "subscription_inactive", message: "Your subscription is no longer active.", code: "SUBSCRIPTION_INACTIVE" },
-        { status: 403, headers: corsHeaders }
-      );
-    }
-  }
-
-  // ── 5b. Fail closed before spending credits if AI provider is unconfigured ──
+  // ── 4. Fail closed before spending credits if AI provider is unconfigured ──
   if (!process.env.OPENROUTER_API_KEY) {
     console.error(lp("OPENROUTER_API_KEY is not configured — aborting before credit deduction."));
     return NextResponse.json(
@@ -187,185 +102,70 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // ── 6. Transactional Credit Spend & Safe Refund Watchdog ──
-  const cost = CREDIT_COSTS[mode];
-  let newBalance = profile.credits_balance;
-  const spendReason = SPEND_REASON_BY_MODE[mode];
-  const refundGuard = createRefundGuard({
-    userId,
-    mode,
-    cost,
-    isAdmin,
-    rpc: (fn, params) => supabase.rpc(fn, params),
-    log: (msg) => console.log(lp(msg)),
-    logError: (msg, err) => console.error(lp(msg), err),
-  });
+  // ── 5. Plan check, credit reservation, model call, settle or refund ──
+  const reply = await runMeteredUpgrade(
+    { userId, requestId, input: parseResult.data, mode, startedAt },
+    {
+      ...upgradeDeps(userId, lp),
+      runModel: async (deadlineAt) => {
+        const res = await runOptimization(prompt, mode, requestId, deadlineAt);
+        if (!res.ok) return res;
 
-  const onAbort = () => {
-    void refundGuard.refund("abort");
-  };
-  request.signal.addEventListener("abort", onAbort, { once: true });
-
-  if (!isAdmin) {
-    const { data: balanceAfter, error: spendErr } = await supabase.rpc(
-      "spend_credits",
-      {
-        p_clerk_id: userId,
-        p_amount: cost,
-        p_reason: spendReason,
-      }
-    );
-
-    if (spendErr) {
-      const posthog = getPostHogClient();
-      if (spendErr.message?.includes("insufficient_credits")) {
-        posthog.capture({
-          distinctId: userId,
-          event: "optimization_failed",
-          properties: { mode, error_type: "INSUFFICIENT_CREDITS" },
+        const usageStep = createUsageRecord({
+          step: "legacy_optimize",
+          model: res.model,
+          inputTokens: res.usage?.inputTokens ?? 0,
+          outputTokens: res.usage?.outputTokens ?? 0,
+          latencyMs: res.latencyMs ?? 0,
         });
-        await shutdownPosthog();
-        request.signal.removeEventListener("abort", onAbort);
-
-        return NextResponse.json(
-          {
-            error: "insufficient_credits",
-            message: `Insufficient credits. You have ${profile.credits_balance} credits, but ${cost} are required.`,
-            balance: profile.credits_balance,
-            required: cost,
-            code: "INSUFFICIENT_CREDITS",
-          },
-          { status: 402, headers: corsHeaders }
+        console.log(
+          formatUsageLog(
+            summarizeUsage({ requestId, mode, engine: "legacy", steps: [usageStep] })
+          )
         );
-      }
-
-      if (spendErr.message?.includes("profile_not_found")) {
-        console.warn(lp("spend_credits reported profile_not_found — ensuring profile and retrying..."));
-        await ensureProfile(userId);
-        const retryRpc = await supabase.rpc("spend_credits", {
-          p_clerk_id: userId,
-          p_amount: cost,
-          p_reason: spendReason,
-        });
-        if (!retryRpc.error) {
-          newBalance = retryRpc.data as number;
-          refundGuard.markDeducted();
-        } else {
-          console.error(lp("Retry spend failed:"), retryRpc.error);
-          request.signal.removeEventListener("abort", onAbort);
-          return NextResponse.json(
-            {
-              error: "db_error",
-              message: "A database error occurred while processing your credits. Please try again.",
-              code: "DB_ERROR",
-            },
-            { status: 503, headers: corsHeaders }
-          );
-        }
-      } else {
-        console.error(lp("spend_credits RPC error:"), spendErr);
-        request.signal.removeEventListener("abort", onAbort);
-        return NextResponse.json(
-          {
-            error: "db_error",
-            message: "A database error occurred while processing your credits. Please try again.",
-            code: "DB_ERROR",
-          },
-          { status: 503, headers: corsHeaders }
-        );
-      }
-    } else {
-      newBalance = balanceAfter as number;
-      refundGuard.markDeducted();
+        return {
+          ok: true,
+          body: { result: res.content, rewritten: res.content, path: "legacy" },
+        };
+      },
     }
-  }
+  );
 
-  try {
-    // ── 7. Run AI Optimization via Resilient OpenRouter Client ───────
-    const optimizationResult = await runOptimization(prompt, mode, requestId);
-
-    if (!optimizationResult.ok) {
-      console.error(lp(`OpenRouter failed: ${optimizationResult.code} (HTTP ${optimizationResult.status})`));
-      const refunded = await refundGuard.refund("provider_error");
-
-      const posthog = getPostHogClient();
-      posthog.capture({
-        distinctId: userId,
-        event: "optimization_failed",
-        properties: { mode, error_type: optimizationResult.code, requestId },
-      });
-      await shutdownPosthog();
-
-      return NextResponse.json(
-        {
-          error: "optimization_failed",
-          message:
-            optimizationResult.message +
-            (refunded ? " Credits have been refunded." : ""),
-          code: optimizationResult.code,
-          requestId,
-        },
-        { status: optimizationResult.status >= 400 && optimizationResult.status < 600 ? optimizationResult.status : 502, headers: corsHeaders }
-      );
-    }
-
-    // ── 8. Success Response ───────────────────────────────────
-    const usageStep = createUsageRecord({
-      step: "legacy_optimize",
-      model: optimizationResult.model,
-      inputTokens: optimizationResult.usage?.inputTokens ?? 0,
-      outputTokens: optimizationResult.usage?.outputTokens ?? 0,
-      latencyMs: optimizationResult.latencyMs ?? 0,
-    });
-    console.log(
-      formatUsageLog(
-        summarizeUsage({
-          requestId,
-          mode,
-          engine: "legacy",
-          steps: [usageStep],
-        })
-      )
-    );
-
-    const posthog = getPostHogClient();
-    posthog.capture({
+  // Analytics must not delay the response
+  after(async () => {
+    getPostHogClient().capture({
       distinctId: userId,
-      event: "optimization_run",
-      properties: { mode, path: "legacy", credits_balance: newBalance, cost, source: "api", requestId },
+      ...(reply.status === 200
+        ? {
+            event: "optimization_run",
+            properties: {
+              mode,
+              path: "legacy",
+              credits_balance: reply.body.creditsBalance,
+              cost: reply.cost,
+              source: "api",
+              requestId,
+            },
+          }
+        : {
+            event: "optimization_failed",
+            properties: { mode, error_type: reply.body.code, requestId },
+          }),
     });
     await shutdownPosthog();
+  });
 
-    refundGuard.markDelivered();
-    return NextResponse.json(
-      {
-        success: true,
-        result: optimizationResult.content,
-        rewritten: optimizationResult.content,
-        creditsBalance: newBalance,
-        path: "legacy",
-        requestId,
-      },
-      { headers: corsHeaders }
-    );
-  } catch (err) {
-    await refundGuard.refund("exception");
-    throw err;
-  } finally {
-    request.signal.removeEventListener("abort", onAbort);
-    await refundGuard.refund("unhandled_abort");
-  }
+  return upgradeResponse(reply, corsHeaders);
 }
 
 /**
  * Execute optimization with prompt injection delimiters and OpenRouter integration
  */
-import type { OpenRouterResult } from "@/lib/openrouter";
-
 async function runOptimization(
   prompt: string,
   mode: OptimizationMode,
-  requestId: string
+  requestId: string,
+  deadlineAt: number
 ): Promise<OpenRouterResult> {
   const selectedModel = getModelForMode(mode);
 
@@ -388,7 +188,7 @@ SECURITY & EXECUTION RULES:
 
   const userContent = `<user_input_prompt>\n${prompt}\n</user_input_prompt>`;
 
-  return callOpenRouter(
+  return modelCaller(deadlineAt)(
     {
       model: selectedModel,
       messages: [

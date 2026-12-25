@@ -135,7 +135,7 @@ export async function runQuickV4(
   const steps: UsageRecord[] = [];
   const usageStep = createUsageRecord({
     step: "quick_analyze_compile",
-    model,
+    model: modelResult.model,
     inputTokens: modelResult.ok ? modelResult.usage?.inputTokens ?? 0 : 0,
     outputTokens: modelResult.ok ? modelResult.usage?.outputTokens ?? 0 : 0,
     latencyMs: stepLatency,

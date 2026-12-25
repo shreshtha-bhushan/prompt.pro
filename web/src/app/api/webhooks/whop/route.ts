@@ -8,6 +8,8 @@
  *   3. Idempotency: only fully applied events are skipped, so failed ones can be retried
  *   4. Safe payload extraction with defensive type checks
  *   5. Rate limiting protection for webhook endpoint
+ *   6. Plan, credits, ledger and "processed" mark change in one transaction
+ *      (apply_whop_event), so a retry can never grant credits twice
  */
 
 import type { NextRequest } from "next/server";
@@ -21,6 +23,8 @@ import {
   classifyWhopEvent,
   verifyWhopSignature,
   webhookEventId,
+  webhookEventTime,
+  webhookMembershipId,
 } from "@/lib/whop-webhook";
 
 export const dynamic = "force-dynamic";
@@ -55,16 +59,6 @@ function buildPlanMap(): Record<
   }
 
   return map;
-}
-
-const MONTHLY_CREDITS = { plus: 500, max: 2000 } as const;
-
-/** Supabase returns errors instead of throwing; turn them into a retryable failure. */
-function assertOk(step: string, result: { error: unknown }) {
-  if (result.error) {
-    console.error(`[Whop Webhook] ${step} failed:`, result.error);
-    throw new Error(step);
-  }
 }
 
 export async function POST(request: NextRequest) {
@@ -117,7 +111,8 @@ export async function POST(request: NextRequest) {
     const { error: insertErr } = await supabase
       .from("whop_webhook_events")
       .insert({ event_id: eventId, event_type: eventType, payload: event });
-    if (insertErr) {
+    // 23505: a simultaneous delivery logged it first; apply_whop_event sorts them out
+    if (insertErr && insertErr.code !== "23505") {
       console.error("[Whop Webhook] Failed to log raw webhook event:", insertErr);
       return new Response("Temporary failure", { status: 500 });
     }
@@ -130,113 +125,89 @@ export async function POST(request: NextRequest) {
   const userObj = data.user as Record<string, unknown> | undefined;
   const whopUserId = ((userObj?.id ?? data.user_id ?? data.whop_user_id) ?? "") as string;
 
-  const membershipId = (data.id ?? "") as string;
+  const membershipId = webhookMembershipId(data);
 
   const planMap = buildPlanMap();
 
   // ── 5. Event Processing ───────────────────────────────────
-  // Any database failure returns 500 so Whop retries. Answering 200 would lose
-  // the upgrade of someone who has already paid.
+  // Any failure returns 500 so Whop retries. Answering 200 would lose the upgrade
+  // of someone who has already paid.
+  const kind = classifyWhopEvent(eventType);
+
   try {
-  if (clerkUserId) {
-    const kind = classifyWhopEvent(eventType);
-    const isPaymentFailedEvent = kind === "payment_failed";
+    let handled = false;
 
-    if (kind === "activate") {
-      const mapping = candidatePlanIds(data).map((id) => planMap[id]).find(Boolean);
-      if (!mapping) {
-        console.error("[Whop Webhook] Paid event has no matching plan or product ID in env");
-        throw new Error("unmapped plan");
-      } else {
-        await ensureProfile(clerkUserId);
-        const resetAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-        const newCredits = MONTHLY_CREDITS[mapping.tier];
-
-        const { data: prevProfile } = await supabase
-          .from("profiles")
-          .select("plan_tier")
-          .eq("clerk_id", clerkUserId)
-          .maybeSingle();
-
-        const upgraded = await supabase
-          .from("profiles")
-          .update({
-            plan_tier: mapping.tier,
-            plan_status: "active",
-            billing_period: mapping.period,
-            whop_membership_id: membershipId,
-            ...(whopUserId ? { whop_customer_id: whopUserId } : {}),
-            credits_balance: newCredits,
-            credits_reset_at: resetAt,
-            plan_updated_at: new Date().toISOString(),
-          })
-          .eq("clerk_id", clerkUserId)
-          .select("clerk_id");
-        assertOk("profile upgrade", upgraded);
-        if (!upgraded.data?.length) throw new Error("profile missing");
-
-        // Audit trail only: retrying the whole event over this would not help the user
-        const { error: ledgerErr } = await supabase.from("credit_ledger").insert({
-          profile_clerk_id: clerkUserId,
-          delta: newCredits,
-          reason: "monthly_reset",
-        });
-        if (ledgerErr) console.error("[Whop Webhook] Ledger insert failed:", ledgerErr);
-
-        posthogServer.capture({
-          distinctId: clerkUserId,
-          event: "checkout_completed",
-          properties: {
-            tier: mapping.tier,
-            billing_period: mapping.period,
-            previous_tier: prevProfile?.plan_tier ?? "free",
-            membership_id: membershipId,
-          },
-        });
+    if (clerkUserId && kind !== "ignore") {
+      const mapping =
+        kind === "activate"
+          ? candidatePlanIds(data).map((id) => planMap[id]).find(Boolean)
+          : undefined;
+      if (kind === "activate") {
+        if (!mapping) throw new Error("paid event has no matching plan or product ID in env");
+        if (!(await ensureProfile(clerkUserId))) throw new Error("profile unavailable");
       }
-    } else if (kind === "deactivate" || isPaymentFailedEvent) {
-      const { data: prevProfile } = await supabase
-        .from("profiles")
-        .select("plan_tier")
-        .eq("clerk_id", clerkUserId)
-        .maybeSingle();
 
-      const downgraded = await supabase
-        .from("profiles")
-        .update({
-          plan_tier: "free",
-          plan_status: isPaymentFailedEvent ? "past_due" : "canceled",
-          credits_balance: 50,
-          plan_updated_at: new Date().toISOString(),
-        })
-        .eq("clerk_id", clerkUserId);
-      assertOk("profile downgrade", downgraded);
-
-      posthogServer.capture({
-        distinctId: clerkUserId,
-        event: isPaymentFailedEvent ? "plan_downgraded" : "plan_canceled",
-        properties: {
-          previous_tier: prevProfile?.plan_tier ?? "unknown",
-          reason: isPaymentFailedEvent ? "payment_failed" : "membership_deactivated",
-        },
+      const { data: applied, error } = await supabase.rpc("apply_whop_event", {
+        p_event_id: eventId,
+        p_clerk_id: clerkUserId,
+        p_kind: kind,
+        p_tier: mapping?.tier ?? null,
+        p_period: mapping?.period ?? null,
+        p_customer_id: whopUserId || null,
+        p_membership_id: membershipId,
+        p_event_at: webhookEventTime(event, request.headers),
       });
-    }
-  }
 
+      // Nothing to cancel for a user who no longer exists; retrying cannot help
+      const userGone = kind !== "activate" && error?.message?.includes("profile_not_found");
+      if (error && !userGone) throw error;
+      handled = !userGone;
+
+      if (applied?.outcome === "applied") {
+        if (kind === "activate") {
+          if (applied.granted) {
+            posthogServer.capture({
+              distinctId: clerkUserId,
+              event: "checkout_completed",
+              properties: {
+                tier: mapping?.tier,
+                billing_period: mapping?.period,
+                previous_tier: applied.previous_tier,
+                membership_id: membershipId,
+              },
+            });
+          }
+        } else {
+          posthogServer.capture({
+            distinctId: clerkUserId,
+            event: kind === "payment_failed" ? "plan_downgraded" : "plan_canceled",
+            properties: {
+              previous_tier: applied.previous_tier,
+              reason: kind === "payment_failed" ? "payment_failed" : "membership_deactivated",
+            },
+          });
+        }
+      } else if (applied) {
+        console.log(`[Whop Webhook] ${eventType} skipped: ${applied.outcome}`);
+      }
+    }
+
+    // apply_whop_event marks the event itself; this covers events that change nothing
+    if (!handled) {
+      const { error } = await supabase
+        .from("whop_webhook_events")
+        .update({
+          processed_at: new Date().toISOString(),
+          profile_clerk_id: clerkUserId || null,
+        })
+        .eq("event_id", eventId);
+      if (error) throw error;
+    }
   } catch (err) {
     console.error(`[Whop Webhook] ${eventType} not applied, asking for a retry:`, err);
     await shutdownPosthog();
     return new Response("Temporary failure", { status: 500 });
   }
-
-  // Mark event as processed
-  await supabase
-    .from("whop_webhook_events")
-    .update({
-      processed_at: new Date().toISOString(),
-      profile_clerk_id: clerkUserId || null,
-    })
-    .eq("event_id", eventId);
 
   await shutdownPosthog();
 

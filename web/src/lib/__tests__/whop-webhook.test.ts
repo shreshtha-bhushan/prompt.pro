@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { candidatePlanIds, classifyWhopEvent, verifyWhopSignature, webhookEventId } from "../whop-webhook.ts";
+import { candidatePlanIds, classifyWhopEvent, verifyWhopSignature, webhookEventId, webhookEventTime, webhookMembershipId } from "../whop-webhook.ts";
 
 const secret = "ws_test_secret";
 const body = '{"type":"membership.activated"}';
@@ -42,5 +42,17 @@ describe("Whop webhook", () => {
     const h = new Headers();
     assert.equal(webhookEventId(h, body), webhookEventId(h, body));
     assert.notEqual(webhookEventId(h, body), webhookEventId(h, '{"type":"membership.activated","t":2}'));
+  });
+  it("finds the membership on both membership and payment events", () => {
+    assert.equal(webhookMembershipId({ id: "mem_1" }), "mem_1");
+    assert.equal(webhookMembershipId({ id: "pay_1", membership: { id: "mem_1" } }), "mem_1");
+    assert.equal(webhookMembershipId({ id: "pay_1", membership: null }), null);
+    assert.equal(webhookMembershipId({}), null);
+  });
+  it("reads the event time from the body, then the header", () => {
+    const h = new Headers({ "webhook-timestamp": "1800000000" });
+    assert.equal(webhookEventTime({ timestamp: "2026-12-25T10:00:00Z" }, h), "2026-12-25T10:00:00.000Z");
+    assert.equal(webhookEventTime({}, h), new Date(1_800_000_000_000).toISOString());
+    assert.equal(webhookEventTime({ timestamp: "nonsense" }, new Headers()), null);
   });
 });

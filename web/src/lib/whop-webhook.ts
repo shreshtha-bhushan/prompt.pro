@@ -88,6 +88,31 @@ export function candidatePlanIds(data: Record<string, unknown>): string[] {
 }
 
 /**
+ * On membership events `data` is the membership. On payment events `data` is the
+ * payment, and the membership is nested inside it.
+ */
+export function webhookMembershipId(data: Record<string, unknown>): string | null {
+  const nested = data.membership as Record<string, unknown> | string | null | undefined;
+  const id = [
+    typeof nested === "string" ? nested : nested?.id,
+    data.membership_id,
+    data.id,
+  ].find((v): v is string => typeof v === "string" && v.length > 0);
+  return id && !id.startsWith("pay") ? id : null;
+}
+
+/** When the event happened, as ISO 8601. Used to ignore events that arrive late. */
+export function webhookEventTime(event: Record<string, unknown>, headers: Headers): string | null {
+  const seconds = Number(headers.get("webhook-timestamp") ?? headers.get("svix-timestamp"));
+  const candidates = [
+    typeof event.timestamp === "string" ? Date.parse(event.timestamp) : NaN,
+    seconds > 0 ? seconds * 1000 : NaN,
+  ];
+  const ms = candidates.find((n) => Number.isFinite(n));
+  return ms === undefined ? null : new Date(ms).toISOString();
+}
+
+/**
  * Retries resend the same body, so hashing it dedupes them. Hashing only the
  * membership ID would also swallow a real re-activation after a cancellation.
  */

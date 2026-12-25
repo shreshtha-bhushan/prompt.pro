@@ -1,5 +1,16 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+/** Backstop so a stalled database call cannot use up a whole function's time */
+const REQUEST_TIMEOUT_MS = 8_000;
+
+const fetchWithTimeout: typeof fetch = (input, init) => {
+  const limit = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  return fetch(input, {
+    ...init,
+    signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit,
+  });
+};
+
 let adminClient: SupabaseClient | null = null;
 
 /**
@@ -17,6 +28,7 @@ export function getAdminClient(): SupabaseClient {
         persistSession: false,
         autoRefreshToken: false,
       },
+      global: { fetch: fetchWithTimeout },
     });
   }
 
