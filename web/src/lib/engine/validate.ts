@@ -329,8 +329,35 @@ function buildTechRegex(tech: string): RegExp {
 
 const TECH_PATTERNS = KNOWN_TECHNOLOGIES.map((name) => ({
   key: name.toLowerCase(),
+  name,
   regex: buildTechRegex(name),
 }));
+
+/** Technologies whose names are also everyday words */
+const EVERYDAY_WORDS = new Set([
+  "angular", "apache", "astro", "bootstrap", "bun", "cypress", "drizzle", "elixir",
+  "express", "flask", "java", "jest", "mongoose", "python", "rails", "react", "remix",
+  "ruby", "rust", "sass", "sentry", "stripe", "swagger", "swift",
+]);
+
+/** A word next to the name that makes it a technology: "react component", "in rust code" */
+const TECH_NEIGHBOUR =
+  "(?:api|apps?|applications?|backend|code|codebase|compiler|components?|crates?|developers?|" +
+  "endpoints?|engineers?|frameworks?|frontend|functions?|gems?|hooks?|js|language|librar(?:y|ies)|" +
+  "middleware|modules?|native|packages?|programs?|programming|projects?|routers?|scripts?|" +
+  "server|services?|syntax|tests?)";
+
+function namesEverydayTech(text: string, name: string): boolean {
+  const word = `(?<![a-zA-Z0-9_])${name}(?![a-zA-Z0-9_])`;
+  if (new RegExp(`${word}[ -]${TECH_NEIGHBOUR}\\b|\\b${TECH_NEIGHBOUR}[ -]${word}`, "i").test(text)) {
+    return true;
+  }
+  // Capitalized in the middle of a sentence: "build it with React"
+  for (const match of text.matchAll(new RegExp(word, "g"))) {
+    if (!isSentenceStart(text, match.index)) return true;
+  }
+  return false;
+}
 
 /** Normalize numeric tokens (e.g., "1,000" → "1000", "50%" → "50") */
 function extractNumbers(text: string): string[] {
@@ -386,12 +413,13 @@ function hasNegation(text: string): boolean {
   return NEGATION_PATTERN.test(text);
 }
 
-function extractMatchedTechnologies(text: string): Set<string> {
+/** `strict` leaves out names that are probably used as ordinary words. */
+function extractMatchedTechnologies(text: string, strict = false): Set<string> {
   const found = new Set<string>();
-  for (const entry of TECH_PATTERNS) {
-    if (entry.regex.test(text)) {
-      found.add(entry.key);
-    }
+  for (const { key, name, regex } of TECH_PATTERNS) {
+    if (!regex.test(text)) continue;
+    if (strict && EVERYDAY_WORDS.has(key) && !namesEverydayTech(text, name)) continue;
+    found.add(key);
   }
   return found;
 }
@@ -558,7 +586,7 @@ export function validateOutput(
   }
 
   const allowedTech = extractMatchedTechnologies(allowedCorpus);
-  const outputTech = extractMatchedTechnologies(outputProse);
+  const outputTech = extractMatchedTechnologies(outputProse, true);
   let inventedTechCount = 0;
   for (const tech of outputTech) {
     if (!allowedTech.has(tech)) {

@@ -72,3 +72,35 @@ describe("constraints that mention a placeholder", () => {
     assert.deepEqual(check(prompt, "Summarise {0}.", c), ["CONSTRAINT_NUMBER_DROPPED"]);
   });
 });
+
+describe("technologies that are also everyday words", () => {
+  const prompt = "write a short apology email to a customer";
+  const flagged = (output: string, input = prompt) =>
+    check(input, output).includes("INVENTED_TECHNOLOGY");
+
+  it("allows the everyday meaning", () => {
+    for (const output of [
+      "Write a short apology email promising a swift resolution.",
+      "Express regret, and explain how we will react.",
+      "Swift, sincere wording.\n- Express regret\n- Avoid rust-coloured text",
+    ]) {
+      assert.equal(flagged(output), false, output);
+    }
+  });
+
+  it("still flags an invented technology", () => {
+    for (const output of [
+      "Build the email page with React.",
+      "Use a react component for the email.",
+      "Write it as a python script.",
+      "Store the email in redis.",
+      "React components should render the email.",
+    ]) {
+      assert.equal(flagged(output), true, output);
+    }
+  });
+
+  it("allows it when the user named it in any form", () => {
+    assert.equal(flagged("Build a login form with React.", "make a login form in react"), false);
+  });
+});
