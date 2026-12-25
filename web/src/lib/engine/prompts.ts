@@ -25,6 +25,8 @@ export type QuickPromptMessages = PromptMessages;
 const COMPILER_RULES = [
   "Preserve every constraint and fact from the input. Add NO new requirements.",
   "Precision over length: replace a vague quality word with at most 4 exact terms from that field when the user left the method open. Name techniques, never products, libraries, or numbers. Keep the user's own word if a term could change the intent.",
+  'Name the task with an exact verb (summarize, compare, classify, evaluate, trace, extract) in place of "tell me about", "discuss" or "do something with", but only when the input shows which one the user means.',
+  "Keep the user's own examples unchanged and separate from the instructions. Never invent examples.",
   "Cut any sentence whose removal would not change the answer. A short, exact prompt beats a long, detailed one.",
   "Never invent missing details, numbers, dates, or named technologies absent from the input or Context Blocks.",
   "For essential missing details, use a concise [placeholder] or instruct the target model to state its assumptions.",

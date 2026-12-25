@@ -15,6 +15,16 @@ const HITS: Array<[string, string]> = [
   ["Make the backend secure", "least privilege"],
   ["Write a more engaging blog intro", "active voice"],
   ["Cinematic portrait photo of an old sailor", "rim light"],
+  ["Make a chart of our monthly sales", "line chart with markers"],
+  ["Visualize the breakdown of my budget", "treemap for nested categories"],
+  ["Which graph shows how sleep affects grades?", "scatter plot"],
+  ["Draw a diagram of our hiring process", "flowchart with decision points"],
+  ["Add a FAQ to my website", "accordion"],
+  ["Website menu with three dots for extra actions", "meatballs menu"],
+  ["My web page has lots of products", "pagination"],
+  ["Landing page with warm colours", "analogous palette"],
+  ["Extract the invoice data as JSON", "permitted values for each field"],
+  ["Write a persuasive essay on school uniforms", "answered counterargument"],
 ];
 
 const MISSES = [
@@ -25,6 +35,10 @@ const MISSES = [
   "Write a function that reverses a string",
   "Explain how a secure API works in simple words for beginners",
   "Plan a smooth two-day trip to Jaipur",
+  "Make a bar chart comparing sales in each region",
+  "Outline the plot of a novel about growth",
+  "Write a function that parses JSON",
+  "Plan a calm weekend with warm food",
 ];
 
 describe("precise vocabulary hints", () => {
