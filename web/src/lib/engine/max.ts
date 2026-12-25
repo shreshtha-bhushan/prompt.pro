@@ -452,7 +452,7 @@ export async function runMaxV4(
         { role: "user", content: rankMessages.user },
       ],
       temperature: 0.0,
-      max_tokens: 256,
+      max_tokens: 512,
     },
     `${input.requestId}-rank`,
     { maxRetries: 0, timeoutMs: clampCallTimeoutMs(MAX_RANK_TIMEOUT_MS, deadlineAt) }

@@ -37,6 +37,12 @@ describe("reasoning does not eat the answer's tokens", () => {
     assert.equal(sent[0].max_tokens, 1024 + 2048);
   });
 
+  it("turns reasoning off for the ranker and judge", async () => {
+    await call("openai/gpt-5.6-terra");
+    assert.deepEqual(sent[0].reasoning, { effort: "none" });
+    assert.equal(sent[0].max_tokens, 1024);
+  });
+
   it("uses the settings of the fallback model, not of the first one", async () => {
     statuses = [429, 200];
     await call("openai/gpt-4o", "anthropic/claude-sonnet-5.6");

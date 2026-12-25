@@ -435,7 +435,7 @@ export async function runCompareSuite(
           { role: "user", content: judgeMsgs.user },
         ],
         temperature: 0,
-        max_tokens: 256,
+        max_tokens: 512,
       },
       `eval-cmp-judge-${c.id}`,
       { maxRetries: 0, timeoutMs }

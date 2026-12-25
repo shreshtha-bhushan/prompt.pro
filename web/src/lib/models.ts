@@ -131,6 +131,8 @@ const REASONING_SETTINGS: Record<
 > = {
   // Reasoning cannot be turned off for this model
   "anthropic/claude-sonnet-5.6": { effort: "low", extraTokens: 2048 },
+  // Ranks and judges with a very short answer, and reasons by default
+  "openai/gpt-5.6-terra": { effort: "none", extraTokens: 0 },
 };
 
 export function getReasoningSettings(
