@@ -79,6 +79,11 @@ describe("tolerance for small-model output", () => {
   });
   it("finds the JSON object inside stray prose", () => {
     assert.deepEqual(parseJsonObject('Here you go: {"a":{"b":1}} Done.'), { ok: true, value: { a: { b: 1 } } });
+    const value = { a: { b: 1 } };
+    assert.deepEqual(parseJsonObject('{"a":{"b":1}}\nI kept all the constraints.'), { ok: true, value });
+    assert.deepEqual(parseJsonObject('```json\n{"a":{"b":1}}\n```\nDone.'), { ok: true, value });
+    assert.deepEqual(parseJsonObject('[{"a":1}]'), { ok: false });
+    assert.deepEqual(parseJsonObject('{"a":'), { ok: false });
     assert.deepEqual(parseJsonObject("no json"), { ok: false });
   });
   it("only tolerates length slightly over the limit", () => {

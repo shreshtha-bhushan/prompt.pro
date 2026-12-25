@@ -473,20 +473,15 @@ export function parseJsonObject(
   }
 
   // Some models add a sentence before or after the object
-  if (!cleaned.startsWith("{")) {
-    const start = cleaned.indexOf("{");
-    const end = cleaned.lastIndexOf("}");
-    if (start === -1 || end <= start) return { ok: false };
-    cleaned = cleaned.slice(start, end + 1);
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(cleaned);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return { ok: true, value: parsed };
+  const object = cleaned.slice(cleaned.indexOf("{"), cleaned.lastIndexOf("}") + 1);
+  for (const candidate of [cleaned, object]) {
+    try {
+      const parsed: unknown = JSON.parse(candidate);
+      const isObject = parsed && typeof parsed === "object" && !Array.isArray(parsed);
+      return isObject ? { ok: true, value: parsed } : { ok: false };
+    } catch {
+      // Try the next candidate
     }
-    return { ok: false };
-  } catch {
-    return { ok: false };
   }
+  return { ok: false };
 }
