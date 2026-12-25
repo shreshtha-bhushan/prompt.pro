@@ -204,6 +204,8 @@ const STOP_CAPITALIZED_WORDS = new Set([
   "Every",
 ]);
 
+const STOP_WORDS = new Set([...STOP_CAPITALIZED_WORDS].map((w) => w.toLowerCase()));
+
 /** Curated dictionary of named technologies for invented-tech detection */
 export const KNOWN_TECHNOLOGIES: readonly string[] = [
   "TypeScript",
@@ -358,15 +360,23 @@ function stripPlaceholders(text: string, prefix: string): string {
   return text.replace(new RegExp(`\\[\\[${esc}\\d+\\s*\\|[^\\]]*\\]\\]`, "g"), " ");
 }
 
-function extractConstraintNames(constraintText: string): string[] {
+/** True when only spaces, quotes or list marks stand between `index` and a sentence start. */
+function isSentenceStart(text: string, index: number): boolean {
+  return /(?:^|[.!?:\n])[\s"'\u201C\u2018(*_#>\u2022-]*$/.test(text.slice(0, index));
+}
+
+/**
+ * Proper nouns and acronyms in the user's own words. An ordinary capitalized word at the
+ * start of a sentence says nothing, but "iOS"-like shapes such as TypeScript or HTML do.
+ */
+function extractConstraintNames(quote: string): string[] {
   const names = new Set<string>();
-  // Capitalized words / proper nouns / acronyms (2+ chars)
-  const capMatches = constraintText.match(/\b[A-Z][a-zA-Z0-9_+#.-]{1,}\b/g) ?? [];
-  for (const w of capMatches) {
-    const trimmed = w.replace(/[.,;:!?]+$/, "");
-    if (!trimmed || trimmed.length < 2) continue;
-    if (STOP_CAPITALIZED_WORDS.has(trimmed)) continue;
-    names.add(trimmed);
+  for (const match of quote.matchAll(/\b[A-Z][a-zA-Z0-9_+#.-]{1,}\b/g)) {
+    const name = match[0].replace(/[.,;:!?]+$/, "");
+    if (name.length < 2 || STOP_WORDS.has(name.toLowerCase())) continue;
+    const plainWord = /^[A-Z][a-z]+$/.test(name);
+    if (plainWord && isSentenceStart(quote, match.index)) continue;
+    names.add(name);
   }
   return Array.from(names);
 }
@@ -476,6 +486,8 @@ export function validateOutput(
     ...taskSpec.constraints.map((c) => c.sourceQuote),
     ...extraConstraints,
   ];
+  // The analyzer writes `text` itself, so only the user's words can name something
+  const userWords = [...taskSpec.constraints.map((c) => c.sourceQuote), ...extraConstraints];
 
   const missingNumbers = new Set<string>();
   const missingNames = new Set<string>();
@@ -489,14 +501,16 @@ export function validateOutput(
       }
     }
 
-    for (const name of extractConstraintNames(cText)) {
+    if (hasNegation(cText) && !hasNegation(restore.restoredText)) {
+      droppedNegationCount += 1;
+    }
+  }
+
+  for (const words of userWords) {
+    for (const name of extractConstraintNames(words)) {
       if (!restoredLower.includes(name.toLowerCase())) {
         missingNames.add(name);
       }
-    }
-
-    if (hasNegation(cText) && !hasNegation(restore.restoredText)) {
-      droppedNegationCount += 1;
     }
   }
 
