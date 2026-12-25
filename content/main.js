@@ -2479,7 +2479,7 @@
   function injectUI(adapter) {
     // Clean orphans before checking
     cleanupOrphans(adapter);
-    if (isInjected(adapter)) return;
+    if (isInjected(adapter)) return true;
 
     const container = createUIElements(adapter);
     let placed = false;
@@ -2524,6 +2524,7 @@
       if (adapter.siteId === 'claude')  container.classList.add('promptpro-container--claude');
       if (adapter.siteId === 'gemini')  container.classList.add('promptpro-container--gemini');
     }
+    return placed;
   }
 
   function updateInlineToneUI(tone) {
@@ -3854,20 +3855,27 @@
     _attemptInject() {
       if (isInjected(this.adapter)) return;
       try {
-        injectUI(this.adapter);
-        this.injectRetryCount = 0; // reset on success
-      } catch (err) {
-        // Injection failed — observer will retry on next DOM mutation
-        this.injectRetryCount = (this.injectRetryCount || 0) + 1;
-        if (this.injectRetryCount === 20) {
-          chrome.runtime.sendMessage({ 
-            type: 'TRACK_EVENT', 
-            payload: { 
-              eventName: 'input_detection_failed', 
-              properties: { site: this.adapter.siteId, url: location.href } 
-            } 
-          });
+        if (injectUI(this.adapter)) {
+          this.injectRetryCount = 0;
+          return;
         }
+        // Pages without a composer (login, settings) are not failures
+        if (!this.adapter.getInputField?.()) return;
+      } catch (err) {
+        console.warn('[PromptPro] Injection error:', err);
+      }
+      // Observer will retry on the next DOM mutation
+      this.injectRetryCount = (this.injectRetryCount || 0) + 1;
+      if (this.injectRetryCount === 20) {
+        console.warn('[PromptPro] Found a message box but nowhere to place the button');
+        chrome.runtime.sendMessage({
+          type: 'TRACK_EVENT',
+          payload: {
+            eventName: 'input_detection_failed',
+            // Path only, with IDs removed
+            properties: { site: this.adapter.siteId, url: location.pathname.replace(/[\w-]{12,}/g, '<id>') }
+          }
+        });
       }
     }
   }

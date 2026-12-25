@@ -32,7 +32,7 @@ export default function PrivacyPage() {
               1. AI Data Training & Privacy
             </h2>
             <p className="text-[14px] text-white/60 leading-relaxed font-sans">
-              PromptPro is built with strict privacy boundaries. We do not sell, rent, or monetize your prompt data. Our extension operates with a local-first heuristic engine on your device. When server-side optimizations are requested, prompts are processed ephemerally with zero-training policies requested from downstream providers.
+              PromptPro is built with strict privacy boundaries. We do not sell, rent, or monetize your prompt data. Our extension operates with a local-first heuristic engine on your device. AI optimizations send your prompt to our servers and on to model providers through OpenRouter, whose own data policies apply. While autocomplete is enabled (the default), draft text is also sent as you type.
             </p>
             <p className="text-[13px] text-white/50 leading-relaxed font-sans">
               Upstream inference requests are routed with end-to-end trace correlation (`X-Request-Id`) without attaching identifying account credentials to third-party model providers.

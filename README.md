@@ -7,7 +7,7 @@ The first native prompt optimization layer that lives inside AI tools—right wh
 
 [![Website](https://img.shields.io/badge/Website-PromptPro-8B5CF6?style=flat-square&logo=vercel&logoColor=white)](https://promptpro-beta.vercel.app/)
 [![Get for Chrome](https://img.shields.io/badge/Chrome-Extension-4285F4?style=flat-square&logo=google-chrome&logoColor=white)](https://promptpro-beta.vercel.app/#install)
-[![100% Local](https://img.shields.io/badge/Privacy-100%25_Local-34D399?style=flat-square&logo=privacyguides&logoColor=white)](#local-first--secure)
+[![Privacy Policy](https://img.shields.io/badge/Privacy-Policy-34D399?style=flat-square&logo=privacyguides&logoColor=white)](https://prompt-pro-liart.vercel.app/privacy)
 
 [**Visit Landing Page →**](https://promptpro-beta.vercel.app/) | [**Get for Chrome →**](https://promptpro-beta.vercel.app/#install)
 
@@ -15,9 +15,9 @@ The first native prompt optimization layer that lives inside AI tools—right wh
 
 ---
 
-### **No context switching. No data leakage. Just better prompts.**
+### **No context switching. Just better prompts.**
 
-PromptPro is a lightweight, local-first Chrome Extension that upgrades your prompts in real-time, directly inside the input boxes of **ChatGPT**, **Claude**, and **Gemini**. Say goodbye to copying and pasting from external prompt optimizers.
+PromptPro is a lightweight Chrome Extension that upgrades your prompts in real-time, directly inside the input boxes of **ChatGPT**, **Claude**, and **Gemini**. Say goodbye to copying and pasting from external prompt optimizers.
 
 ## 💎 Features at a Glance
 
@@ -29,7 +29,7 @@ PromptPro is a lightweight, local-first Chrome Extension that upgrades your prom
 *   **Apple-Inspired Aesthetics**: Experience state-of-the-art glassmorphic UI, fluid momentum animations, sweep glows, and a beautiful monotone mesh-gradient popup.
 *   **Intelligent Strategies**: Leverage contextually smart strategies like **Enhance** 🚀, **Elaborate** 📝, and **Concise** ⚡ to structure prompts mathematically, optimizing for the best AI inference results.
 *   **Tone Crafting**: From Professional to Academic, use the liquid-glass tone selector to refine the exact "flavor" of the AI's response.
-*   **Local-First Architecture**: Your prompts never leave your machine. Configuration, history, and library templates live exclusively on your device via `chrome.storage.local`.
+*   **What leaves your device**: AI upgrades send your prompt to PromptPro's servers and on to model providers through OpenRouter. Autocomplete (on by default, can be turned off) sends draft text as you type. Settings are stored in `chrome.storage.local`; if you sign in, history, library and context notes are also synced to your account. See the [privacy policy](https://prompt-pro-liart.vercel.app/privacy).
 
 ---
 

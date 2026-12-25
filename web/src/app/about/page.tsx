@@ -95,7 +95,7 @@ export default function AboutPage() {
                 <FeatureRow
                   icon={<Lock size={16} />}
                   title="Privacy First"
-                  description="Engineered for privacy. Built with zero prompt retention and AI training opt-out configurations."
+                  description="We never sell your prompt data. Saved history is deleted after 180 days, and you can delete it sooner."
                 />
               </div>
             </GlassCard>

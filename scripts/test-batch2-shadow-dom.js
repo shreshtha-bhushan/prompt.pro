@@ -171,9 +171,10 @@ check('privacy/page.tsx: discloses DSAR contact email privacy@promptpro.dev', ()
   assert(privacyContent.includes('privacy@promptpro.dev'), 'privacy policy must disclose privacy@promptpro.dev');
 });
 
-check('privacy/page.tsx: accurately describes local-first heuristics and zero-training inference', () => {
+check('privacy/page.tsx: accurately describes local-first heuristics and server-side inference', () => {
   assert(privacyContent.includes('local-first heuristic engine'), 'privacy policy must describe local-first heuristics');
-  assert(privacyContent.includes('zero-training'), 'privacy policy must describe zero-training policy');
+  assert(privacyContent.includes('OpenRouter'), 'privacy policy must disclose server-side inference');
+  assert(privacyContent.includes('as you type'), 'privacy policy must disclose autocomplete transmission');
 });
 
 // ── 7. DOM Simulation Verification ────────────────────────────
