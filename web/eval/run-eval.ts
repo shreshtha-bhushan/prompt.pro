@@ -256,6 +256,7 @@ function printCompareSummary(filePath: string): void {
   console.log("\n=== Quick Pairwise Comparison Summary (Legacy vs V4) ===");
   console.log(`Completed: ${s.completed} ok / ${s.errors} errors (${s.totalRows} rows)`);
   console.log(`Wins / Ties / Losses (V4): ${s.wins} / ${s.ties} / ${s.losses}`);
+  console.log(`Cases in which V4 failed (count as losses): ${s.v4Failures}`);
   console.log(`Dropped constraints (Legacy vs V4): ${s.legacyDroppedTotal} vs ${s.v4DroppedTotal}`);
   console.log(`Invented items (Legacy vs V4):      ${s.legacyInventedTotal} vs ${s.v4InventedTotal}`);
   console.log(`Latency p50 / p95 Legacy (ms):      ${s.legacyLatencyP50} / ${s.legacyLatencyP95}`);
@@ -265,7 +266,7 @@ function printCompareSummary(filePath: string): void {
     `Cost Legacy vs V4 (USD):            ${s.legacyCostUsd !== null ? `$${s.legacyCostUsd.toFixed(6)}` : "n/a"} vs ${s.v4CostUsd !== null ? `$${s.v4CostUsd.toFixed(6)}` : "n/a"}`
   );
   console.log(
-    `Ship gate: wins>losses=${s.shipGate.moreWinsThanLosses}, zeroV4Dropped=${s.shipGate.zeroV4DroppedConstraints}, quickP95NoWorse=${s.shipGate.quickP95NoWorse}`
+    `Ship gate: wins>losses+failures=${s.shipGate.moreWinsThanLosses}, fewV4Failures=${s.shipGate.fewV4Failures}, enoughCases=${s.shipGate.enoughCases}, zeroV4Dropped=${s.shipGate.zeroV4DroppedConstraints}, quickP95NoWorse=${s.shipGate.quickP95NoWorse}`
   );
 }
 

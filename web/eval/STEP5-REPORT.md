@@ -49,7 +49,9 @@ node web/eval/run-eval.ts --compare --daily-cap 44
 ### Ship Gate Checklist (Do Not Flip `ENGINE_V4=true` in Prod Until All Pass)
 | Criterion | Target | Current Status |
 |---|---|---|
-| Pairwise judge outcome (blind, randomized order) | `wins > losses` | Pending `--compare` |
+| Pairwise judge outcome (blind, randomized order) | `wins > losses + V4 failures` | Pending `--compare` |
+| V4 failures (validation, cut-off or invalid replies, timeouts) | at most 5% of cases | Pending `--compare` |
+| Completed comparisons | at least 40 of the 48 cases | Pending `--compare` |
 | Dropped constraints in deterministic code checks | `0` for V4 | Pending `--compare` (enforced by validator in unit tests) |
 | Quick p95 latency | `<=` Legacy baseline p95 (`5,533 ms` on Nemotron free) | Pending `--compare` |
 | Unit & type verification | All pass, `tsc --noEmit` exit 0 | Pass (mocked) |

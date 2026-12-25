@@ -226,6 +226,80 @@ describe("runCompareSuite (mocked)", () => {
     assert.equal(mock.getCalls(), 2);
   });
 
+  it("marks a V4 failure, but not a rate limit, as V4's own", async () => {
+    const run = async (rateLimit: boolean) => {
+      const mock = createMockCompareCallModel({
+        judgeWinner: "A",
+        ...(rateLimit ? { rateLimitOnCall: 2 } : {}),
+      });
+      let calls = 0;
+      const res = await runCompareSuite({
+        cases: [makeCase("c-01")],
+        completedIds: new Set(),
+        quota: { dateUtc: "2026-12-24", requestsUsed: 0 },
+        dailyCap: 45,
+        optimizerModel: "m",
+        targetModel: "m",
+        judgeModel: "m",
+        callModel: async (...args: Parameters<typeof mock.callModel>) => {
+          const reply = await mock.callModel(...args);
+          calls += 1;
+          return calls >= 2 && reply.ok ? { ...reply, content: "not json" } : reply;
+        },
+        onQuotaUpdate: () => {},
+        onRecord: () => {},
+      });
+      return res.records[0];
+    };
+    const failed = await run(false);
+    assert.equal(failed.winner, "error");
+    assert.equal(failed.failedSide, "v4");
+    assert.equal((await run(true)).failedSide, undefined);
+  });
+
+  it("does not pass the ship gate when V4 fails or too few cases ran", () => {
+    const row = (caseId: string, over: Partial<CompareRecord> = {}): CompareRecord => ({
+      caseId,
+      taskType: "coding",
+      tags: [],
+      optimizerModel: "m",
+      targetModel: "m",
+      judgeModel: "m",
+      orderShown: "v4-first",
+      winner: "v4",
+      legacyDroppedConstraints: [],
+      v4DroppedConstraints: [],
+      legacyInventedItems: [],
+      v4InventedItems: [],
+      legacyLatencyMs: 500,
+      v4LatencyMs: 400,
+      legacyTokens: 1,
+      v4Tokens: 1,
+      legacyCostUsd: 0,
+      v4CostUsd: 0,
+      timestamp: "2026-12-24T00:00:00Z",
+      ...over,
+    });
+    const rows = (n: number, prefix: string, over?: Partial<CompareRecord>) =>
+      Array.from({ length: n }, (_, i) => row(`${prefix}-${i}`, over));
+    const v4Error = { winner: "error", failedSide: "v4" } as const;
+
+    const mostlyFailed = summarizeCompareRecords([...rows(1, "ok"), ...rows(9, "bad", v4Error)]);
+    assert.equal(mostlyFailed.v4Failures, 9);
+    assert.equal(mostlyFailed.shipGate.moreWinsThanLosses, false);
+    assert.equal(mostlyFailed.shipGate.fewV4Failures, false);
+    assert.equal(mostlyFailed.shipGate.enoughCases, false);
+
+    // One failure, retried with success, and an error that is not V4's
+    const good = summarizeCompareRecords([
+      row("ok-0", v4Error),
+      row("other", { winner: "error" }),
+      ...rows(40, "ok"),
+    ]);
+    assert.equal(good.v4Failures, 1);
+    assert.ok(Object.values(good.shipGate).every(Boolean));
+  });
+
   it("summarizes wins, ties, losses, latencies, tokens, cost, and ship gate", () => {
     const summary = summarizeCompareRecords([
       {

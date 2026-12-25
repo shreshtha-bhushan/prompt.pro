@@ -59,6 +59,8 @@ export interface CompareRecord {
   legacyCostUsd: number | null;
   v4CostUsd: number | null;
   errorCode?: string;
+  /** Set when V4 itself gave no result, and not the network, the target model or the judge */
+  failedSide?: "v4";
   httpStatus?: number;
   timestamp: string;
 }
@@ -67,6 +69,8 @@ export interface CompareSummary {
   totalRows: number;
   completed: number;
   errors: number;
+  /** Cases in which V4 gave no result at least once. A user would have seen an error. */
+  v4Failures: number;
   wins: number;
   losses: number;
   ties: number;
@@ -83,11 +87,21 @@ export interface CompareSummary {
   legacyCostUsd: number | null;
   v4CostUsd: number | null;
   shipGate: {
+    /** V4 failures count as losses */
     moreWinsThanLosses: boolean;
+    fewV4Failures: boolean;
+    enoughCases: boolean;
     zeroV4DroppedConstraints: boolean;
     quickP95NoWorse: boolean;
   };
 }
+
+/** Out of the 48 cases in cases.jsonl */
+export const MIN_COMPLETED_CASES = 40;
+export const MAX_V4_FAILURE_RATE = 0.05;
+
+/** Account, key and rate limits say nothing about the quality of V4 */
+const ACCOUNT_STATUSES = new Set([401, 402, 403, 429]);
 
 const JudgeResponseSchema = z.object({
   winner: z.enum(["A", "B", "tie", "TIE", "Tie"]),
@@ -343,6 +357,7 @@ export async function runCompareSuite(
         legacyTokens,
         legacyCostUsd,
         v4LatencyMs: v4Res.telemetry.totalLatencyMs,
+        ...(ACCOUNT_STATUSES.has(v4Res.status) ? {} : { failedSide: "v4" as const }),
       });
       records.push(rec);
       onRecord(rec);
@@ -539,6 +554,9 @@ export function summarizeCompareRecords(
   const completed = records.filter((r) => r.winner !== "error");
   const errors = records.filter((r) => r.winner === "error");
 
+  // A case that failed and was tried again later still counts, once
+  const v4Failures = new Set(errors.filter((r) => r.failedSide === "v4").map((r) => r.caseId)).size;
+
   const wins = completed.filter((r) => r.winner === "v4").length;
   const losses = completed.filter((r) => r.winner === "legacy").length;
   const ties = completed.filter((r) => r.winner === "tie").length;
@@ -592,6 +610,7 @@ export function summarizeCompareRecords(
     totalRows: records.length,
     completed: completed.length,
     errors: errors.length,
+    v4Failures,
     wins,
     losses,
     ties,
@@ -608,7 +627,11 @@ export function summarizeCompareRecords(
     legacyCostUsd,
     v4CostUsd,
     shipGate: {
-      moreWinsThanLosses: wins > losses,
+      moreWinsThanLosses: wins > losses + v4Failures,
+      fewV4Failures:
+        completed.length > 0 &&
+        v4Failures / (completed.length + v4Failures) <= MAX_V4_FAILURE_RATE,
+      enoughCases: completed.length >= MIN_COMPLETED_CASES,
       zeroV4DroppedConstraints: completed.length > 0 && v4DroppedTotal === 0,
       quickP95NoWorse: completed.length > 0 && v4LatencyP95 <= legacyLatencyP95,
     },
