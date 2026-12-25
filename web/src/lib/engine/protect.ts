@@ -239,6 +239,9 @@ function detectTabularDelimiter(line: string): "," | "\t" | null {
   return null;
 }
 
+/** Longer than any normal quotation: probably two unrelated quote characters */
+const MAX_QUOTE_CHARS = 2000;
+
 /**
  * Protect code blocks, pasted structured data, inline code, URLs, and quoted
  * strings inside `input`.
@@ -353,12 +356,17 @@ export function protectPrompt(input: string): ProtectedPrompt {
     })
   );
 
-  // 5a. Double-quoted strings (skip empty "")
-  text = replaceOutsideTokens(text, prefix, (seg) =>
-    seg.replace(/"([^"\\]*(?:\\.[^"\\]*)*)"/g, (match, inner) => {
-      if (String(inner).trim().length === 0) return match;
+  // 5a. Double-quoted strings (skip empty ""). A quote opens only where a quotation can
+  // start, so inch marks (6" pipe) never pair up. This runs on the whole text: a quotation
+  // that holds a token is left alone, but its closing quote must not open the next one.
+  text = text.replace(
+    /(?<![A-Za-z0-9_"'.!?)\]}])"(?![ \t])([^"\\]*(?:\\.[^"\\]*)*)"(?![A-Za-z0-9_])/g,
+    (match, inner) => {
+      const quoted = String(inner);
+      if (quoted.trim().length === 0 || quoted.length > MAX_QUOTE_CHARS) return match;
+      if (quoted.includes(`[[${prefix}`)) return match;
       return register(match, "quoted_string");
-    })
+    }
   );
 
   // 5b. Single-quoted strings (avoid contractions, decade apostrophes like '90s, and plural possessives like users')

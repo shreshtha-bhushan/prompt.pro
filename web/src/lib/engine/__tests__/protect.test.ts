@@ -23,6 +23,33 @@ describe("protectPrompt & restoreProtected", () => {
     assert.deepEqual(r.leftoverTokens, []);
   });
 
+  const quotesIn = (input: string) => {
+    const p = protectPrompt(input);
+    assert.equal(restoreProtected(p.protectedText, p).restoredText, input);
+    return p.entries.filter((e) => e.type === "quoted_string").map((e) => e.original);
+  };
+
+  it("does not pair inch marks", () => {
+    const input = 'Order a 6" pipe, list five suppliers, then compare a 4" one';
+    assert.equal(protectPrompt(input).protectedText, input);
+    assert.deepEqual(quotesIn('Compare a 6" pipe with the "Pro" and the 4" one'), ['"Pro"']);
+  });
+
+  it("keeps quote pairs right around inline code", () => {
+    const input = 'Replace "run `npm test` first" with something clear, then add "Done"';
+    const p = protectPrompt(input);
+    assert.ok(p.protectedText.includes("with something clear, then add"));
+    assert.deepEqual(quotesIn(input), ['"Done"']);
+  });
+
+  it("protects quotes after spaces, brackets, colons and Chinese text", () => {
+    assert.deepEqual(quotesIn('Say "hi", ("yes") or:"no". Key="v" and "two\nlines"!'), [
+      '"hi"', '"yes"', '"no"', '"v"', '"two\nlines"',
+    ]);
+    assert.deepEqual(quotesIn('请写"你好"两个字'), ['"你好"']);
+    assert.deepEqual(quotesIn('Use "a \\"b\\" c" here'), ['"a \\"b\\" c"']);
+  });
+
   it("handles tilde fenced code blocks with no language (lang=plain)", () => {
     const input = "Review:\n~~~\nhello\nworld\n~~~";
     const p = protectPrompt(input);
