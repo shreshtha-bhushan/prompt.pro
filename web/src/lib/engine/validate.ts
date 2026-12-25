@@ -148,8 +148,27 @@ export function isDeliverable(result: {
 
 // ── Extractors for Fidelity & Hallucination Checks ───────────────────────────
 
-const NEGATION_PATTERN =
-  /\b(not|no|never|don't|do not|does not|doesn't|did not|didn't|cannot|can't|won't|will not|shouldn't|should not|must not|mustn't|without|avoid|exclude|excluding|except|omit|forbid|forbidden|ban|banned|prohibit|prohibited|only)\b/gi;
+/** Words that make a rule out of a constraint: "do not", "without", "only" */
+const RULE_NEGATION =
+  "\\b(?:not(?! only\\b)|no|never|cannot|[a-z]+n't|without|avoid(?:s|ing)?|exclud(?:e|es|ed|ing)|except|" +
+  "omit(?:s|ted|ting)?|forbid(?:s|den)?|ban(?:s|ned)?|prohibit(?:s|ed)?|refrain|leave out|only|" +
+  "exclusively|solely)\\b";
+
+/** Other ways in which a rewrite can state the same rule */
+const OUTPUT_NEGATION =
+  `${RULE_NEGATION}|\\b(?:free (?:of|from)|nothing|none|neither|nor|skip(?:ping)?|leaving out|` +
+  "exclusions?|instead of|rather than|strictly|exactly|just|limited to|unchanged|untouched|intact|" +
+  "as[- ]is)\\b|-free\\b|\\bnon-";
+
+/** "No more than 200 words" is a limit, and "under 200 words" says the same */
+const UPPER_LIMIT_RULE =
+  /\b(?:no|not|never)\s+(?:be\s+|go\s+)?(?:more|longer|larger|bigger|greater|higher|later|over|above|beyond)\b|\b(?:not|never|cannot|[a-z]+n't)\s+(?:to\s+)?(?:exceed|go over|surpass)\b/gi;
+const LOWER_LIMIT_RULE =
+  /\b(?:no|not|never)\s+(?:be\s+)?(?:less|fewer|shorter|smaller|lower|earlier|under|below)\b/gi;
+const UPPER_LIMIT =
+  /\b(?:under|below|at most|up to|max(?:imum)?|within|(?:fewer|less|shorter|smaller|lower|earlier) than|or (?:less|fewer|under)|limit(?:ed)?|cap(?:ped)?|(?:by|before) (?:the |\d|\w+day))\b|[<\u2264]/i;
+const LOWER_LIMIT =
+  /\b(?:at least|min(?:imum)?|(?:more|longer|larger|greater|higher|later) than|or more|over|above)\b|[>\u2265]/i;
 
 const STOP_CAPITALIZED_WORDS = new Set([
   "I",
@@ -521,9 +540,129 @@ function extractConstraintNames(quote: string): string[] {
   return Array.from(names);
 }
 
-function hasNegation(text: string): boolean {
-  NEGATION_PATTERN.lastIndex = 0;
-  return NEGATION_PATTERN.test(text);
+/** Words that say nothing about what a rule forbids */
+const GENERIC_RULE_WORDS = new Set(
+  (
+    "the and any all are was were been being has have had does did can could should would must may " +
+    "will shall for from with into onto about your you our their its his her this that these those " +
+    "there them they use uses used using include includes included including add adds adding mention " +
+    "mentions mentioning write writing make makes making contain contains containing put give " +
+    "provide allow allowed permitted want wants need needs please anything something everything " +
+    "ever also but than then when where which while such other"
+  ).split(" ")
+);
+
+function ruleKeywords(text: string): string[] {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const negation = new RegExp(`^(?:${OUTPUT_NEGATION})$`, "i");
+  return words
+    .filter((w) => w.length > 2 && !GENERIC_RULE_WORDS.has(w) && !negation.test(w))
+    .map((w) => {
+      const stem = w.replace(/(?:ies|es|s|ing|ed|ly|y|e)$/, "");
+      return stem.length >= 3 ? stem : w;
+    });
+}
+
+function shareKeyword(a: string[], b: string[]): boolean {
+  return a.some((x) =>
+    b.some((y) => {
+      const [short, long] = x.length < y.length ? [x, y] : [y, x];
+      return short === long || (short.length >= 4 && long.startsWith(short));
+    })
+  );
+}
+
+interface NegatedClause {
+  words: string[];
+  /** False for words like "just", which prove a rule only when they are about its subject */
+  negative: boolean;
+}
+
+/** What each negative word in the output is about, as key words. */
+function extractNegatedClauses(text: string): NegatedClause[] {
+  const clauses: NegatedClause[] = [];
+  for (const sentence of text.replace(/\u2019/g, "'").split(/[.!?](?=\s|$)|[;\n]/)) {
+    const matches = [...sentence.matchAll(new RegExp(OUTPUT_NEGATION, "gi"))];
+    matches.forEach((match, i) => {
+      const after = sentence.slice(match.index + match[0].length, matches[i + 1]?.index);
+      // "Chains are not allowed": only the part of the sentence that belongs to the word
+      const before = sentence
+        .slice(i > 0 ? matches[i - 1].index + matches[i - 1][0].length : 0, match.index)
+        .split(/,|\b(?:but|and)\b/i)
+        .pop();
+      clauses.push({
+        words: [...ruleKeywords(after), ...ruleKeywords(before ?? "")],
+        negative: !/^(?:strictly|exactly|just|limited to)$/i.test(match[0]),
+      });
+    });
+  }
+  return clauses;
+}
+
+/** The user's "do not" rules, each as the key words of what it forbids. */
+function extractNegatedRules(text: string): string[][] {
+  const rules: string[][] = [];
+  for (const sentence of text.replace(/\u2019/g, "'").split(/[.!?](?=\s|$)|[;\n]/)) {
+    const matches = [...sentence.matchAll(new RegExp(RULE_NEGATION, "gi"))];
+    matches.forEach((match, i) => {
+      const after = sentence.slice(match.index + match[0].length, matches[i + 1]?.index);
+      // In "no emojis in the title" the rule is about emojis
+      const object = ruleKeywords(after.split(/\b(?:in|on|at|for|to|of|from|with|when|if)\b/i)[0]);
+      const words = object.length > 0 ? object : ruleKeywords(after);
+      rules.push(words.length > 0 ? words : ruleKeywords(sentence));
+    });
+  }
+  return rules;
+}
+
+/** Repeats a heading such as "Avoid:" in front of every list item below it. */
+function applyNegativeHeadings(text: string): string {
+  const negation = new RegExp(RULE_NEGATION, "i");
+  let heading = false;
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      if (/^\s*(?:[-*\u2022]|\d{1,2}[.)])\s/.test(line)) return heading ? `avoid ${line}` : line;
+      if (line.trim()) {
+        const isHeading = /^\s*#|:[\s*_]*$/.test(line);
+        heading = isHeading && (negation.test(line) || /\bexclusions?\b/i.test(line));
+      }
+      return line;
+    })
+    .join("\n");
+}
+
+/** Number of negative rules in `ruleTexts` that `output` no longer states. */
+function countDroppedNegations(ruleTexts: string[], output: string): number {
+  let dropped = 0;
+  const rules = new Map<string, string[]>();
+  for (const ruleText of ruleTexts) {
+    const text = ruleText.replace(/\u2019/g, "'");
+    if (text.match(UPPER_LIMIT_RULE) && !(output.match(UPPER_LIMIT_RULE) || UPPER_LIMIT.test(output))) {
+      dropped += 1;
+    }
+    if (text.match(LOWER_LIMIT_RULE) && !(output.match(LOWER_LIMIT_RULE) || LOWER_LIMIT.test(output))) {
+      dropped += 1;
+    }
+    const withoutLimits = text.replace(UPPER_LIMIT_RULE, " ").replace(LOWER_LIMIT_RULE, " ");
+    for (const rule of extractNegatedRules(withoutLimits)) rules.set(rule.join(" "), rule);
+  }
+  if (rules.size === 0) return dropped;
+
+  const clauses = extractNegatedClauses(
+    applyNegativeHeadings(output.replace(UPPER_LIMIT_RULE, " ").replace(LOWER_LIMIT_RULE, " "))
+  );
+  const matched = new Set<NegatedClause>();
+  let unmatched = 0;
+  for (const rule of rules.values()) {
+    const hits = clauses.filter((c) => shareKeyword(rule, c.words));
+    hits.forEach((c) => matched.add(c));
+    // A rule without words of its own ("do not add anything") accepts any negative clause
+    if (hits.length === 0 && (rule.length > 0 || clauses.length === 0)) unmatched += 1;
+  }
+  // "No jargon" may have become "free of buzzwords", so a clause of its own is enough
+  const spare = clauses.filter((c) => c.negative && !matched.has(c)).length;
+  return dropped + Math.max(0, unmatched - spare);
 }
 
 /** `strict` leaves out names that are probably used as ordinary words. */
@@ -641,17 +780,12 @@ export function validateOutput(
     ...extractNumbers(restore.restoredText),
     ...extractNumberWords(restore.restoredText),
   ];
-  let droppedNegationCount = 0;
 
   for (const cText of constraintTexts) {
     for (const num of extractNumbers(cText)) {
       if (!hasQuantity(outputNums, num)) {
         missingNumbers.add(num.value);
       }
-    }
-
-    if (hasNegation(cText) && !hasNegation(restore.restoredText)) {
-      droppedNegationCount += 1;
     }
   }
 
@@ -677,10 +811,17 @@ export function validateOutput(
       count: missingNames.size,
     });
   }
+  // Here a placeholder counts as a word: "do not say [quoted text]" is about that text
+  const nameTokens = (text: string) =>
+    protectedPrompt.entries.reduce((t, e) => t.split(e.token).join(` pptoken${e.id}z `), text);
+  const droppedNegationCount = countDroppedNegations(
+    [...taskSpec.constraints.map((c) => nameTokens(c.sourceQuote)), ...extraConstraints],
+    stripPlaceholders(nameTokens(compiledOutput), protectedPrompt.prefix)
+  );
   if (droppedNegationCount > 0) {
     failures.push({
       rule: "CONSTRAINT_NEGATION_DROPPED",
-      detail: `${droppedNegationCount} negated constraint(s) lost negation polarity in output`,
+      detail: `${droppedNegationCount} negated constraint(s) missing from output`,
       count: droppedNegationCount,
     });
   }

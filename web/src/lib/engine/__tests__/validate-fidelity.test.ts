@@ -183,3 +183,61 @@ describe("numbers written as words", () => {
     assert.deepEqual(check("write three taglines", "Write 5 taglines."), ["INVENTED_NUMBER"]);
   });
 });
+
+describe("negated constraints", () => {
+  const prompt = "list cafes. do not include chains. do not use emojis";
+  const c = [quoted("do not include chains"), quoted("do not use emojis")];
+  const DROPPED = ["CONSTRAINT_NEGATION_DROPPED"];
+
+  it("flags one missing rule when another one is still there", () => {
+    assert.deepEqual(check(prompt, "List cafes. Do not use emojis.", c), DROPPED);
+    assert.deepEqual(check(prompt, "List cafes. Do not include chains.", c), DROPPED);
+    assert.deepEqual(check(prompt, "List cafes, including chains. Do not use emojis.", c), DROPPED);
+    assert.deepEqual(check(prompt, "List cafes with chains and emojis.", c), DROPPED);
+    assert.deepEqual(check(prompt, "Just list cafes. Do not use emojis.", c), DROPPED);
+  });
+
+  it("accepts the rules in other words and layouts", () => {
+    for (const output of [
+      "List cafes. Do not include chains or emojis.",
+      "List cafes, excluding chains, without emojis.",
+      "List independent cafes only. Skip the emoji.",
+      "List non-chain cafes. Keep it emoji-free.",
+      "List cafes.\n\nAvoid:\n- Chains\n- Emojis",
+      "List cafes.\n\n**Do not include:**\n\n1. Chain cafes\n2. Emojis",
+      "List cafes. Chains are not allowed. Don\u2019t use emojis.",
+    ]) {
+      assert.deepEqual(check(prompt, output, c), [], output);
+    }
+  });
+
+  it("accepts wording without a listed negative word", () => {
+    const jargon = [quoted("no jargon")];
+    assert.deepEqual(check("explain tea, no jargon", "Explain tea, free of jargon.", jargon), []);
+    assert.deepEqual(check("explain tea, no jargon", "Explain tea in detail.", jargon), DROPPED);
+  });
+
+  it("does not require a negation that only the analyzer wrote", () => {
+    const limit = [quoted("under 200 words", "Do not exceed 200 words")];
+    assert.deepEqual(check("tea post under 200 words", "Write a tea post under 200 words.", limit), []);
+  });
+
+  it("reads 'no more than' as a limit", () => {
+    const limit = [quoted("no more than 200 words")];
+    const p = "tea post, no more than 200 words";
+    assert.deepEqual(check(p, "Write a tea post of at most 200 words.", limit), []);
+    assert.deepEqual(check(p, "Write a tea post of 200 words.", limit), DROPPED);
+    const both = [...limit, quoted("no emojis")];
+    assert.deepEqual(
+      check(`${p}, no emojis`, "Write a tea post of no more than 200 words.", both),
+      DROPPED
+    );
+  });
+
+  it("accepts a rule about a placeholder", () => {
+    const p = 'write a pitch, do not say "synergy", no emojis';
+    const rules = [quoted("do not say {0}"), quoted("no emojis")];
+    assert.deepEqual(check(p, "Write a pitch. Avoid {0} and emojis.", rules), []);
+    assert.deepEqual(check(p, "Write a pitch about {0}. Avoid emojis.", rules), DROPPED);
+  });
+});
