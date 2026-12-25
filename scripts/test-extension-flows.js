@@ -43,7 +43,7 @@ function fakeIndexedDB(data) {
 /** The popup's own cloud functions, with everything they touch replaced. */
 function bootPopup({ session, tokens, statuses }) {
   const popup = fs.readFileSync(path.join(__dirname, '..', 'popup/popup.js'), 'utf8').replace(/\r\n/g, '\n');
-  const start = popup.indexOf('  /** The service worker renews the token'); const end = popup.indexOf('  async function mergeCloudAndLocal()');
+  const start = popup.indexOf('  /** The service worker renews the token'); const end = popup.indexOf('  let mergeInFlight = null;');
   assert(start > 0 && end > start, 'cloud functions not found');
   const sent = []; const stored = {}; const asked = [];
   const ctx = {
@@ -196,6 +196,16 @@ const tests = {
     const ended = bootPopup({ session: s, tokens: ['t1', null], statuses: [401] });
     assert.strictEqual(await ended.cloudFetch('/x'), null);
     assert.strictEqual(ended.stored.authExpired, true);
+  },
+  async 'history without scores is saved, and a failed save is reported'() {
+    const db = { history: [{ text: 'x', score: null, scoreBefore: null, originalText: 'y' }, { text: 'z', score: { total: 80 }, scoreBefore: 40 }] };
+    const ok = bootPopup({ session: { token: 't', user }, tokens: ['t'], statuses: [200] });
+    assert.strictEqual(await ok.flush(db), true);
+    assert.deepStrictEqual(JSON.parse(ok.sent[0].body).history, [{ text: 'x', originalText: 'y' }, { text: 'z', score: 80, scoreBefore: 40 }]);
+    const failed = bootPopup({ session: { token: 't', user }, tokens: ['t'], statuses: [500] });
+    assert.strictEqual(await failed.flush(db), false);
+    assert.strictEqual(await failed.flush({ history: [], library: [] }), true);
+    assert.strictEqual(await bootPopup({ session: null, tokens: [], statuses: [] }).flush(db), false);
   },
 };
 

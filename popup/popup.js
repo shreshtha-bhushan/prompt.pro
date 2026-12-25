@@ -374,32 +374,47 @@
   // FLUSH TO CLOUD — Push ALL local data to Supabase before sign-out
   // ═══════════════════════════════════════════════════════════════
 
-  async function flushLocalToCloud() {
-    if (!isAuthenticated()) return;
-    const db = promptDb || { history: [], library: [], contextBlocks: [] };
-    const history = (db.history || []).map(h => ({
+  /** Upgrades made on the dashboard have no scores, and some old items hold objects. */
+  function toCloudHistory(h) {
+    const number = (v) => (typeof v === 'number' ? v : typeof v?.total === 'number' ? v.total : undefined);
+    return {
       text: h.text,
-      score: h.score,
-      originalText: h.originalText,
-      scoreBefore: h.scoreBefore,
-      site: h.site,
-      strategy: h.strategy
-    }));
+      score: number(h.score),
+      originalText: h.originalText || undefined,
+      scoreBefore: number(h.scoreBefore),
+      site: h.site || undefined,
+      strategy: h.strategy || undefined
+    };
+  }
+
+  /** Returns false when there is local data that did not reach the cloud. */
+  async function flushLocalToCloud() {
+    const db = promptDb || { history: [], library: [], contextBlocks: [] };
+    const history = (db.history || []).map(toCloudHistory);
     const library = (db.library || []).map(l => ({ title: l.title, text: l.text }));
     const contextBlocks = (db.contextBlocks || []).map(c => ({
       title: c.title,
       content: c.content,
       active: c.active
     }));
-    if (history.length === 0 && library.length === 0 && contextBlocks.length === 0) return;
-    await cloudWrite('bulkMerge', { history, library, contextBlocks });
+    if (history.length === 0 && library.length === 0 && contextBlocks.length === 0) return true;
+    const saved = await cloudWrite('bulkMerge', { history, library, contextBlocks });
+    return saved?.success === true;
   }
 
   // ═══════════════════════════════════════════════════════════════
   // DATA MERGE — Cloud + Local
   // ═══════════════════════════════════════════════════════════════
 
-  async function mergeCloudAndLocal() {
+  let mergeInFlight = null;
+
+  /** One merge at a time: two would each add the same local items to the cloud. */
+  function mergeCloudAndLocal() {
+    mergeInFlight ??= runMerge().finally(() => { mergeInFlight = null; });
+    return mergeInFlight;
+  }
+
+  async function runMerge() {
     if (!isAuthenticated()) return;
 
     updateSyncStatus('syncing', 'Syncing…');
@@ -449,19 +464,14 @@
     // can update stale records (e.g. site='extension') with correct site names
     const allLocalHistory = (localDb.history || []);
     const hasDataToSync = allLocalHistory.length > 0 || localOnlyLibrary.length > 0 || localOnlyContext.length > 0;
+    let pushed = true;
     if (hasDataToSync) {
-      await cloudWrite('bulkMerge', {
-        history: allLocalHistory.map(h => ({ 
-          text: h.text, 
-          score: h.score,
-          originalText: h.originalText,
-          scoreBefore: h.scoreBefore,
-          site: h.site,
-          strategy: h.strategy
-        })),
+      const saved = await cloudWrite('bulkMerge', {
+        history: allLocalHistory.map(toCloudHistory),
         library: localOnlyLibrary.map(l => ({ title: l.title, text: l.text })),
         contextBlocks: localOnlyContext.map(c => ({ title: c.title, content: c.content, active: c.active }))
       });
+      pushed = saved?.success === true;
     }
 
     // Build merged local DB (cloud data is source of truth + local-only items appended)
@@ -514,7 +524,8 @@
     renderTabContent('library');
     renderTabContent('context');
 
-    updateSyncStatus('synced', 'Synced');
+    if (pushed) updateSyncStatus('synced', 'Synced');
+    else updateSyncStatus('error', 'Sync failed', 'Some items are only on this device');
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -539,10 +550,17 @@
     // ── Step 1: Flush all local data to Supabase BEFORE clearing ──
     // This ensures the user's data is safely stored and restored on next sign-in.
     updateSyncStatus('syncing', 'Saving your data…');
-    try {
-      await flushLocalToCloud();
-    } catch (e) {
-      console.warn('[PromptPro] Pre-signout flush failed:', e);
+    const saved = await flushLocalToCloud().catch(() => false);
+    if (!saved) {
+      updateSyncStatus('error', 'Sync failed', 'Some items are only on this device');
+      const discard = await showConfirmDrawer({
+        title: 'Your data could not be saved',
+        description: 'Signing out now deletes the history, library and context blocks that are only on this device.',
+        confirmLabel: 'Sign Out Anyway',
+        cancelLabel: 'Stay Signed In',
+        destructive: true
+      });
+      if (!discard) return;
     }
 
     // ── Step 2: Snapshot session so we can still sign out on the dashboard ──

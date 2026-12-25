@@ -202,7 +202,8 @@ export async function POST(request: NextRequest) {
         }
 
         if (newLogs.length > 0) {
-          await supabase.from("optimization_logs").insert(newLogs);
+          const { error } = await supabase.from("optimization_logs").insert(newLogs);
+          if (error) throw error;
         }
         if (updatePromises.length > 0) {
           await Promise.all(updatePromises);
@@ -233,7 +234,8 @@ export async function POST(request: NextRequest) {
       }
 
       if (newSnippets.length > 0) {
-        await supabase.from("snippets").insert(newSnippets);
+        const { error } = await supabase.from("snippets").insert(newSnippets);
+        if (error) throw error;
       }
 
       return NextResponse.json({ success: true }, { headers: corsHeaders });

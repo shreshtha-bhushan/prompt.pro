@@ -76,12 +76,15 @@ export const adminGrantCreditsSchema = z.object({
 export type AdminGrantCreditsInput = z.infer<typeof adminGrantCreditsSchema>;
 
 // ── /api/extension/sync Schemas ────────────────────────────────
+/** Upgrades made on the dashboard have no score, and the extension sends them back as null. */
+const syncScoreSchema = z.number().nullish().transform((v) => v ?? 0);
+
 const syncHistoryItemSchema = z.object({
   id: z.string().optional(),
   text: z.string().max(MAX_PROMPT_LENGTH),
   originalText: z.string().max(MAX_PROMPT_LENGTH).optional(),
-  score: z.number().optional().default(0),
-  scoreBefore: z.number().optional().default(0),
+  score: syncScoreSchema,
+  scoreBefore: syncScoreSchema,
   site: z.string().max(100).optional().default("unknown"),
   strategy: z.string().max(50).optional().default("enhance"),
   createdAt: z.string().optional(),
