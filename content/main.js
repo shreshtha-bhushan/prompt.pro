@@ -2454,6 +2454,8 @@
         }
       }
 
+      if (result.contextNotice) showToast(result.contextNotice, 'info');
+
       // Render main editable preview or diff view
       renderPreviewContent();
 

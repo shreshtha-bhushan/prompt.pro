@@ -269,6 +269,22 @@ const tests = {
     finish({ rewritten: 'stale' }); await refining;
     assert.strictEqual(p.STATE.currentRewrite, 'two');
   },
+  async 'long context is cut to the server limit, and the user is told'() {
+    const b = boot({ store: session(jwt()), server: realServer() });
+    const block = (n, size) => ({ title: 'c' + n, content: String(n).repeat(size) });
+    const run = async (contextBlocks) => ({
+      res: await b.send('UPGRADE_PROMPT', { ...PROMPT, contextBlocks }),
+      sent: b.calls.at(-1).body.contextBlocks.map((c) => c.content.length)
+    });
+    const four = await run([1, 2, 3, 4].map((n) => block(n, 4000)));
+    assert.deepStrictEqual(four.sent, [4000, 4000, 4000]);
+    assert.match(four.res.contextNotice, /1 left out/);
+    const long = await run([block(1, 5000), block(2, 3000)]);
+    assert.deepStrictEqual(long.sent, [4000, 3000]);
+    assert.match(long.res.contextNotice, /1 shortened/);
+    const fits = await run([block(1, 100)]);
+    assert.strictEqual(fits.res.contextNotice, undefined);
+  },
 };
 
 (async () => {

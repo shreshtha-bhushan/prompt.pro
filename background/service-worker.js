@@ -904,6 +904,35 @@ function upgradeCacheKey(text, strategy, tone, noFluff, lowTokenEnabled, context
   return `${siteId || ''}\0${strategy}\0${tone == null ? '' : String(tone)}\0${noFluff}\0${lowTokenEnabled}\0${ctxKey}\0${text}`;
 }
 
+// The server's limits (web/src/lib/engine/types.ts). It rejects a request above any of them.
+const CONTEXT_MAX_BLOCKS = 10;
+const CONTEXT_MAX_CHARS = 4000;
+const CONTEXT_MAX_TOTAL_CHARS = 12000;
+
+/** Cut context blocks to what the server accepts, and say so when something was lost. */
+function fitContextBlocks(contextBlocks) {
+  const usable = (Array.isArray(contextBlocks) ? contextBlocks : [])
+    .filter((b) => b && typeof b.content === 'string' && b.content.trim().length > 0);
+  const blocks = [];
+  let room = CONTEXT_MAX_TOTAL_CHARS;
+  let shortened = 0;
+  for (const b of usable.slice(0, CONTEXT_MAX_BLOCKS)) {
+    const content = b.content.slice(0, Math.min(CONTEXT_MAX_CHARS, room));
+    if (!content.trim()) continue;
+    if (content.length < b.content.length) shortened += 1;
+    room -= content.length;
+    blocks.push({ title: String(b.title || 'Context').slice(0, 200), content });
+  }
+  const dropped = usable.length - blocks.length;
+  const parts = [];
+  if (shortened) parts.push(`${shortened} shortened`);
+  if (dropped) parts.push(`${dropped} left out`);
+  return {
+    blocks,
+    notice: parts.length ? `Your context is too long: ${parts.join(', ')}.` : null
+  };
+}
+
 function appendContextBlocksForFallback(text, contextBlocks) {
   if (!Array.isArray(contextBlocks) || contextBlocks.length === 0) return text;
   const blocksText = contextBlocks
@@ -1561,15 +1590,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true;
     }
 
-    const safeContextBlocks = Array.isArray(contextBlocks)
-      ? contextBlocks
-          .filter((b) => b && typeof b.content === 'string' && b.content.trim().length > 0)
-          .slice(0, 10)
-          .map((b) => ({
-            title: String(b.title || 'Context').slice(0, 200),
-            content: String(b.content).slice(0, 4000)
-          }))
-      : [];
+    const { blocks: safeContextBlocks, notice: contextNotice } = fitContextBlocks(contextBlocks);
 
     const beforeScore = scorePrompt(text);
     const analysis = analyzePrompt(text);
@@ -1767,7 +1788,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             tone: tone || null,
             isLlmApi,
             path: resultPath,
-            applied: true
+            applied: true,
+            ...(contextNotice ? { contextNotice } : {})
           };
           console.log(`[PromptPro] Optimization completed via path=${resultPath} mode=${selectedMode}`);
           cacheUpgradeSet(cKey, payload);
