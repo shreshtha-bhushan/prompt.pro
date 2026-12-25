@@ -161,3 +161,25 @@ describe("numbers with units", () => {
     assert.deepEqual(check("make a banner", "Make a banner 10px high."), ["INVENTED_NUMBER"]);
   });
 });
+
+describe("numbers written as words", () => {
+  it("treats a word and its digits as the same number", () => {
+    for (const [word, digits] of [
+      ["three", "3"], ["twenty-five", "25"], ["two hundred", "200"], ["a dozen", "12"],
+      ["one hundred and fifty", "150"], ["two thousand five hundred", "2,500"],
+    ]) {
+      const c = (n: string) => [quoted(`${n} taglines`)];
+      assert.deepEqual(check(`write ${word} taglines`, `Write ${digits} taglines.`, c(word)), [], word);
+      assert.deepEqual(check(`write ${digits} taglines`, `Write ${word} taglines.`, c(digits)), [], word);
+    }
+  });
+
+  it("does not add up separate numbers", () => {
+    assert.deepEqual(check("pick one, two or three", "Pick 1, 2 or 3."), []);
+    assert.deepEqual(check("count one two three", "Count to 6."), ["INVENTED_NUMBER"]);
+  });
+
+  it("still flags a different number", () => {
+    assert.deepEqual(check("write three taglines", "Write 5 taglines."), ["INVENTED_NUMBER"]);
+  });
+});

@@ -401,6 +401,49 @@ function extractNumbers(text: string): Quantity[] {
   return found;
 }
 
+const SMALL_NUMBERS = [
+  "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+  "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+  "nineteen",
+];
+const TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+const NUMBER_WORD = `(?:${[...SMALL_NUMBERS, ...TENS, "dozen", "hundred", "thousand"].join("|")})`;
+const NUMBER_WORDS = new RegExp(`\\b${NUMBER_WORD}(?:(?:[ -]|\\s+and\\s+)${NUMBER_WORD})*\\b`, "gi");
+
+/** "three" → 3, "twenty-five" → 25, "two hundred" → 200, "a dozen" → 12 */
+function extractNumberWords(text: string): Quantity[] {
+  const found: Quantity[] = [];
+  const add = (n: number) => found.push({ value: String(n), unit: null });
+  for (const [run] of text.matchAll(NUMBER_WORDS)) {
+    let total = 0;
+    let group = 0;
+    let last = Infinity; // "one two" is two numbers, "twenty two" is one
+    for (const word of run.toLowerCase().split(/[\s-]+/)) {
+      if (word === "and") continue;
+      const small = SMALL_NUMBERS.indexOf(word);
+      const n = small >= 0 ? small : TENS.includes(word) ? (TENS.indexOf(word) + 2) * 10 : 0;
+      if (word === "hundred" || word === "dozen") {
+        group = (group || 1) * (word === "dozen" ? 12 : 100);
+        last = 100;
+      } else if (word === "thousand") {
+        total += (group || 1) * 1000;
+        group = 0;
+        last = 1000;
+      } else {
+        if (last !== Infinity && !(last >= 100 || (last >= 20 && n < 10 && n > 0))) {
+          add(total + group);
+          total = 0;
+          group = 0;
+        }
+        group += n;
+        last = n;
+      }
+    }
+    add(total + group);
+  }
+  return found;
+}
+
 /** A missing unit is not a contradiction, but 200 ms and 200 s are different things. */
 function hasQuantity(list: Quantity[], wanted: Quantity): boolean {
   return list.some(
@@ -594,7 +637,10 @@ export function validateOutput(
 
   const missingNumbers = new Set<string>();
   const missingNames = new Set<string>();
-  const outputNums = extractNumbers(restore.restoredText);
+  const outputNums = [
+    ...extractNumbers(restore.restoredText),
+    ...extractNumberWords(restore.restoredText),
+  ];
   let droppedNegationCount = 0;
 
   for (const cText of constraintTexts) {
@@ -640,7 +686,7 @@ export function validateOutput(
   }
 
   // 3. No invented numbers or named technologies absent from input or Context Blocks
-  const allowedNumbers = extractNumbers(allowedCorpus);
+  const allowedNumbers = [...extractNumbers(allowedCorpus), ...extractNumberWords(allowedCorpus)];
   const inventedNumbers = new Set<string>();
   for (const num of extractProseNumbers(outputProse)) {
     if (!hasQuantity(allowedNumbers, num)) {
