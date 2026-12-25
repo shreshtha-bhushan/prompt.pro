@@ -3,7 +3,7 @@
  *
  *   profile + plan check → reserve credits → run the model → settle or refund
  *
- * The reservation lives in Postgres (20261226100000_credit_reservations.sql). If this
+ * The reservation lives in Postgres (20261225162332_credit_reservations.sql). If this
  * function dies at any point, the row is still there and the sweeper refunds it.
  *
  * Every step has a time limit measured from when the request arrived, so the refund
