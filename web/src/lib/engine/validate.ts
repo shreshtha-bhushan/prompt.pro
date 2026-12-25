@@ -55,7 +55,8 @@ export type TaskSpecValidation =
 
 export function validateTaskSpec(
   raw: unknown,
-  originalInput: string
+  originalInput: string,
+  contextBlocks: ContextBlock[] = []
 ): TaskSpecValidation {
   const parsed = TaskSpecSchema.safeParse(raw);
   if (!parsed.success) {
@@ -71,11 +72,15 @@ export function validateTaskSpec(
     };
   }
 
-  const normalizedInput = normalizeForQuote(originalInput);
-  const grounded = parsed.data.constraints.filter(
-    (c) =>
-      originalInput.includes(c.sourceQuote) ||
-      isGroundedQuote(c.sourceQuote, normalizedInput)
+  // The user wrote the context blocks too, and the model is told to follow them
+  const sources = [originalInput, ...contextBlocks.map((b) => b.content)].map((source) => ({
+    source,
+    normalized: normalizeForQuote(source),
+  }));
+  const grounded = parsed.data.constraints.filter((c) =>
+    sources.some(
+      (s) => s.source.includes(c.sourceQuote) || isGroundedQuote(c.sourceQuote, s.normalized)
+    )
   );
   const invalidQuoteCount = parsed.data.constraints.length - grounded.length;
 
@@ -86,7 +91,7 @@ export function validateTaskSpec(
       failures: [
         {
           rule: "INVALID_SOURCE_QUOTE",
-          detail: `${invalidQuoteCount} constraint sourceQuote(s) not found as exact substring in input`,
+          detail: `${invalidQuoteCount} constraint sourceQuote(s) not found as exact substring in input or context blocks`,
           count: invalidQuoteCount,
         },
       ],

@@ -46,6 +46,16 @@ describe("validateTaskSpec", () => {
     }
   });
 
+  it("accepts constraints quoted from a context block", () => {
+    const spec = sampleSpec({
+      constraints: [{ text: "No emojis", sourceQuote: "Never use emojis" }],
+    });
+    const prompt = "write a product update email";
+    const block = { title: "Style", content: "Never use emojis. Be brief." };
+    assert.equal(validateTaskSpec(spec, prompt, [block]).ok, true);
+    assert.equal(validateTaskSpec(spec, prompt).ok, false);
+  });
+
   it("rejects sourceQuote that is not an exact substring of the input", () => {
     const input = "Summarize this article in 3 bullets.";
     const res = validateTaskSpec(

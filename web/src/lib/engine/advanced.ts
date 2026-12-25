@@ -94,12 +94,13 @@ export function unwrapCompilerOutput(raw: string): string {
 export function validateTaskSpecWithProtectedFallback(
   rawSpec: unknown,
   originalInput: string,
-  protectedText: string
+  protectedText: string,
+  contextBlocks: ContextBlock[] = []
 ): { ok: true; spec: TaskSpec } | { ok: false; failures: ValidationFailure[] } {
-  const specCheck = validateTaskSpec(rawSpec, originalInput);
+  const specCheck = validateTaskSpec(rawSpec, originalInput, contextBlocks);
   if (specCheck.ok) return specCheck;
   if (specCheck.failures[0]?.rule === "INVALID_SOURCE_QUOTE") {
-    return validateTaskSpec(rawSpec, protectedText);
+    return validateTaskSpec(rawSpec, protectedText, contextBlocks);
   }
   return specCheck;
 }
@@ -208,7 +209,8 @@ export async function runAnalyzeStep(params: {
   const validated = validateTaskSpecWithProtectedFallback(
     parsedJson.value,
     input.prompt,
-    protectedPrompt.protectedText
+    protectedPrompt.protectedText,
+    contextBlocks
   );
   if (!validated.ok) {
     return {

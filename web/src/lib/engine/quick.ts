@@ -208,14 +208,15 @@ export async function runQuickV4(
 
   // 4. Validate TaskSpec (schema + sourceQuote exact substring of protected or original input)
   // Allow quotes to match either raw original input or protectedText (since placeholders replaced spans)
-  const specCheck = validateTaskSpec(envelope.data.taskSpec, input.prompt);
+  const specCheck = validateTaskSpec(envelope.data.taskSpec, input.prompt, contextBlocks);
   let validatedSpec: TaskSpec;
   if (!specCheck.ok) {
     const altCheck =
       specCheck.failures[0]?.rule === "INVALID_SOURCE_QUOTE"
         ? validateTaskSpec(
             envelope.data.taskSpec,
-            protectedPrompt.protectedText
+            protectedPrompt.protectedText,
+            contextBlocks
           )
         : specCheck;
     if (!altCheck.ok) {
