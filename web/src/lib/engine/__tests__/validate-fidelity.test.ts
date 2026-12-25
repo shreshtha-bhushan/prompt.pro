@@ -59,3 +59,16 @@ describe("names in constraints", () => {
     ]);
   });
 });
+
+describe("constraints that mention a placeholder", () => {
+  const prompt = "summarise https://example.com/a in 3 bullets";
+  const c = [quoted("summarise {0} in 3 bullets")];
+
+  it("does not read the placeholder's own text as a constraint", () => {
+    assert.deepEqual(check(prompt, "Summarise {0} in 3 bullets.", c), []);
+  });
+
+  it("still checks the words around it", () => {
+    assert.deepEqual(check(prompt, "Summarise {0}.", c), ["CONSTRAINT_NUMBER_DROPPED"]);
+  });
+});

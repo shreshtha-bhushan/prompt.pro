@@ -481,13 +481,18 @@ export function validateOutput(
   const outputProse = stripPlaceholders(compiledOutput, protectedPrompt.prefix);
 
   // 2. Constraint preservation: numbers, names, negations
+  // Placeholders are checked above; what is written inside a token is not a constraint
+  const constraints = taskSpec.constraints.map((c) => ({
+    text: stripPlaceholders(c.text, protectedPrompt.prefix),
+    sourceQuote: stripPlaceholders(c.sourceQuote, protectedPrompt.prefix),
+  }));
   const constraintTexts = [
-    ...taskSpec.constraints.map((c) => c.text),
-    ...taskSpec.constraints.map((c) => c.sourceQuote),
+    ...constraints.map((c) => c.text),
+    ...constraints.map((c) => c.sourceQuote),
     ...extraConstraints,
   ];
   // The analyzer writes `text` itself, so only the user's words can name something
-  const userWords = [...taskSpec.constraints.map((c) => c.sourceQuote), ...extraConstraints];
+  const userWords = [...constraints.map((c) => c.sourceQuote), ...extraConstraints];
 
   const missingNumbers = new Set<string>();
   const missingNames = new Set<string>();
