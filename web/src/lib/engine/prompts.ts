@@ -12,6 +12,8 @@ import type {
   ValidationFailure,
 } from "./types.ts";
 import type { OptimizationPlan } from "./plan.ts";
+import { formatVocabularyHints } from "./vocabulary.ts";
+import { computeMaxLengthChars } from "./validate.ts";
 
 export interface PromptMessages {
   system: string;
@@ -22,6 +24,8 @@ export type QuickPromptMessages = PromptMessages;
 
 const COMPILER_RULES = [
   "Preserve every constraint and fact from the input. Add NO new requirements.",
+  "Precision over length: replace a vague quality word with at most 4 exact terms from that field when the user left the method open. Name techniques, never products, libraries, or numbers. Keep the user's own word if a term could change the intent.",
+  "Cut any sentence whose removal would not change the answer. A short, exact prompt beats a long, detailed one.",
   "Never invent missing details, numbers, dates, or named technologies absent from the input or Context Blocks.",
   "For essential missing details, use a concise [placeholder] or instruct the target model to state its assumptions.",
   'No "act as an expert", "you are a senior...", or "think step by step" filler.',
@@ -32,14 +36,69 @@ const COMPILER_RULES = [
   "Never answer the user prompt itself — only optimize it.",
 ];
 
+/** Turn the user's strategy button and settings into compiler instructions. */
+export function buildDirectives(params: {
+  strategy?: string | null;
+  noFluff?: boolean;
+  lowToken?: boolean;
+}): string[] {
+  const out: string[] = [];
+  switch (params.strategy?.trim().toLowerCase()) {
+    case "elaborate":
+    case "cot":
+      out.push(
+        "- Strategy (elaborate): spell out the scope, the decisions to cover, and how to check the result, using only what the input supports."
+      );
+      break;
+    case "concise":
+      out.push(
+        "- Strategy (concise): give the shortest prompt that keeps every requirement. No headings."
+      );
+      break;
+    case "role":
+      out.push(
+        "- Strategy (role): open with one short line naming the relevant role. This overrides the no-persona rule."
+      );
+      break;
+  }
+  if (params.noFluff) {
+    out.push("- No fluff: no greetings, politeness, or restating of the task.");
+  }
+  if (params.lowToken) {
+    out.push("- Low token: compress wording as far as possible without dropping a requirement.");
+  }
+  return out;
+}
+
+export function isPersonaAllowed(strategy?: string | null): boolean {
+  return strategy?.trim().toLowerCase() === "role";
+}
+
+/** Prose budget shown to the model. Placeholders restore to longer text, so exclude them. */
+function proseBudget(
+  complexity: TaskSpec["complexity"],
+  originalChars: number,
+  protectedChars: number
+): number {
+  return computeMaxLengthChars(complexity, originalChars, protectedChars) - protectedChars;
+}
+
 export function buildQuickMessages(params: {
   protectedText: string;
   tone?: string | null;
   style?: string | null;
   contextBlocks?: ContextBlock[];
   hostAdapter: HostAdapter;
+  strategy?: string | null;
+  noFluff?: boolean;
+  lowToken?: boolean;
+  protectedChars?: number;
+  originalChars?: number;
 }): QuickPromptMessages {
   const { protectedText, tone, style, contextBlocks = [], hostAdapter } = params;
+  const originalChars = params.originalChars ?? protectedText.length;
+  const protectedChars = params.protectedChars ?? 0;
+  const vocabulary = formatVocabularyHints(protectedText);
 
   const overrides: string[] = [];
   if (tone && tone.trim() && tone.trim().toLowerCase() !== "none") {
@@ -53,6 +112,7 @@ export function buildQuickMessages(params: {
       overrides.push(`- Host guidance (${hostAdapter.site}): ${g}`);
     }
   }
+  overrides.push(...buildDirectives(params));
 
   const system = [
     "You are PromptPro V4 (Quick mode). Analyze the user's prompt and compile an improved version in a SINGLE JSON response.",
@@ -72,6 +132,10 @@ export function buildQuickMessages(params: {
     "- learning: level, depth, examples",
     "- analysis: question, inputs, method, output format",
     "- general: direct instruction",
+    "",
+    `LENGTH LIMIT for compiledPrompt (characters, hard): trivial ${proseBudget("trivial", originalChars, protectedChars)}, standard ${proseBudget("standard", originalChars, protectedChars)}, complex ${proseBudget("complex", originalChars, protectedChars)}. These are ceilings, not targets.`,
+    "",
+    ...vocabulary,
     "",
     overrides.length > 0 ? "USER OVERRIDES:\n" + overrides.join("\n") + "\n" : "",
     "OUTPUT FORMAT:",
@@ -196,6 +260,11 @@ export function buildCompileMessages(params: {
   contextBlocks?: ContextBlock[];
   hostAdapter: HostAdapter;
   variant?: CandidateStyleVariant;
+  strategy?: string | null;
+  noFluff?: boolean;
+  lowToken?: boolean;
+  protectedChars?: number;
+  originalChars?: number;
 }): PromptMessages {
   const {
     protectedText,
@@ -217,6 +286,14 @@ export function buildCompileMessages(params: {
     overrides.push(`- Host guidance (${hostAdapter.site}): ${g}`);
   }
 
+  overrides.push(...buildDirectives(params));
+  const lengthLimit = proseBudget(
+    plan.complexity,
+    params.originalChars ?? protectedText.length,
+    params.protectedChars ?? 0
+  );
+  const vocabulary = plan.trivialCleanupOnly ? [] : formatVocabularyHints(protectedText);
+
   const planLines = [
     `- taskType: ${plan.taskType}`,
     `- complexity: ${plan.complexity}`,
@@ -224,6 +301,7 @@ export function buildCompileMessages(params: {
     `- allowHeadings: ${plan.allowHeadings}`,
     `- mustSurfaceConflicts: ${plan.mustSurfaceConflicts}`,
     `- structural sections: ${plan.sections.join(", ")}`,
+    `- length limit (characters, hard ceiling, not a target): ${lengthLimit}`,
   ];
 
   const system = [
@@ -238,6 +316,8 @@ export function buildCompileMessages(params: {
     "",
     "DETERMINISTIC PLAN:",
     ...planLines,
+    "",
+    ...vocabulary,
     variant ? `\n${VARIANT_GUIDANCE[variant]}` : "",
     overrides.length > 0 ? "\nUSER OVERRIDES:\n" + overrides.join("\n") : "",
     "",
@@ -269,6 +349,9 @@ export function buildRepairMessages(params: {
   hostAdapter: HostAdapter;
   previousOutput: string;
   failures: ValidationFailure[];
+  strategy?: string | null;
+  noFluff?: boolean;
+  lowToken?: boolean;
 }): PromptMessages {
   const {
     protectedText,
@@ -287,6 +370,7 @@ export function buildRepairMessages(params: {
   for (const g of hostAdapter.compilerGuidance) {
     overrides.push(`- Host guidance (${hostAdapter.site}): ${g}`);
   }
+  overrides.push(...buildDirectives(params));
 
   const system = [
     "You are PromptPro V4 Repair Compiler. Fix EVERY validation failure in <previous_compiled_prompt> while strictly following all compiler rules.",
@@ -372,7 +456,7 @@ export function buildRankMessages(params: {
 
 /**
  * Extract and parse a JSON object from an LLM completion.
- * Tolerates surrounding markdown ```json ... ``` fences only.
+ * Tolerates surrounding markdown ```json ... ``` fences and stray prose.
  */
 export function parseJsonObject(
   raw: string
@@ -386,6 +470,14 @@ export function parseJsonObject(
       .replace(/^```[a-zA-Z]*\r?\n/, "")
       .replace(/\r?\n```$/, "")
       .trim();
+  }
+
+  // Some models add a sentence before or after the object
+  if (!cleaned.startsWith("{")) {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start === -1 || end <= start) return { ok: false };
+    cleaned = cleaned.slice(start, end + 1);
   }
 
   try {

@@ -58,15 +58,26 @@ export const MissingItemSchema = z.object({
   essential: z.boolean(),
 });
 
+/** Smaller models often send null or omit an empty list; treat both as []. */
+function looseArray<T extends z.ZodTypeAny>(item: T) {
+  return z
+    .array(item)
+    .nullish()
+    .transform((v) => v ?? []);
+}
+
 export const TaskSpecSchema = z.object({
   intent: z.string().min(1),
   taskType: z.enum(TASK_TYPES),
   complexity: z.enum(COMPLEXITY_LEVELS),
   constraints: z.array(ConstraintSchema),
-  facts: z.array(z.string()),
-  outputExpectation: z.string().nullable(),
-  missing: z.array(MissingItemSchema),
-  conflicts: z.array(z.string()),
+  facts: looseArray(z.string()),
+  outputExpectation: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
+  missing: looseArray(MissingItemSchema),
+  conflicts: looseArray(z.string()),
 });
 
 export type TaskSpec = z.infer<typeof TaskSpecSchema>;
@@ -113,6 +124,12 @@ export interface EngineInput {
   mode: OptimizationMode;
   tone?: string | null;
   style?: string | null;
+  /** Extension strategy button: enhance | elaborate | cot | concise | role | max */
+  strategy?: string | null;
+  /** User setting: strip filler from the rewritten prompt */
+  noFluff?: boolean;
+  /** User setting: shortest prompt that keeps every requirement */
+  lowToken?: boolean;
   contextBlocks?: ContextBlock[];
   site?: string | null;
   deadlineMs?: number;
@@ -171,7 +188,8 @@ export type ValidationRuleCode =
   | "CONSTRAINT_NEGATION_DROPPED"
   | "INVENTED_NUMBER"
   | "INVENTED_TECHNOLOGY"
-  | "LENGTH_CAP_EXCEEDED";
+  | "LENGTH_CAP_EXCEEDED"
+  | "FILLER_ADDED";
 
 export interface ValidationFailure {
   rule: ValidationRuleCode;

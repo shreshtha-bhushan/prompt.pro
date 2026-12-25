@@ -33,10 +33,11 @@ import {
   buildAnalyzeMessages,
   buildCompileMessages,
   buildRepairMessages,
+  isPersonaAllowed,
   parseJsonObject,
   type CandidateStyleVariant,
 } from "./prompts.ts";
-import { validateOutput, validateTaskSpec } from "./validate.ts";
+import { isDeliverable, validateOutput, validateTaskSpec } from "./validate.ts";
 import type { EngineCallModelFn } from "./quick.ts";
 
 export const ADVANCED_ANALYZE_TIMEOUT_MS = 10_000;
@@ -264,6 +265,11 @@ export async function runCompileStep(params: {
     contextBlocks,
     hostAdapter,
     variant,
+    strategy: input.strategy,
+    noFluff: input.noFluff,
+    lowToken: input.lowToken,
+    originalChars: input.prompt.length,
+    protectedChars: protectedPrompt.entries.reduce((s, e) => s + e.original.length, 0),
   });
   const totalInputChars =
     input.prompt.length +
@@ -318,6 +324,8 @@ export async function runRepairStep(params: {
   failures: ValidationFailure[];
   deadlineAt: number;
   callModel: EngineCallModelFn;
+  /** Defaults to the compiler model; Quick repairs with its own cheaper model */
+  model?: string;
 }): Promise<CompileStepOutput> {
   const {
     input,
@@ -332,7 +340,7 @@ export async function runRepairStep(params: {
     callModel,
   } = params;
 
-  const compilerModel = getV4Model("compiler");
+  const compilerModel = params.model ?? getV4Model("compiler");
   const messages = buildRepairMessages({
     protectedText: protectedPrompt.protectedText,
     taskSpec,
@@ -341,6 +349,9 @@ export async function runRepairStep(params: {
     hostAdapter,
     previousOutput,
     failures,
+    strategy: input.strategy,
+    noFluff: input.noFluff,
+    lowToken: input.lowToken,
   });
   const totalInputChars =
     input.prompt.length +
@@ -488,9 +499,10 @@ export async function runAdvancedV4(
     originalInput: input.prompt,
     contextBlocks,
     taskSpec: analyze.taskSpec,
+    allowPersona: isPersonaAllowed(input.strategy),
   });
 
-  if (validation.ok) {
+  const succeed = (rewritten: string, wasRepaired: boolean): AdvancedV4Success => {
     const telemetry = summarizeUsage({
       requestId: input.requestId,
       mode: "advanced",
@@ -501,18 +513,24 @@ export async function runAdvancedV4(
     telemetry.totalLatencyMs = Math.max(telemetry.totalLatencyMs, Date.now() - startTime);
     return {
       ok: true,
-      rewritten: validation.restoredOutput,
+      rewritten,
       model: compilerModel,
       taskSpec: analyze.taskSpec,
       plan,
-      repaired: false,
+      repaired: wasRepaired,
       telemetry,
       path: "v4",
     };
-  }
+  };
+
+  if (validation.ok) return succeed(validation.restoredOutput, false);
+
+  // Wordy or filler-only problems: worth a repair, but never worth an error
+  const fallback = isDeliverable(validation) ? validation.restoredOutput : null;
 
   // 6. Skip repair if shared deadline is running low
   if (remainingBudgetMs(deadlineAt) < MIN_REPAIR_BUDGET_MS) {
+    if (fallback !== null) return succeed(fallback, false);
     const rules = validation.failures.map((f) => f.rule);
     return fail({
       status: 502,
@@ -540,6 +558,7 @@ export async function runAdvancedV4(
   steps.push(repaired.usage);
 
   if (!repaired.modelResult.ok) {
+    if (fallback !== null) return succeed(fallback, false);
     return fail({
       status: repaired.modelResult.status,
       code: repaired.modelResult.code,
@@ -556,9 +575,11 @@ export async function runAdvancedV4(
     originalInput: input.prompt,
     contextBlocks,
     taskSpec: analyze.taskSpec,
+    allowPersona: isPersonaAllowed(input.strategy),
   });
 
-  if (!revalidated.ok) {
+  if (!isDeliverable(revalidated)) {
+    if (fallback !== null) return succeed(fallback, false);
     const rules = revalidated.failures.map((f) => f.rule);
     return fail({
       status: 502,
@@ -570,23 +591,5 @@ export async function runAdvancedV4(
     });
   }
 
-  const telemetry = summarizeUsage({
-    requestId: input.requestId,
-    mode: "advanced",
-    engine: "v4",
-    steps,
-    validationFailures: [],
-  });
-  telemetry.totalLatencyMs = Math.max(telemetry.totalLatencyMs, Date.now() - startTime);
-
-  return {
-    ok: true,
-    rewritten: revalidated.restoredOutput,
-    model: compilerModel,
-    taskSpec: analyze.taskSpec,
-    plan,
-    repaired: true,
-    telemetry,
-    path: "v4",
-  };
+  return succeed(revalidated.restoredOutput, true);
 }

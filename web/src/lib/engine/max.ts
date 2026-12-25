@@ -33,7 +33,8 @@ import {
   parseJsonObject,
   type CandidateStyleVariant,
 } from "./prompts.ts";
-import { validateOutput } from "./validate.ts";
+import { isPersonaAllowed } from "./prompts.ts";
+import { isDeliverable, validateOutput } from "./validate.ts";
 import type { EngineCallModelFn } from "./quick.ts";
 import {
   MIN_REPAIR_BUDGET_MS,
@@ -239,9 +240,10 @@ export async function runMaxV4(
       originalInput: input.prompt,
       contextBlocks,
       taskSpec: analyze.taskSpec,
+      allowPersona: isPersonaAllowed(input.strategy),
     });
 
-    if (v.ok) {
+    if (isDeliverable(v)) {
       validCandidates.push({
         index: idx,
         variant: MAX_VARIANTS[idx],
@@ -326,9 +328,10 @@ export async function runMaxV4(
       originalInput: input.prompt,
       contextBlocks,
       taskSpec: analyze.taskSpec,
+      allowPersona: isPersonaAllowed(input.strategy),
     });
 
-    if (!revalidated.ok) {
+    if (!isDeliverable(revalidated)) {
       const rules = revalidated.failures.map((f) => f.rule);
       return fail({
         status: 502,

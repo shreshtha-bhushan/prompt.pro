@@ -29,9 +29,9 @@ export const COMPLEXITY_LENGTH_CAPS: Record<
   ComplexityLevel,
   { baseFloorChars: number; proseMultiplier: number }
 > = {
-  trivial: { baseFloorChars: 400, proseMultiplier: 1.6 },
-  standard: { baseFloorChars: 1200, proseMultiplier: 2.5 },
-  complex: { baseFloorChars: 3500, proseMultiplier: 3.0 },
+  trivial: { baseFloorChars: 300, proseMultiplier: 1.5 },
+  standard: { baseFloorChars: 900, proseMultiplier: 2.0 },
+  complex: { baseFloorChars: 2600, proseMultiplier: 2.5 },
 };
 
 export function computeMaxLengthChars(
@@ -71,11 +71,16 @@ export function validateTaskSpec(
     };
   }
 
-  const invalidQuoteCount = parsed.data.constraints.filter(
-    (c) => !originalInput.includes(c.sourceQuote)
-  ).length;
+  const normalizedInput = normalizeForQuote(originalInput);
+  const grounded = parsed.data.constraints.filter(
+    (c) =>
+      originalInput.includes(c.sourceQuote) ||
+      isGroundedQuote(c.sourceQuote, normalizedInput)
+  );
+  const invalidQuoteCount = parsed.data.constraints.length - grounded.length;
 
-  if (invalidQuoteCount > 0) {
+  // Drop a stray ungrounded constraint, but reject a spec that is mostly made up.
+  if (invalidQuoteCount > 0 && invalidQuoteCount >= grounded.length) {
     return {
       ok: false,
       failures: [
@@ -88,7 +93,52 @@ export function validateTaskSpec(
     };
   }
 
-  return { ok: true, spec: parsed.data };
+  return { ok: true, spec: { ...parsed.data, constraints: grounded } };
+}
+
+/** Ignore differences a model introduces when copying: case, spacing, curly quotes. */
+function normalizeForQuote(text: string): string {
+  return text
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function isGroundedQuote(quote: string, normalizedInput: string): boolean {
+  const q = normalizeForQuote(quote).replace(/^["']+|["'.,;:!?]+$/g, "");
+  return q.length > 0 && normalizedInput.includes(q);
+}
+
+// ── Filler Detection ─────────────────────────────────────────────────────────
+
+const FILLER_PATTERNS: readonly RegExp[] = [
+  /\b(?:act as|you are) (?:an? |the )?(?:[\w-]+ ){0,3}(?:expert|professional|specialist|guru|genius|senior|world-class|master)\b/i,
+  /\bthink step[- ]by[- ]step\b/i,
+  /\btake a deep breath\b/i,
+];
+
+/**
+ * Only failures that never put wrong content in the user's prompt. They trigger a
+ * repair, but a prompt that is merely wordy still beats showing an error.
+ */
+const LENGTH_TOLERANCE = 1.25;
+
+export function isDeliverable(result: {
+  ok: boolean;
+  failures: ValidationFailure[];
+  lengthChars: number;
+  maxLengthChars: number;
+}): boolean {
+  if (result.ok) return true;
+  return result.failures.every(
+    (f) =>
+      f.rule === "FILLER_ADDED" ||
+      (f.rule === "LENGTH_CAP_EXCEEDED" &&
+        result.lengthChars <= result.maxLengthChars * LENGTH_TOLERANCE)
+  );
 }
 
 // ── Extractors for Fidelity & Hallucination Checks ───────────────────────────
@@ -349,6 +399,8 @@ export interface ValidateOutputParams {
   contextBlocks?: ContextBlock[];
   /** Validated TaskSpec */
   taskSpec: TaskSpec;
+  /** Persona wording is allowed when the user picked the role strategy */
+  allowPersona?: boolean;
   /** Optional extra must-keep constraint strings (used by evals) */
   extraConstraints?: string[];
 }
@@ -519,6 +571,21 @@ export function validateOutput(
       rule: "LENGTH_CAP_EXCEEDED",
       detail: `Output length ${lengthChars} exceeds ${taskSpec.complexity} cap ${maxLengthChars}`,
       count: lengthChars - maxLengthChars,
+    });
+  }
+
+  // 5. Filler the user did not write
+  const addedFiller = FILLER_PATTERNS.filter(
+    (p, i) =>
+      !(i === 0 && params.allowPersona) &&
+      p.test(outputProse) &&
+      !p.test(allowedCorpus)
+  ).length;
+  if (addedFiller > 0) {
+    failures.push({
+      rule: "FILLER_ADDED",
+      detail: `${addedFiller} filler phrase(s) added (persona or generic reasoning instruction)`,
+      count: addedFiller,
     });
   }
 

@@ -17,10 +17,10 @@ describe("eval/cases.jsonl integrity", () => {
     .filter((l) => l.trim().length > 0);
   const cases = lines.map((l) => JSON.parse(l));
 
-  it("contains exactly 40 unique cases", () => {
-    assert.equal(cases.length, 40);
+  it("contains exactly 48 unique cases", () => {
+    assert.equal(cases.length, 48);
     const ids = new Set(cases.map((c) => c.id));
-    assert.equal(ids.size, 40);
+    assert.equal(ids.size, 48);
   });
 
   it("covers all 6 task types and required challenge tags", () => {

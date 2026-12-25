@@ -22,15 +22,19 @@ import {
   type EngineInput,
   type EngineRequestTelemetry,
   type TaskSpec,
+  type UsageRecord,
   type ValidationFailure,
   type ValidationRuleCode,
 } from "./types.ts";
 import { protectPrompt } from "./protect.ts";
 import { buildOptimizationPlan, type OptimizationPlan } from "./plan.ts";
-import { buildQuickMessages, parseJsonObject } from "./prompts.ts";
-import { validateOutput, validateTaskSpec } from "./validate.ts";
+import { buildQuickMessages, isPersonaAllowed, parseJsonObject } from "./prompts.ts";
+import { isDeliverable, validateOutput, validateTaskSpec } from "./validate.ts";
+import { remainingBudgetMs, runRepairStep } from "./advanced.ts";
 
 export const QUICK_PER_CALL_TIMEOUT_MS = 15_000;
+/** Quick repairs only when there is comfortable time left */
+export const QUICK_MIN_REPAIR_BUDGET_MS = 6_000;
 
 const QuickResponseEnvelopeSchema = z.object({
   taskSpec: z.unknown(),
@@ -50,6 +54,8 @@ export interface QuickV4Success {
   taskSpec: TaskSpec;
   plan: OptimizationPlan;
   telemetry: EngineRequestTelemetry;
+  /** True when one repair call fixed a validation failure */
+  repaired: boolean;
   path: "v4";
 }
 
@@ -90,6 +96,11 @@ export async function runQuickV4(
     style: input.style,
     contextBlocks,
     hostAdapter,
+    strategy: input.strategy,
+    noFluff: input.noFluff,
+    lowToken: input.lowToken,
+    originalChars: input.prompt.length,
+    protectedChars: protectedPrompt.entries.reduce((s, e) => s + e.original.length, 0),
   });
 
   // Size max_tokens to full input + context + TaskSpec JSON overhead
@@ -121,6 +132,7 @@ export async function runQuickV4(
       ? modelResult.latencyMs
       : Date.now() - stepStart;
 
+  const steps: UsageRecord[] = [];
   const usageStep = createUsageRecord({
     step: "quick_analyze_compile",
     model,
@@ -128,6 +140,8 @@ export async function runQuickV4(
     outputTokens: modelResult.ok ? modelResult.usage?.outputTokens ?? 0 : 0,
     latencyMs: stepLatency,
   });
+
+  steps.push(usageStep);
 
   const buildFailure = (
     status: number,
@@ -145,7 +159,7 @@ export async function runQuickV4(
       requestId: input.requestId,
       mode: "quick",
       engine: "v4",
-      steps: [usageStep],
+      steps,
       validationFailures: failures.map((f) => f.rule),
     }),
     path: "v4",
@@ -226,15 +240,45 @@ export async function runQuickV4(
   });
 
   // 6. Validate compiled output & restore placeholders byte-for-byte
-  const validation = validateOutput({
-    compiledOutput: envelope.data.compiledPrompt,
-    protectedPrompt,
-    originalInput: input.prompt,
-    contextBlocks,
-    taskSpec: validatedSpec,
-  });
+  const validate = (compiledOutput: string) =>
+    validateOutput({
+      compiledOutput,
+      protectedPrompt,
+      originalInput: input.prompt,
+      contextBlocks,
+      taskSpec: validatedSpec,
+      allowPersona: isPersonaAllowed(input.strategy),
+    });
 
-  if (!validation.ok) {
+  let validation = validate(envelope.data.compiledPrompt);
+  let repaired = false;
+  const deadlineAt = startTime + deadlineMs;
+
+  if (!validation.ok && remainingBudgetMs(deadlineAt) >= QUICK_MIN_REPAIR_BUDGET_MS) {
+    const repair = await runRepairStep({
+      input,
+      protectedPrompt,
+      taskSpec: validatedSpec,
+      plan,
+      contextBlocks,
+      hostAdapter,
+      previousOutput: envelope.data.compiledPrompt,
+      failures: validation.failures,
+      deadlineAt,
+      callModel,
+      model,
+    });
+    steps.push(repair.usage);
+    if (repair.modelResult.ok) {
+      const second = validate(repair.rawCompiled);
+      if (second.ok || (isDeliverable(second) && !isDeliverable(validation))) {
+        validation = second;
+        repaired = true;
+      }
+    }
+  }
+
+  if (!isDeliverable(validation)) {
     const rules: ValidationRuleCode[] = validation.failures.map((f) => f.rule);
     return buildFailure(
       502,
@@ -248,7 +292,7 @@ export async function runQuickV4(
     requestId: input.requestId,
     mode: "quick",
     engine: "v4",
-    steps: [usageStep],
+    steps,
     validationFailures: [],
   });
   // Capture true end-to-end latency in telemetry
@@ -261,6 +305,7 @@ export async function runQuickV4(
     taskSpec: validatedSpec,
     plan,
     telemetry,
+    repaired,
     path: "v4",
   };
 }
