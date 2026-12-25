@@ -12,14 +12,14 @@
  * `fallbackModel`, so evals never measure a different model than they asked for.
  */
 
-import { capMaxTokens, shouldDisableReasoning } from "./models.ts";
+import { capMaxTokens, getReasoningSettings, shouldDisableReasoning } from "./models.ts";
 
 export interface OpenRouterRequest {
   model: string;
   messages: Array<{ role: string; content: string }>;
   temperature?: number;
   max_tokens?: number;
-  reasoning?: { enabled: boolean };
+  reasoning?: { enabled: boolean } | { effort: "none" | "low" | "medium" | "high" };
 }
 
 export interface OpenRouterUsage {
@@ -147,6 +147,7 @@ async function callModel(
   }
 
   const rc: RetryConfig = { ...DEFAULT_RETRY_CONFIG, ...config };
+  const reasoningSettings = getReasoningSettings(payload.model);
   let lastError: OpenRouterError | null = null;
 
   for (let attempt = 0; attempt <= rc.maxRetries; attempt++) {
@@ -193,12 +194,14 @@ async function callModel(
           model: payload.model,
           messages: payload.messages,
           temperature: payload.temperature ?? 0.3,
-          max_tokens: capMaxTokens(payload.max_tokens),
+          max_tokens: capMaxTokens(payload.max_tokens) + (reasoningSettings?.extraTokens ?? 0),
           ...(payload.reasoning !== undefined
             ? { reasoning: payload.reasoning }
-            : shouldDisableReasoning(payload.model)
-              ? { reasoning: { enabled: false } }
-              : {}),
+            : reasoningSettings
+              ? { reasoning: { effort: reasoningSettings.effort } }
+              : shouldDisableReasoning(payload.model)
+                ? { reasoning: { enabled: false } }
+                : {}),
         }),
       });
 

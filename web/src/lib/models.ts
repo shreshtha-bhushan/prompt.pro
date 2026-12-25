@@ -70,8 +70,8 @@ export type V4ModelRole = keyof typeof V4_MODELS;
 
 /**
  * Tried once when a model's provider is rate-limited or down. Each one is from a
- * different provider at a similar or lower price, and does not spend max_tokens on
- * reasoning by default.
+ * different provider at a similar or lower price. Their reasoning is set in
+ * REASONING_SETTINGS.
  */
 export const FALLBACK_MODELS: Record<string, string> = {
   "anthropic/claude-haiku-5.5": "openai/gpt-4o-mini",
@@ -118,6 +118,25 @@ export const MODELS_WITH_REASONING_DISABLED: ReadonlySet<string> = new Set([
 
 export function shouldDisableReasoning(model: string): boolean {
   return MODELS_WITH_REASONING_DISABLED.has(model);
+}
+
+/**
+ * How much a model may reason, and how many tokens that needs on top of the answer.
+ * OpenRouter counts reasoning against `max_tokens`, so without this a short limit is
+ * used up before the answer is finished.
+ */
+const REASONING_SETTINGS: Record<
+  string,
+  { effort: "none" | "low"; extraTokens: number }
+> = {
+  // Reasoning cannot be turned off for this model
+  "anthropic/claude-sonnet-5.6": { effort: "low", extraTokens: 2048 },
+};
+
+export function getReasoningSettings(
+  model: string
+): { effort: "none" | "low"; extraTokens: number } | null {
+  return REASONING_SETTINGS[model] ?? null;
 }
 
 /**
