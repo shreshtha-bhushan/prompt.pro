@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { ClerkProvider } from '@clerk/nextjs'
-import { Geist, Geist_Mono } from 'next/font/google'
+import { GeistSans as geistSans } from 'geist/font/sans'
+import { GeistMono as geistMono } from 'geist/font/mono'
 import '../styles/tokens.css'
 import './globals.css'
 import { ExtensionSync } from '@/components/extension-sync'
@@ -10,8 +11,6 @@ import { PostHogProvider } from '@/components/providers/posthog-provider'
 import { CookieConsentBanner } from '@/components/marketing/CookieConsentBanner'
 import { StickyMobileCTA } from '@/components/marketing/StickyMobileCTA'
 
-const geistSans = Geist({ subsets: ['latin'], variable: '--font-geist-sans' })
-const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' })
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://prompt-pro-liart.vercel.app"),

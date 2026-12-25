@@ -7,12 +7,11 @@
  *   - /api/admin/grant-credits     : 10 requests / 60s per user
  *   - /api/webhooks/whop           : 120 requests / 60s per origin/source
  *
- * FAIL-OPEN BEHAVIOR:
- * If UPSTASH_REDIS_REST_URL or UPSTASH_REDIS_REST_TOKEN are missing from environment,
- * this module logs a prominent warning and allows requests through to avoid crashing the app.
+ * WHEN UPSTASH IS MISSING OR DOWN:
+ * Limits fall back to an in-memory window per server instance. That is weaker than
+ * Redis (instances do not share counts) but never unlimited. After a failure Upstash
+ * is skipped for a minute so an outage does not slow down every request.
  */
-
-import { NextResponse } from "next/server";
 
 export type RateLimitType = "optimize" | "sync" | "admin" | "webhook" | "autocomplete";
 
@@ -27,9 +26,32 @@ let warnedMissingEnv = false;
 
 // In-memory fallback sliding window for basic local protection if Upstash is unconfigured
 const inMemoryStore = new Map<string, { count: number; resetAt: number }>();
+const MAX_MEMORY_KEYS = 5_000;
+
+const LIMITS: Record<RateLimitType, { max: number; windowMs: number }> = {
+  optimize: { max: 20, windowMs: 60_000 },
+  sync: { max: 60, windowMs: 60_000 },
+  admin: { max: 10, windowMs: 60_000 },
+  webhook: { max: 120, windowMs: 60_000 },
+  autocomplete: { max: 60, windowMs: 60_000 },
+};
+
+const UPSTASH_TIMEOUT_MS = 1_500;
+const UPSTASH_COOLDOWN_MS = 60_000;
+let upstashDownUntil = 0;
+
+function memoryFallback(type: RateLimitType, identifier: string): RateLimitResult {
+  const cfg = LIMITS[type];
+  return checkInMemoryLimit(`${type}:${identifier}`, cfg.max, cfg.windowMs);
+}
 
 function checkInMemoryLimit(key: string, limit: number, windowMs: number): RateLimitResult {
   const now = Date.now();
+  if (inMemoryStore.size > MAX_MEMORY_KEYS) {
+    for (const [k, v] of inMemoryStore) {
+      if (now > v.resetAt) inMemoryStore.delete(k);
+    }
+  }
   const record = inMemoryStore.get(key);
 
   if (!record || now > record.resetAt) {
@@ -64,43 +86,33 @@ export async function rateLimit(
       warnedMissingEnv = true;
     }
 
-    // Fallback: apply local in-memory limits to prevent runaway loops in development
-    const limits: Record<RateLimitType, { max: number; windowMs: number }> = {
-      optimize: { max: 20, windowMs: 60_000 },
-      sync: { max: 60, windowMs: 60_000 },
-      admin: { max: 10, windowMs: 60_000 },
-      webhook: { max: 120, windowMs: 60_000 },
-      autocomplete: { max: 60, windowMs: 60_000 },
-    };
-
-    const cfg = limits[type] || { max: 30, windowMs: 60_000 };
-    return checkInMemoryLimit(`${type}:${identifier}`, cfg.max, cfg.windowMs);
+    return memoryFallback(type, identifier);
   }
+
+  if (Date.now() < upstashDownUntil) return memoryFallback(type, identifier);
 
   try {
     // Dynamic import to support environments without node_modules compiled at startup
     const { Redis } = await import("@upstash/redis");
     const { Ratelimit } = await import("@upstash/ratelimit");
 
-    const redis = new Redis({ url, token });
+    const redis = new Redis({ url, token, retry: false });
 
-    const configs: Record<RateLimitType, { max: number; window: `${number} s` | `${number} m` }> = {
-      optimize: { max: 20, window: "60 s" },
-      sync: { max: 60, window: "60 s" },
-      admin: { max: 10, window: "60 s" },
-      webhook: { max: 120, window: "60 s" },
-      autocomplete: { max: 60, window: "60 s" },
-    };
-
-    const selected = configs[type];
+    const selected = LIMITS[type];
     const ratelimiter = new Ratelimit({
       redis,
-      limiter: Ratelimit.slidingWindow(selected.max, selected.window),
+      limiter: Ratelimit.slidingWindow(selected.max, `${selected.windowMs / 1000} s`),
       prefix: `promptpro:ratelimit:${type}`,
       analytics: false,
     });
 
-    const res = await ratelimiter.limit(identifier);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const res = await Promise.race([
+      ratelimiter.limit(identifier),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Upstash timeout")), UPSTASH_TIMEOUT_MS);
+      }),
+    ]).finally(() => clearTimeout(timer));
     return {
       success: res.success,
       limit: res.limit,
@@ -108,13 +120,9 @@ export async function rateLimit(
       reset: res.reset,
     };
   } catch (err) {
-    console.error("[RateLimit] Upstash execution error (failing open):", err);
-    return {
-      success: true,
-      limit: 100,
-      remaining: 100,
-      reset: Date.now() + 60000,
-    };
+    upstashDownUntil = Date.now() + UPSTASH_COOLDOWN_MS;
+    console.error("[RateLimit] Upstash unavailable, using in-memory limits:", err);
+    return memoryFallback(type, identifier);
   }
 }
 
@@ -127,7 +135,7 @@ export function buildRateLimitResponse(
 ) {
   const retryAfterSeconds = Math.max(1, Math.ceil((result.reset - Date.now()) / 1000));
 
-  return NextResponse.json(
+  return Response.json(
     {
       error: "too_many_requests",
       message: `Rate limit exceeded. Please try again in ${retryAfterSeconds} seconds.`,

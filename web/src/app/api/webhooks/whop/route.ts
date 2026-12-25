@@ -5,7 +5,7 @@
  * Security & Hardening:
  *   1. HMAC-SHA256 signature verification with constant-time comparison (timing-safe)
  *   2. Strict execution order: signature validated BEFORE any database access
- *   3. Deterministic idempotency key derivation (dedupes retries even if webhook headers are omitted)
+ *   3. Idempotency: only fully applied events are skipped, so failed ones can be retried
  *   4. Safe payload extraction with defensive type checks
  *   5. Rate limiting protection for webhook endpoint
  */
@@ -15,7 +15,13 @@ import { NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { posthogServer, shutdownPosthog } from "@/lib/posthog-server";
 import { rateLimit } from "@/lib/ratelimit";
-import crypto from "node:crypto";
+import { ensureProfile } from "@/lib/entitlement";
+import {
+  candidatePlanIds,
+  classifyWhopEvent,
+  verifyWhopSignature,
+  webhookEventId,
+} from "@/lib/whop-webhook";
 
 export const dynamic = "force-dynamic";
 
@@ -53,78 +59,12 @@ function buildPlanMap(): Record<
 
 const MONTHLY_CREDITS = { plus: 500, max: 2000 } as const;
 
-/**
- * Constant-time comparison of webhook HMAC signature against computed hash
- */
-async function verifyWhopSignature(
-  body: string,
-  headers: Headers
-): Promise<boolean> {
-  const secret = process.env.WHOP_WEBHOOK_SECRET;
-  if (!secret) return false;
-
-  const signatureHeader =
-    headers.get("x-whop-signature") ??
-    headers.get("webhook-signature") ??
-    headers.get("svix-signature") ??
-    "";
-
-  if (!signatureHeader) return false;
-
-  // Handle format "sha256=<hex>" or raw hex
-  const parts = signatureHeader.split("=");
-  const expectedHex = parts.length === 2 ? parts[1] : parts[0];
-  if (!expectedHex) return false;
-
-  const enc = new TextEncoder();
-  const key = await crypto.webcrypto.subtle.importKey(
-    "raw",
-    enc.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const sigBuffer = await crypto.webcrypto.subtle.sign("HMAC", key, enc.encode(body));
-  const actualHex = Array.from(new Uint8Array(sigBuffer))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-
-  // Constant-time comparison
-  try {
-    const bufActual = Buffer.from(actualHex, "hex");
-    const bufExpected = Buffer.from(expectedHex, "hex");
-    if (bufActual.length !== bufExpected.length) return false;
-    return crypto.timingSafeEqual(bufActual, bufExpected);
-  } catch {
-    return false;
+/** Supabase returns errors instead of throwing; turn them into a retryable failure. */
+function assertOk(step: string, result: { error: unknown }) {
+  if (result.error) {
+    console.error(`[Whop Webhook] ${step} failed:`, result.error);
+    throw new Error(step);
   }
-}
-
-/**
- * Generate a deterministic hash for deduplicating retried webhooks
- */
-function getDeterministicEventId(
-  headers: Headers,
-  eventType: string,
-  data: Record<string, unknown>
-): string {
-  const explicitId =
-    headers.get("webhook-id") ??
-    headers.get("svix-id") ??
-    headers.get("x-whop-event-id");
-
-  if (explicitId && explicitId.trim().length > 0) {
-    return explicitId.trim();
-  }
-
-  // Derive stable hash from payload attributes
-  const membershipId = String(data.id ?? "");
-  const planId = String(data.plan_id ?? data.product_id ?? "");
-  const meta = (data.metadata as Record<string, unknown>) || {};
-  const clerkUserId = String(meta.clerk_user_id ?? "");
-
-  const fingerprint = `${eventType}:${clerkUserId}:${membershipId}:${planId}`;
-  return crypto.createHash("sha256").update(fingerprint).digest("hex").slice(0, 36);
 }
 
 export async function POST(request: NextRequest) {
@@ -138,7 +78,11 @@ export async function POST(request: NextRequest) {
   const bodyText = await request.text();
 
   // ── 2. Signature Verification (Strictly BEFORE DB lookup) ──
-  const valid = await verifyWhopSignature(bodyText, request.headers);
+  const valid = verifyWhopSignature(
+    bodyText,
+    request.headers,
+    process.env.WHOP_WEBHOOK_SECRET
+  );
   if (!valid) {
     console.error("[Whop Webhook] Invalid webhook signature detected");
     return new Response("Invalid webhook signature", { status: 401 });
@@ -153,32 +97,30 @@ export async function POST(request: NextRequest) {
 
   const data = (event.data ?? {}) as Record<string, unknown>;
   const eventType = String(event.type ?? "unknown");
-  const eventId = getDeterministicEventId(request.headers, eventType, data);
+  const eventId = webhookEventId(request.headers, bodyText);
 
   // ── 3. Idempotency Verification ───────────────────────────
   const supabase = getAdminClient();
   const { data: existing } = await supabase
     .from("whop_webhook_events")
-    .select("id")
+    .select("id, processed_at")
     .eq("event_id", eventId)
     .maybeSingle();
 
-  if (existing) {
+  if (existing?.processed_at) {
     // Already processed — return 200 OK without re-running mutations
     return new Response("OK", { status: 200 });
   }
 
-  // Log raw event
-  const { error: insertErr } = await supabase
-    .from("whop_webhook_events")
-    .insert({
-      event_id: eventId,
-      event_type: eventType,
-      payload: event,
-    });
-
-  if (insertErr) {
-    console.error("[Whop Webhook] Failed to log raw webhook event:", insertErr);
+  // Log raw event (a retry of a failed attempt already has its row)
+  if (!existing) {
+    const { error: insertErr } = await supabase
+      .from("whop_webhook_events")
+      .insert({ event_id: eventId, event_type: eventType, payload: event });
+    if (insertErr) {
+      console.error("[Whop Webhook] Failed to log raw webhook event:", insertErr);
+      return new Response("Temporary failure", { status: 500 });
+    }
   }
 
   // ── 4. Payload Extraction ─────────────────────────────────
@@ -188,32 +130,25 @@ export async function POST(request: NextRequest) {
   const userObj = data.user as Record<string, unknown> | undefined;
   const whopUserId = ((userObj?.id ?? data.user_id ?? data.whop_user_id) ?? "") as string;
 
-  const planObj = data.plan as Record<string, unknown> | undefined;
-  const prodObj = data.product as Record<string, unknown> | undefined;
-  const planId = ((data.plan_id ?? data.product_id ?? planObj?.id ?? prodObj?.id) ?? "") as string;
   const membershipId = (data.id ?? "") as string;
 
   const planMap = buildPlanMap();
 
   // ── 5. Event Processing ───────────────────────────────────
+  // Any database failure returns 500 so Whop retries. Answering 200 would lose
+  // the upgrade of someone who has already paid.
+  try {
   if (clerkUserId) {
-    const isValidEvent =
-      eventType === "membership_activated" ||
-      eventType === "membership.went_valid" ||
-      eventType === "payment_succeeded" ||
-      eventType === "payment.succeeded";
+    const kind = classifyWhopEvent(eventType);
+    const isPaymentFailedEvent = kind === "payment_failed";
 
-    const isInvalidEvent =
-      eventType === "membership_deactivated" ||
-      eventType === "membership.went_invalid";
-
-    const isPaymentFailedEvent =
-      eventType === "payment_failed" ||
-      eventType === "payment.failed";
-
-    if (isValidEvent && planId) {
-      const mapping = planMap[planId];
-      if (mapping) {
+    if (kind === "activate") {
+      const mapping = candidatePlanIds(data).map((id) => planMap[id]).find(Boolean);
+      if (!mapping) {
+        console.error("[Whop Webhook] Paid event has no matching plan or product ID in env");
+        throw new Error("unmapped plan");
+      } else {
+        await ensureProfile(clerkUserId);
         const resetAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
         const newCredits = MONTHLY_CREDITS[mapping.tier];
 
@@ -223,7 +158,7 @@ export async function POST(request: NextRequest) {
           .eq("clerk_id", clerkUserId)
           .maybeSingle();
 
-        await supabase
+        const upgraded = await supabase
           .from("profiles")
           .update({
             plan_tier: mapping.tier,
@@ -235,13 +170,18 @@ export async function POST(request: NextRequest) {
             credits_reset_at: resetAt,
             plan_updated_at: new Date().toISOString(),
           })
-          .eq("clerk_id", clerkUserId);
+          .eq("clerk_id", clerkUserId)
+          .select("clerk_id");
+        assertOk("profile upgrade", upgraded);
+        if (!upgraded.data?.length) throw new Error("profile missing");
 
-        await supabase.from("credit_ledger").insert({
+        // Audit trail only: retrying the whole event over this would not help the user
+        const { error: ledgerErr } = await supabase.from("credit_ledger").insert({
           profile_clerk_id: clerkUserId,
           delta: newCredits,
           reason: "monthly_reset",
         });
+        if (ledgerErr) console.error("[Whop Webhook] Ledger insert failed:", ledgerErr);
 
         posthogServer.capture({
           distinctId: clerkUserId,
@@ -254,14 +194,14 @@ export async function POST(request: NextRequest) {
           },
         });
       }
-    } else if (isInvalidEvent || isPaymentFailedEvent) {
+    } else if (kind === "deactivate" || isPaymentFailedEvent) {
       const { data: prevProfile } = await supabase
         .from("profiles")
         .select("plan_tier")
         .eq("clerk_id", clerkUserId)
         .maybeSingle();
 
-      await supabase
+      const downgraded = await supabase
         .from("profiles")
         .update({
           plan_tier: "free",
@@ -270,6 +210,7 @@ export async function POST(request: NextRequest) {
           plan_updated_at: new Date().toISOString(),
         })
         .eq("clerk_id", clerkUserId);
+      assertOk("profile downgrade", downgraded);
 
       posthogServer.capture({
         distinctId: clerkUserId,
@@ -280,6 +221,12 @@ export async function POST(request: NextRequest) {
         },
       });
     }
+  }
+
+  } catch (err) {
+    console.error(`[Whop Webhook] ${eventType} not applied, asking for a retry:`, err);
+    await shutdownPosthog();
+    return new Response("Temporary failure", { status: 500 });
   }
 
   // Mark event as processed

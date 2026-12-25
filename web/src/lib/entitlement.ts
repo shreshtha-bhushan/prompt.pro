@@ -101,18 +101,14 @@ export async function ensureProfile(userId: string): Promise<any> {
     // Satisfy profiles_id_fkey by checking or creating a shadow user in auth.users
     let authUserId: string | null = null;
     try {
-      const { data: userList } = await supabase.auth.admin.listUsers();
-      const matched = userList?.users?.find(u => u.email?.toLowerCase() === email.toLowerCase());
-      if (matched) {
-        authUserId = matched.id;
-      } else {
-        const { data: created } = await supabase.auth.admin.createUser({
-          email,
-          email_confirm: true,
-          user_metadata: { clerk_id: userId, full_name: fullName }
-        });
-        authUserId = created?.user?.id || null;
-      }
+      // Create first: listing users returns one page and gets slower with every signup.
+      // If the email is taken, the fallback below makes a row keyed to this Clerk ID.
+      const { data: created } = await supabase.auth.admin.createUser({
+        email,
+        email_confirm: true,
+        user_metadata: { clerk_id: userId, full_name: fullName }
+      });
+      authUserId = created?.user?.id || null;
     } catch (_ae) {}
 
     if (!authUserId) {
