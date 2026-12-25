@@ -40,6 +40,27 @@ function fakeIndexedDB(data) {
   };
 }
 
+/** The popup's own cloud functions, with everything they touch replaced. */
+function bootPopup({ session, tokens, statuses }) {
+  const popup = fs.readFileSync(path.join(__dirname, '..', 'popup/popup.js'), 'utf8').replace(/\r\n/g, '\n');
+  const start = popup.indexOf('  /** The service worker renews the token'); const end = popup.indexOf('  async function mergeCloudAndLocal()');
+  assert(start > 0 && end > start, 'cloud functions not found');
+  const sent = []; const stored = {}; const asked = [];
+  const ctx = {
+    chrome: {
+      runtime: { sendMessage: (m, cb) => { asked.push(m.payload.rejected); cb({ token: tokens.shift() ?? null }); } },
+      storage: { local: { set: (v) => Object.assign(stored, v) } }
+    },
+    fetch: async (_url, init) => { sent.push(init); const status = statuses.shift(); return { ok: status < 400, status, json: async () => ({ success: true }) }; },
+    updateHeaderForAuth() {}, updateSyncStatus() {}, getActiveApiBase: () => PROD
+  };
+  vm.runInNewContext(`let authSession = ${JSON.stringify(session)}, authExpired = false, promptDb = null;
+    const isAuthenticated = () => !!(authSession && authSession.token && !authExpired);
+    ${popup.slice(start, end)}
+    this.cloudFetch = cloudFetch; this.flush = (db) => { promptDb = db; return flushLocalToCloud(); };`, ctx);
+  return { ...ctx, sent, stored, asked };
+}
+
 /** server(url, init) returns { status, body }, or throws for a network error. */
 function boot({ store = {}, refresh, cookie = null, server, storeBuild = true }) {
   const db = new Map(refresh ? [['current', refresh]] : []);
@@ -158,6 +179,23 @@ const tests = {
     };
     assert.strictEqual(await run(true), false);
     assert.strictEqual(await run(false), true);
+  },
+  async 'the popup gets a renewed token, and content scripts get none'() {
+    const fresh = jwt();
+    const b = boot({ store: session(expired()), refresh: held, server: realServer(fresh) });
+    assert.strictEqual((await b.send('GET_AUTH_TOKEN')).token, fresh);
+    assert.strictEqual((await b.send('GET_AUTH_TOKEN', {}, { tab: { id: 1 } })).token, null);
+  },
+  async 'the popup retries once before reporting an expired session'() {
+    const s = { token: 'old', user };
+    const retried = bootPopup({ session: s, tokens: ['t1', 't2'], statuses: [401, 200] });
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(await retried.cloudFetch('/x'))), { success: true });
+    assert.deepStrictEqual(retried.sent.map((r) => r.headers.Authorization), ['Bearer t1', 'Bearer t2']);
+    assert.strictEqual(retried.asked[1], 't1');
+    assert.strictEqual(retried.stored.authExpired, undefined);
+    const ended = bootPopup({ session: s, tokens: ['t1', null], statuses: [401] });
+    assert.strictEqual(await ended.cloudFetch('/x'), null);
+    assert.strictEqual(ended.stored.authExpired, true);
   },
 };
 

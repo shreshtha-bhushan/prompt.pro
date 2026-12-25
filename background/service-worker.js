@@ -1285,6 +1285,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // ─────────────────────────────────────────────────────────────
 
   /**
+   * GET_AUTH_TOKEN — A working session token for the popup, or null when the user has
+   * to sign in. `rejected` is a token the server just refused.
+   */
+  if (message.type === 'GET_AUTH_TOKEN') {
+    // Content scripts run inside chat sites and never need the token
+    if (sender.tab) {
+      sendResponse({ token: null });
+      return false;
+    }
+    const rejected = message.payload?.rejected || null;
+    chrome.storage.local.get(['authSession'], async ({ authSession: session }) => {
+      const apiBase = safeApiBase(session?.apiBase);
+      const token = rejected
+        ? await getNewToken(session, apiBase, rejected)
+        : await resolveFreshToken(session, apiBase);
+      sendResponse({ token: token || null });
+    });
+    return true;
+  }
+
+  /**
    * REFRESH_ENTITLEMENT — Fetch /api/entitlement and cache the result.
    * Called on popup open and after every optimize response.
    */

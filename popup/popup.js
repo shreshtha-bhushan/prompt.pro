@@ -316,15 +316,33 @@
   // CLOUD API CALLS
   // ═══════════════════════════════════════════════════════════════
 
+  /** The service worker renews the token when the stored one is too old. */
+  function getSessionToken(rejected = null) {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage({ type: 'GET_AUTH_TOKEN', payload: { rejected } }, (res) => {
+        resolve(chrome.runtime.lastError ? null : res?.token || null);
+      });
+    });
+  }
+
   async function cloudFetch(path, options = {}) {
     if (!isAuthenticated()) return null;
-    const headers = {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${authSession.token}`,
-      ...(options.headers || {})
-    };
+    const send = (token) => fetch(`${getActiveApiBase()}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+        ...(options.headers || {})
+      }
+    });
     try {
-      const resp = await fetch(`${getActiveApiBase()}${path}`, { ...options, headers });
+      const token = (await getSessionToken()) || authSession?.token;
+      if (!token) return null;
+      let resp = await send(token);
+      if (resp.status === 401) {
+        const newToken = await getSessionToken(token);
+        if (newToken) resp = await send(newToken);
+      }
       if (resp.status === 401) {
         authExpired = true;
         chrome.storage.local.set({ authExpired: true });
@@ -2209,6 +2227,10 @@
       updateHeaderForAuth();
       if (authExpired) {
         renderEntitlement(DEFAULT_ENTITLEMENT);
+      } else if (isAuthenticated() && changes.authExpired.oldValue === true) {
+        // The session was renewed while the popup showed the sign-in screen
+        hideAuthScreen();
+        mergeCloudAndLocal();
       }
     }
     if (changes.authSession) {
