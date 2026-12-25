@@ -120,14 +120,20 @@ check(
 
 const upgradeRoute = fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8');
 
+// Both routes reach OpenRouter through modelCaller() in upgrade-deps.ts, which adds
+// the request's deadline and the fallback model
+const upgradeDeps = fs.readFileSync('web/src/lib/upgrade-deps.ts', 'utf8');
+const IMPORTS_MODEL_CALLER = /import \{[^}]*\bmodelCaller\b[^}]*\} from "@\/lib\/upgrade-deps"/;
+const modelCallerUsesClient = /export function modelCaller\([\s\S]*?\bcallOpenRouter\(payload, requestId,/.test(upgradeDeps);
+
 check(
   'upgrade/route.ts: imports resolveRequestId',
   upgradeRoute.includes('import { resolveRequestId, logPrefix }')
 );
 
 check(
-  'upgrade/route.ts: imports callOpenRouter',
-  upgradeRoute.includes('import { callOpenRouter }')
+  'upgrade/route.ts: imports the shared model caller',
+  IMPORTS_MODEL_CALLER.test(upgradeRoute)
 );
 
 check(
@@ -141,8 +147,8 @@ check(
 );
 
 check(
-  'upgrade/route.ts: uses callOpenRouter instead of inline fetch',
-  upgradeRoute.includes('callOpenRouter(') && !upgradeRoute.includes('openrouter.ai/api/v1/chat/completions')
+  'upgrade/route.ts: calls models through callOpenRouter, not an inline fetch',
+  upgradeRoute.includes('modelCaller(deadlineAt)') && modelCallerUsesClient && !upgradeRoute.includes('openrouter.ai/api/v1/chat/completions')
 );
 
 check(
@@ -160,8 +166,8 @@ check(
 );
 
 check(
-  'optimize/route.ts: imports callOpenRouter',
-  optimizeRoute.includes('import { callOpenRouter }')
+  'optimize/route.ts: imports the shared model caller',
+  IMPORTS_MODEL_CALLER.test(optimizeRoute)
 );
 
 check(
@@ -175,13 +181,14 @@ check(
 );
 
 check(
-  'optimize/route.ts: uses callOpenRouter instead of inline fetch',
-  optimizeRoute.includes('callOpenRouter(') && !optimizeRoute.includes('openrouter.ai/api/v1/chat/completions')
+  'optimize/route.ts: calls models through callOpenRouter, not an inline fetch',
+  optimizeRoute.includes('modelCaller(deadlineAt)') && modelCallerUsesClient && !optimizeRoute.includes('openrouter.ai/api/v1/chat/completions')
 );
 
+const analytics = optimizeRoute.split('getPostHogClient().capture(')[1]?.split('shutdownPosthog()')[0] ?? '';
 check(
-  'optimize/route.ts: includes requestId in PostHog analytics',
-  optimizeRoute.includes('requestId') && optimizeRoute.includes('posthog.capture')
+  'optimize/route.ts: includes requestId in PostHog analytics (success and failure)',
+  (analytics.match(/properties: \{[^}]*\brequestId\b[^}]*\}/g) ?? []).length === 2
 );
 
 // ─── 5. Autocomplete Route Integration ──────────────────────────

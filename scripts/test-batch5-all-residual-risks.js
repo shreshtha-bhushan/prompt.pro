@@ -161,27 +161,36 @@ check(
   ratelimitModule.includes('Ratelimit.slidingWindow')
 );
 
-// ─── 6. Risk R-6: Atomic Credit Refund on Request Abort / Crash ──
-console.log('\n--- 6. Risk R-6: Atomic Credit Refund on Abort ---');
+// ─── 6. Risk R-6: No Lost Credits on Disconnect / Failure ──
+// A disconnect no longer refunds: the run finishes, and a retry with the same request ID
+// gets the result already paid for. Failed runs are refunded by runMeteredUpgrade().
+// This only checks that the routes use that flow. Its behaviour is tested in
+// web/src/lib/__tests__/metered-upgrade.test.ts and billing-sql.test.ts.
+console.log('\n--- 6. Risk R-6: No Lost Credits on Disconnect or Failure ---');
+
+const meteredUpgrade = fs.readFileSync('web/src/lib/metered-upgrade.ts', 'utf8');
+const CREDIT_CALL = /\.rpc\(|reserve_credits|deduct_credits|refund_/;
+const flowClosesReservation =
+  meteredUpgrade.includes('close("settle_reservation"') && meteredUpgrade.includes('close("refund_reservation"');
 
 check(
-  'upgrade route: registers request.signal abort listener',
-  upgradeRoute.includes('request.signal.addEventListener("abort"')
+  'upgrade route: a client disconnect does not cancel the paid run',
+  upgradeRoute.includes('await runMeteredUpgrade(') && !upgradeRoute.includes('request.signal')
 );
 
 check(
-  'optimize route: registers request.signal abort listener',
-  optimizeRoute.includes('request.signal.addEventListener("abort"')
+  'optimize route: a client disconnect does not cancel the paid run',
+  optimizeRoute.includes('await runMeteredUpgrade(') && !optimizeRoute.includes('request.signal')
 );
 
 check(
-  'upgrade route: refunds through the shared at-most-once guard',
-  upgradeRoute.includes('createRefundGuard') && upgradeRoute.includes('refundGuard.refund(') && upgradeRoute.includes('refundGuard.markDelivered()')
+  'upgrade route: settles or refunds only through the shared reservation flow',
+  upgradeRoute.includes('...upgradeDeps(userId, lp)') && !CREDIT_CALL.test(upgradeRoute) && flowClosesReservation
 );
 
 check(
-  'optimize route: refunds through the shared at-most-once guard',
-  optimizeRoute.includes('createRefundGuard') && optimizeRoute.includes('refundGuard.refund(') && optimizeRoute.includes('refundGuard.markDelivered()')
+  'optimize route: settles or refunds only through the shared reservation flow',
+  optimizeRoute.includes('...upgradeDeps(userId, lp)') && !CREDIT_CALL.test(optimizeRoute) && flowClosesReservation
 );
 
 // ─── Summary ───────────────────────────────────────────────────
