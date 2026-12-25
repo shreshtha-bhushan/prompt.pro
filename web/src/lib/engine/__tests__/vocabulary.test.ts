@@ -1,8 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { findVocabularyHints, MAX_VOCABULARY_HINTS } from "../vocabulary.ts";
+import { FIELD_RULES, findVocabularyHints, MAX_VOCABULARY_HINTS } from "../vocabulary.ts";
 import { buildQuickMessages, buildDirectives } from "../prompts.ts";
-import { KNOWN_TECHNOLOGIES } from "../validate.ts";
+import { KNOWN_TECHNOLOGIES, validateOutput } from "../validate.ts";
+import { protectPrompt } from "../protect.ts";
 import { resolveHostAdapter } from "../types.ts";
 
 const HITS: Array<[string, string]> = [
@@ -27,6 +28,28 @@ const MISSES = [
 ];
 
 describe("precise vocabulary hints", () => {
+  it("suggests only terms that the output validator accepts", () => {
+    const prompt = "make it better";
+    for (const term of FIELD_RULES.flatMap((f) => f.qualities.flatMap((q) => q.terms))) {
+      const { failures } = validateOutput({
+        compiledOutput: `Improve it with ${term}.`,
+        protectedPrompt: protectPrompt(prompt),
+        originalInput: prompt,
+        taskSpec: {
+          intent: "x",
+          taskType: "general",
+          complexity: "standard",
+          constraints: [],
+          facts: [],
+          outputExpectation: null,
+          missing: [],
+          conflicts: [],
+        },
+      });
+      assert.deepEqual(failures, [], term);
+    }
+  });
+
   for (const [prompt, term] of HITS) {
     it(`offers "${term}" for: ${prompt}`, () => {
       const terms = findVocabularyHints(prompt).flatMap((h) => h.terms);

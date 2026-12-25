@@ -29,7 +29,7 @@ interface FieldRule {
 
 export const MAX_VOCABULARY_HINTS = 2;
 
-const FIELD_RULES: readonly FieldRule[] = [
+export const FIELD_RULES: readonly FieldRule[] = [
   {
     field: "3D and real-time graphics",
     detect:
@@ -114,7 +114,7 @@ const FIELD_RULES: readonly FieldRule[] = [
       {
         quality: "speed",
         detect: /\b(fast(?:er)?|slow|speed\w*|performan\w+|optimi[sz]e\w*|laggy)\b/i,
-        terms: ["query plan analysis", "covering indexes", "N+1 query elimination", "tail latency"],
+        terms: ["query plan analysis", "covering indexes", "repeated query elimination", "tail latency"],
       },
       {
         quality: "scale",
