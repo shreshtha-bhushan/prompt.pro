@@ -1838,6 +1838,7 @@
         e.preventDefault();
         e.stopPropagation();
         const previewElement = document.getElementById(IDS.PREVIEW);
+        if (!STATE.currentRewrite) return;
         if (!STATE.isDiffView && previewElement) {
           STATE.currentRewrite = previewElement.innerText;
         }
@@ -2132,7 +2133,7 @@
       e.stopPropagation();
       e.stopImmediatePropagation();
       const previewEl = document.getElementById(IDS.PREVIEW);
-      if (previewEl && !STATE.isDiffView) {
+      if (previewEl && !STATE.isDiffView && STATE.currentRewrite) {
         STATE.currentRewrite = previewEl.innerText;
       }
       if (STATE.currentRewrite) {
@@ -2329,6 +2330,18 @@
     }, PREVIEW_DEBOUNCE_MS);
   }
 
+  /**
+   * The preview shows a status or an error, not a rewrite. Nothing may apply or refine it.
+   */
+  function clearRewrite() {
+    STATE.currentRewrite = null;
+    const applyBtn = document.getElementById(IDS.APPLY);
+    if (applyBtn) applyBtn.disabled = true;
+    const chips = document.getElementById(IDS.SUGGESTIONS);
+    if (chips) chips.innerHTML = '';
+    document.getElementById(IDS.PREVIEW)?.setAttribute('contenteditable', 'false');
+  }
+
   async function refreshPreview(adapter) {
     const requestId = previewRequestId;
 
@@ -2338,7 +2351,7 @@
     if (!previewElement || !applyBtn) return;
 
     previewElement.innerHTML = '<div class="promptpro-preview--loading">Analyzing and enhancing...</div>';
-    applyBtn.disabled = true;
+    clearRewrite();
 
     try {
       // V3: Use resolveEffectiveStyle() as canonical source — fixes Academic-vs-Professional mismatch
@@ -2380,8 +2393,6 @@
         }
         previewElement.setAttribute('contenteditable', 'false');
         previewElement.textContent = result.message || 'Optimization unavailable. Please check your account and try again.';
-        STATE.currentRewrite = null;
-        applyBtn.disabled = true;
         showToast(result.message || 'Optimization unavailable', 'error');
         return;
       }
@@ -2458,6 +2469,7 @@
       }
     } catch (err) {
       if (requestId === previewRequestId && previewElement) {
+        clearRewrite();
         previewElement.textContent = 'Failed to generate preview.';
       }
     }
@@ -2801,8 +2813,9 @@
   }
 
   async function executeRefinementDirective(adapter, action, chip) {
-    if (STATE.isRefining) return;
+    if (STATE.isRefining || !STATE.currentRewrite) return;
     STATE.isRefining = true;
+    const requestId = previewRequestId;
 
     const previewEl = document.getElementById(IDS.PREVIEW);
     const applyBtn = document.getElementById(IDS.APPLY);
@@ -2832,6 +2845,9 @@
       const finalStrategy = STATE.activeStrategy || 'enhance';
 
       let result = await requestRewrite(refinementPrompt, adapter.siteId, finalStrategy, finalToneText);
+
+      // The preview was refreshed meanwhile (new tone, strategy or prompt)
+      if (requestId !== previewRequestId || !STATE.currentRewrite) return;
 
       if (result && [401, 402, 403, 429].includes(result.status)) {
         if (summaryTextEl) {
@@ -2896,8 +2912,8 @@
     } finally {
       STATE.isRefining = false;
       if (chip) chip.classList.remove('promptpro-suggestion-chip--loading');
-      if (applyBtn) applyBtn.disabled = false;
-      if (previewEl && !STATE.isDiffView) {
+      if (applyBtn) applyBtn.disabled = !STATE.currentRewrite;
+      if (previewEl && !STATE.isDiffView && STATE.currentRewrite) {
         previewEl.setAttribute('contenteditable', 'true');
       }
     }

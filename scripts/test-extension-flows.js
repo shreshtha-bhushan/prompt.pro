@@ -61,6 +61,36 @@ function bootPopup({ session, tokens, statuses }) {
   return { ...ctx, sent, stored, asked };
 }
 
+/** The content script's preview and refinement functions, with a stand-in page. */
+function bootPreview(replies) {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'content/main.js'), 'utf8').replace(/\r\n/g, '\n');
+  const cut = (from, to) => { const a = main.indexOf(from); const b = main.indexOf(to, a); assert(a > 0 && b > a, from); return main.slice(a, b); };
+  const els = {};
+  const el = (id) => els[id] ??= {
+    id, disabled: false, attrs: {}, text: '', classList: { add() {}, remove() {} },
+    setAttribute(k, v) { this.attrs[k] = v; },
+    get innerText() { return this.text; }, get textContent() { return this.text; }, set textContent(v) { this.text = v; },
+    get innerHTML() { return this.text; }, set innerHTML(v) { this.text = v; }
+  };
+  const STATE = { originalText: 'draft', currentRewrite: null, isDiffView: false, isRefining: false };
+  const toasts = []; const requests = [];
+  const ctx = {
+    STATE, IDS: { PREVIEW: 'preview', APPLY: 'apply', SUGGESTIONS: 'chips' }, document: { getElementById: el },
+    requestRewrite: async (text) => { requests.push(text); return replies.shift()(); },
+    showToast: (m) => toasts.push(m), resolveEffectiveStyle: () => ({ tone: null, strategy: 'enhance' }),
+    renderPreviewContent: () => { el('preview').textContent = STATE.currentRewrite; },
+    renderContextualRefinements: () => { el('chips').innerHTML = 'chip'; },
+    updateWordCountDisplay() {}, updateScoreViz() {}, deriveChangeSummary: () => [], usePopoverPortal: () => false,
+    console: { log() {}, warn() {}, error() {} }
+  };
+  vm.runInNewContext(`let previewRequestId = 0;
+    ${cut('  function clearRewrite()', '  function updateScoreViz(')}
+    ${cut('  async function executeRefinementDirective(', '  // ═══')}
+    this.refresh = () => { previewRequestId++; return refreshPreview({ siteId: 'chatgpt' }); };
+    this.refine = () => executeRefinementDirective({ siteId: 'chatgpt' }, { label: 'Shorter', directive: 'be short' });`, ctx);
+  return { ...ctx, el, toasts, requests };
+}
+
 /** server(url, init) returns { status, body }, or throws for a network error. */
 function boot({ store = {}, refresh, cookie = null, server, storeBuild = true }) {
   const db = new Map(refresh ? [['current', refresh]] : []);
@@ -206,6 +236,38 @@ const tests = {
     assert.strictEqual(await failed.flush(db), false);
     assert.strictEqual(await failed.flush({ history: [], library: [] }), true);
     assert.strictEqual(await bootPopup({ session: null, tokens: [], statuses: [] }).flush(db), false);
+  },
+  async 'an error message can be neither applied nor refined'() {
+    const ok = () => ({ rewritten: 'good rewrite', path: 'v4' });
+    const outOfCredits = () => ({ status: 402, message: 'You are out of credits' });
+    const p = bootPreview([ok, outOfCredits]);
+    await p.refresh();
+    assert.strictEqual(p.el('apply').disabled, false);
+    assert.strictEqual(p.el('chips').innerHTML, 'chip');
+    await p.refresh();
+    assert.strictEqual(p.el('preview').innerText, 'You are out of credits');
+    assert.strictEqual(p.el('chips').innerHTML, '');
+    await p.refine();
+    assert.strictEqual(p.requests.length, 2);
+    assert.strictEqual(p.STATE.currentRewrite, null);
+    assert.strictEqual(p.el('apply').disabled, true);
+  },
+  async 'a failed refinement keeps the good rewrite'() {
+    const p = bootPreview([() => ({ rewritten: 'good rewrite' }), () => ({ status: 429, message: 'slow down' }), () => ({ rewritten: 'shorter' })]);
+    await p.refresh(); await p.refine();
+    assert.strictEqual(p.STATE.currentRewrite, 'good rewrite');
+    assert.strictEqual(p.el('apply').disabled, false);
+    await p.refine();
+    assert.strictEqual(p.STATE.currentRewrite, 'shorter');
+  },
+  async 'a refinement that finishes after a refresh is dropped'() {
+    let finish; const slow = new Promise((r) => { finish = r; });
+    const p = bootPreview([() => ({ rewritten: 'one' }), () => slow, () => ({ rewritten: 'two' })]);
+    await p.refresh();
+    const refining = p.refine();
+    await p.refresh();
+    finish({ rewritten: 'stale' }); await refining;
+    assert.strictEqual(p.STATE.currentRewrite, 'two');
   },
 };
 
