@@ -13,7 +13,7 @@
 
 import { z } from "zod";
 import type { OpenRouterRequest, OpenRouterResult } from "../openrouter.ts";
-import { getV4Model, sizeMaxTokensForInput } from "../models.ts";
+import { getV4Model, promptLengthForTokens, sizeMaxTokensForInput } from "../models.ts";
 import {
   SHARED_REQUEST_DEADLINE_MS,
   createUsageRecord,
@@ -104,9 +104,10 @@ export async function runQuickV4(
   });
 
   // Size max_tokens to full input + context + TaskSpec JSON overhead
-  const totalInputChars =
-    input.prompt.length +
-    contextBlocks.reduce((s, b) => s + b.title.length + b.content.length, 0);
+  const totalInputChars = promptLengthForTokens(
+    input.prompt,
+    ...contextBlocks.flatMap((b) => [b.title, b.content])
+  );
   const maxTokens = sizeMaxTokensForInput(totalInputChars, {
     extraBudget: 900,
     multiplier: 1.35,

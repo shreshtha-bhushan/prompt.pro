@@ -12,7 +12,7 @@
  */
 
 import type { OpenRouterResult } from "../openrouter.ts";
-import { getV4Model, sizeMaxTokensForInput } from "../models.ts";
+import { getV4Model, promptLengthForTokens, sizeMaxTokensForInput } from "../models.ts";
 import {
   SHARED_REQUEST_DEADLINE_MS,
   createUsageRecord,
@@ -141,9 +141,10 @@ export async function runAnalyzeStep(params: {
     protectedText: protectedPrompt.protectedText,
     contextBlocks,
   });
-  const totalInputChars =
-    input.prompt.length +
-    contextBlocks.reduce((s, b) => s + b.title.length + b.content.length, 0);
+  const totalInputChars = promptLengthForTokens(
+    input.prompt,
+    ...contextBlocks.flatMap((b) => [b.title, b.content])
+  );
   const maxTokens = sizeMaxTokensForInput(totalInputChars, {
     extraBudget: 700,
     multiplier: 0.75,
@@ -271,9 +272,10 @@ export async function runCompileStep(params: {
     originalChars: input.prompt.length,
     protectedChars: protectedPrompt.entries.reduce((s, e) => s + e.original.length, 0),
   });
-  const totalInputChars =
-    input.prompt.length +
-    contextBlocks.reduce((s, b) => s + b.title.length + b.content.length, 0);
+  const totalInputChars = promptLengthForTokens(
+    input.prompt,
+    ...contextBlocks.flatMap((b) => [b.title, b.content])
+  );
   const maxTokens = sizeMaxTokensForInput(totalInputChars, {
     extraBudget: 640,
     multiplier: 1.25,
@@ -353,9 +355,10 @@ export async function runRepairStep(params: {
     noFluff: input.noFluff,
     lowToken: input.lowToken,
   });
-  const totalInputChars =
-    input.prompt.length +
-    contextBlocks.reduce((s, b) => s + b.title.length + b.content.length, 0);
+  const totalInputChars = promptLengthForTokens(
+    input.prompt,
+    ...contextBlocks.flatMap((b) => [b.title, b.content])
+  );
   const maxTokens = sizeMaxTokensForInput(totalInputChars, {
     extraBudget: 640,
     multiplier: 1.25,

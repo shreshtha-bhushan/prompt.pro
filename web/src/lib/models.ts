@@ -26,7 +26,7 @@ export const DEFAULT_AUTOCOMPLETE_MODEL = "openrouter/free";
 
 /** Token caps applied across OpenRouter optimization requests */
 export const DEFAULT_MAX_TOKENS = 1024;
-export const HARD_MAX_TOKENS_CAP = 4096;
+export const HARD_MAX_TOKENS_CAP = 8192;
 
 export function capMaxTokens(requested?: number): number {
   if (typeof requested !== "number" || !Number.isFinite(requested) || requested <= 0) {
@@ -36,9 +36,23 @@ export function capMaxTokens(requested?: number): number {
 }
 
 /**
+ * Prompt length for sizeMaxTokensForInput(). English has about 3.5 characters per
+ * token, but Chinese, Japanese, Hindi and other non-Latin scripts have about one, so
+ * those characters count 3.5 times.
+ */
+export function promptLengthForTokens(...texts: string[]): number {
+  let length = 0;
+  for (const text of texts) {
+    const nonLatin = text.match(/[^\u0000-\u024F\u2000-\u206F]/g)?.length ?? 0;
+    length += text.length + nonLatin * 2.5;
+  }
+  return Math.ceil(length);
+}
+
+/**
  * Size `max_tokens` proportionally to input character length so short prompts
  * stay tightly capped while long prompts (up to 10,000 chars ≈ ~2,850 tokens)
- * are not silently truncated at the 1024 default.
+ * are not silently truncated at the 1024 default. Measure with promptLengthForTokens().
  */
 export function sizeMaxTokensForInput(
   inputChars: number,

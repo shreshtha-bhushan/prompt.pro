@@ -25,7 +25,7 @@ import { rateLimit, buildRateLimitResponse } from "@/lib/ratelimit";
 import { upgradeSchema } from "@/lib/validations/api";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
 import { resolveRequestId, logPrefix } from "@/lib/request-id";
-import { getModelForMode, sizeMaxTokensForInput } from "@/lib/models";
+import { getModelForMode, promptLengthForTokens, sizeMaxTokensForInput } from "@/lib/models";
 import {
   createUsageRecord,
   formatUsageLog,
@@ -210,7 +210,7 @@ CRITICAL INSTRUCTION:
       systemPrompt += "\n\nLow Token Directive: Compact all expressions for minimum prompt token length using concise bullet formatting. Never eliminate crucial task specifications, code, or parameters.";
     }
 
-    const maxTokens = sizeMaxTokensForInput(legacyText.length, {
+    const maxTokens = sizeMaxTokensForInput(promptLengthForTokens(legacyText), {
       lowToken: lowTokenEnabled,
     });
 

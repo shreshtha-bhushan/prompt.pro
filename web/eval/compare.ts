@@ -13,6 +13,7 @@ import { z } from "zod";
 import {
   DEFAULT_MAX_TOKENS,
   estimateModelCostUsd,
+  promptLengthForTokens,
   sizeMaxTokensForInput,
 } from "../src/lib/models.ts";
 import { parseJsonObject } from "../src/lib/engine/prompts.ts";
@@ -296,7 +297,7 @@ export async function runCompareSuite(
           { role: "user", content: legacyUser },
         ],
         temperature: 0.3,
-        max_tokens: sizeMaxTokensForInput(legacyUser.length),
+        max_tokens: sizeMaxTokensForInput(promptLengthForTokens(legacyUser)),
       },
       `eval-cmp-leg-${c.id}`,
       { maxRetries: 0, timeoutMs }

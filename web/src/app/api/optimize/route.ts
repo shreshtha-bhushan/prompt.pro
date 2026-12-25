@@ -28,7 +28,7 @@ import { optimizeSchema } from "@/lib/validations/api";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
 import { resolveRequestId, logPrefix } from "@/lib/request-id";
 import type { OpenRouterResult } from "@/lib/openrouter";
-import { getModelForMode, sizeMaxTokensForInput } from "@/lib/models";
+import { getModelForMode, promptLengthForTokens, sizeMaxTokensForInput } from "@/lib/models";
 import { createUsageRecord, formatUsageLog, summarizeUsage } from "@/lib/engine/types";
 
 export const dynamic = "force-dynamic";
@@ -196,7 +196,7 @@ SECURITY & EXECUTION RULES:
         { role: "user", content: userContent },
       ],
       temperature: 0.3,
-      max_tokens: sizeMaxTokensForInput(prompt.length),
+      max_tokens: sizeMaxTokensForInput(promptLengthForTokens(prompt)),
     },
     requestId,
     { maxRetries: 1, timeoutMs: 11000 }

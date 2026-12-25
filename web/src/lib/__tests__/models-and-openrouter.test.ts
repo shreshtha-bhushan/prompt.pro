@@ -11,6 +11,7 @@ import {
   getV4Model,
   isAutocompleteEnabled,
   shouldDisableReasoning,
+  promptLengthForTokens,
   sizeMaxTokensForInput,
 } from "../models.ts";
 import { callOpenRouter } from "../openrouter.ts";
@@ -79,6 +80,15 @@ describe("models configuration", () => {
     const sizedLong = sizeMaxTokensForInput(10_000);
     assert.ok(sizedLong > 3000, `Expected >3000 for 10k chars, got ${sizedLong}`);
     assert.ok(sizedLong <= HARD_MAX_TOKENS_CAP);
+  });
+
+  it("gives non-Latin prompts about one token per character", () => {
+    const size = (text: string) => sizeMaxTokensForInput(promptLengthForTokens(text));
+    assert.equal(promptLengthForTokens("plain — English’s text"), 22);
+    for (const text of ["请帮我写一篇关于茶的文章".repeat(125), "चाय के बारे में लिखो ".repeat(75)]) {
+      assert.ok(size(text) > text.length, `${text.length} chars got ${size(text)} tokens`);
+    }
+    assert.equal(size("a".repeat(1500)), sizeMaxTokensForInput(1500));
   });
 
   it("disables reasoning only for allowlisted models", () => {
