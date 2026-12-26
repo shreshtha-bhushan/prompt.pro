@@ -10,7 +10,7 @@ console.log(' PROMPTPRO VERIFICATION: COMPOSER DOM MUTATION WATCHDOG (R-4)');
 console.log('============================================================\n');
 
 const mainJsPath = path.join(__dirname, '..', 'content', 'main.js');
-const mainJsCode = fs.readFileSync(mainJsPath, 'utf8');
+const mainJsCode = fs.readFileSync(mainJsPath, 'utf8').replace(/\r\n/g, '\n');
 
 // --- 1. Static Code Analysis ---
 console.log('--- 1. Static Code Analysis: ObserverManager & Watchdogs ---');

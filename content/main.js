@@ -1671,7 +1671,7 @@
     pop.style.fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     pop.style.fontSize = '13px';
     pop.style.lineHeight = '1.5';
-    pop.style.maxHeight = 'min(85vh, 560px)';
+    pop.style.maxHeight = 'min(560px, calc(100vh - 32px))';
     pop.style.overflow = 'visible';
   }
 
@@ -1943,7 +1943,6 @@
     dropdownMenu.style.borderRadius = '12px';
     dropdownMenu.style.maxHeight = '180px';
     dropdownMenu.style.overflowY = 'auto';
-    dropdownMenu.style.display = 'none';
     dropdownMenu.style.zIndex = '2147483647';
     dropdownMenu.style.boxShadow = '0 16px 40px rgba(0, 0, 0, 0.7)';
     dropdownMenu.style.padding = '6px';
@@ -1993,7 +1992,6 @@
         const badge = document.getElementById('promptpro-current-tone-badge');
         if (badge) badge.textContent = t.label;
         toneDropdown.classList.remove('promptpro-dropdown--open');
-        dropdownMenu.style.display = 'none';
 
         // Hide auto-detect badge when user explicitly picks a tone
         const autoDetectBadge = document.getElementById('promptpro-auto-detect-badge');
@@ -2031,13 +2029,20 @@
       e.preventDefault();
       e.stopPropagation();
       const isOpen = toneDropdown.classList.toggle('promptpro-dropdown--open');
-      dropdownMenu.style.display = isOpen ? 'block' : 'none';
+      if (!isOpen) return;
+      // Open towards the side with room, and never past the edge of the window
+      const r = dropdownTrigger.getBoundingClientRect();
+      const below = window.innerHeight - r.bottom - 14;
+      const above = r.top - 14;
+      const openUp = below < 180 && above > below;
+      dropdownMenu.style.top = openUp ? 'auto' : 'calc(100% + 6px)';
+      dropdownMenu.style.bottom = openUp ? 'calc(100% + 6px)' : 'auto';
+      dropdownMenu.style.maxHeight = `${Math.min(openUp ? above : below, openUp ? 300 : 180)}px`;
     });
 
     popover.addEventListener('click', (e) => {
       if (!toneDropdown.contains(e.target)) {
         toneDropdown.classList.remove('promptpro-dropdown--open');
-        dropdownMenu.style.display = 'none';
       }
     });
 
@@ -2061,8 +2066,21 @@
     applyBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Apply upgrade</span>';
     applyBtn.title = 'Apply Upgraded Prompt';
 
+    // Takes the place of Apply when there is no rewrite to apply
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'promptpro-action-btn promptpro-action-btn--apply promptpro-action-btn--retry';
+    retryBtn.textContent = 'Try again';
+    retryBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      previewRequestId++;
+      refreshPreview(adapter);
+    });
+
     actions.appendChild(cancelBtn);
     actions.appendChild(applyBtn);
+    actions.appendChild(retryBtn);
 
     popover.appendChild(header);
     popover.appendChild(preview);
@@ -2085,9 +2103,10 @@
 
     // Keep popover attached directly to Shadow DOM root (hidden), NOT inside container/<form>
     popover.style.display = 'none';
+    // The site redraws its message box often; the preview from the first time is still there
     const shadow = ensurePromptProHost();
     if (shadow) {
-      if (popover.parentNode !== shadow) shadow.appendChild(popover);
+      if (!shadow.getElementById(IDS.POPOVER)) shadow.appendChild(popover);
     } else if (document.body) {
       document.body.appendChild(popover);
     } else {
@@ -2317,7 +2336,10 @@
     detachPopoverPortal();
     const popover = document.getElementById(IDS.POPOVER);
     const btn = document.getElementById(IDS.BTN);
-    if (popover) popover.classList.remove('promptpro-popover--visible');
+    if (popover) {
+      popover.classList.remove('promptpro-popover--visible');
+      popover.querySelector('.promptpro-dropdown--open')?.classList.remove('promptpro-dropdown--open');
+    }
     if (btn) btn.classList.remove('promptpro-btn--active-lock');
   }
 
@@ -2340,6 +2362,23 @@
     const chips = document.getElementById(IDS.SUGGESTIONS);
     if (chips) chips.innerHTML = '';
     document.getElementById(IDS.PREVIEW)?.setAttribute('contenteditable', 'false');
+    const popover = document.getElementById(IDS.POPOVER);
+    popover?.classList.add('promptpro-popover--empty');
+    popover?.classList.remove('promptpro-popover--error');
+  }
+
+  /** Say what went wrong, once, and offer to try again. */
+  function showPreviewError(message, badge) {
+    clearRewrite();
+    const previewElement = document.getElementById(IDS.PREVIEW);
+    if (previewElement) previewElement.textContent = message;
+    const badgeEl = document.getElementById('promptpro-change-summary-badge');
+    if (badgeEl) {
+      badgeEl.textContent = badge;
+      badgeEl.title = message;
+    }
+    document.getElementById(IDS.POPOVER)?.classList.add('promptpro-popover--error');
+    if (STATE.isOpen) requestAnimationFrame(() => positionPopoverFixed());
   }
 
   async function refreshPreview(adapter) {
@@ -2352,6 +2391,10 @@
 
     previewElement.innerHTML = '<div class="promptpro-preview--loading">Analyzing and enhancing...</div>';
     clearRewrite();
+    const loadingBadge = document.getElementById('promptpro-change-summary-badge');
+    if (loadingBadge) loadingBadge.textContent = 'Analyzing';
+    const loadingText = document.getElementById('promptpro-change-summary-text');
+    if (loadingText) loadingText.textContent = 'Analyzing prompt improvements...';
 
     try {
       // V3: Use resolveEffectiveStyle() as canonical source — fixes Academic-vs-Professional mismatch
@@ -2383,18 +2426,7 @@
           413: 'Too Long',
           429: 'Rate Limited'
         };
-        const badgeEl = document.getElementById('promptpro-change-summary-badge');
-        if (badgeEl) {
-          badgeEl.textContent = badgeLabels[result.status] || 'Error';
-          badgeEl.title = result.message || 'Request could not be completed';
-        }
-        const summaryTextEl = document.getElementById('promptpro-change-summary-text');
-        if (summaryTextEl) {
-          summaryTextEl.textContent = result.message || 'Request failed.';
-        }
-        previewElement.setAttribute('contenteditable', 'false');
-        previewElement.textContent = result.message || 'Optimization unavailable. Please check your account and try again.';
-        showToast(result.message || 'Optimization unavailable', 'error');
+        showPreviewError(result.message || 'Optimization unavailable. Please check your account and try again.', badgeLabels[result.status] || 'Error');
         return;
       }
 
@@ -2421,6 +2453,7 @@
       STATE.currentRewrite = result.rewritten;
       STATE.currentScore = result.score;
       applyBtn.disabled = false;
+      document.getElementById(IDS.POPOVER)?.classList.remove('promptpro-popover--empty');
 
       // Update engine truth indicator badge in change summary bar
       const badgeEl = document.getElementById('promptpro-change-summary-badge');
@@ -2472,8 +2505,7 @@
       }
     } catch (err) {
       if (requestId === previewRequestId && previewElement) {
-        clearRewrite();
-        previewElement.textContent = 'Failed to generate preview.';
+        showPreviewError('Could not create a rewrite. Check your connection and try again.', 'Error');
       }
     }
   }
@@ -3102,6 +3134,9 @@
       let activeSlashIndex = 0;
       let isSlashOpen = false;
       let filteredSlashItems = [];
+      let slashQuery = '';
+      let slashTrigger = null;
+      let slashDismissed = false; // Escape hides the menu until the next '\'
 
       // ── Focus detection (Shadow DOM safe) ──
       // document.activeElement can be the shadow host or a child of contenteditable.
@@ -3466,151 +3501,189 @@
         }
       }
 
-      // ── Caret rect helper (works for both textarea and contenteditable) ──
-      function getCaretRect(input) {
-        if (input.tagName === 'TEXTAREA' || input.tagName === 'INPUT') {
-          const coords = getCaretCoordinates(input);
-          if (coords) return { left: coords.left, top: coords.top, height: parseFloat(getComputedStyle(input).lineHeight) || 20 };
-          // Fallback: use input rect
-          const r = input.getBoundingClientRect();
-          return { left: r.left + 10, top: r.top, height: r.height };
-        }
+      // ── Backslash menu ──
+      // PromptPro uses '\' because '/' belongs to ChatGPT's and Claude's own menus.
+      // Same icons as the popup's Library and Context tabs
+      const SLASH_ICONS = {
+        library: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+        context: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>'
+      };
 
-        // ContentEditable: use selection range
-        const sel = window.getSelection();
-        if (sel && sel.rangeCount > 0) {
-          try {
-            const range = sel.getRangeAt(0).cloneRange();
-            range.collapse(true);
-            const rect = range.getBoundingClientRect();
-            if (rect.width > 0 || rect.height > 0) {
-              return { left: rect.left, top: rect.top, height: rect.height };
-            }
-          } catch { /* */ }
-        }
-
-        // Fallback: use input rect
-        const r = input.getBoundingClientRect();
-        return { left: r.left + 10, top: r.top, height: r.height };
+      /** Markdown markers and line breaks make a one-line label unreadable. */
+      function toPlainLine(text) {
+        return String(text || '').replace(/^\s*[#>]+\s*/gm, '').replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim();
       }
 
-      // Floating Quick-Commands Backslash Menu Builder
-      // NOTE: PromptPro uses '\' (backslash) to avoid conflicting with the
-      // native '/' command menus built into ChatGPT and Claude.
-      function renderSlashMenu(left, top, query) {
-        if (slashMenu) slashMenu.remove();
+      /** Prompts saved from history are all called "Claude Prompt" and so on: name them by their task. */
+      function getSlashTitle(title, text) {
+        const plain = toPlainLine(title);
+        if (plain && !/^(saved|chatgpt|claude|gemini|perplexity) prompt$/i.test(plain)) return plain;
+        const task = text.match(/\bTask:\s*(\S.*)/i);
+        const sentence = (task ? task[1] : text).split(/[.!?](?:\s|$)/)[0].trim();
+        return sentence.slice(0, 80) || plain || 'Untitled';
+      }
 
-        slashMenu = document.createElement('div');
-        slashMenu.id = 'promptpro-slash-menu';
-        slashMenu.className = 'promptpro-slash-menu';
-        const shadow = ensurePromptProHost();
-        if (shadow) {
-          shadow.appendChild(slashMenu);
-        } else {
-          document.body.appendChild(slashMenu);
+      /** Matches for what follows '\'. With nothing typed yet, items about the current prompt come first. */
+      function getSlashItems(query, promptText) {
+        const toItems = (list, type, key) => (Array.isArray(list) ? list : []).filter(Boolean).map((entry) => {
+          const plain = toPlainLine(entry[key]);
+          return { type, text: String(entry[key] || ''), plain, title: getSlashTitle(entry.title, plain) };
+        });
+        const q = query.toLowerCase();
+        const words = [...new Set(promptText.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || [])];
+        const rank = (item) => {
+          const title = item.title.toLowerCase();
+          const body = item.plain.toLowerCase();
+          if (!q) return words.reduce((n, w) => n + (title.includes(w) ? 2 : 0) + (body.includes(w) ? 1 : 0), 0);
+          return title.startsWith(q) ? 3 : title.includes(q) ? 2 : body.includes(q) ? 1 : -1;
+        };
+        const best = (items) => items.map((item) => ({ item, score: rank(item) }))
+          .filter((r) => r.score >= 0)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 50)
+          .map((r) => r.item);
+        return [
+          ...best(toItems(STATE.db?.contextBlocks, 'context', 'content')),
+          ...best(toItems(STATE.db?.library, 'library', 'text'))
+        ];
+      }
+
+      /** The '\word' just before the cursor, or null. */
+      function getSlashTrigger(input) {
+        const find = (before) => before.match(/(?:^|\s)(\\[^\\\s]*)$/)?.[1];
+        if (input.tagName === 'TEXTAREA' || input.tagName === 'INPUT') {
+          const end = input.selectionStart ?? 0;
+          const text = find(input.value.slice(0, end));
+          return text ? { text, start: end - text.length, end } : null;
         }
+        const sel = window.getSelection();
+        const node = sel?.isCollapsed ? sel.anchorNode : null;
+        if (node?.nodeType !== Node.TEXT_NODE || !input.contains(node)) return null;
+        const end = sel.anchorOffset;
+        const text = find(node.data.slice(0, end));
+        if (!text) return null;
+        // The editor may split one line into several text nodes
+        const prev = node.previousSibling;
+        if (end === text.length && prev?.nodeType === Node.TEXT_NODE && /\S$/.test(prev.data)) return null;
+        return { text, node, start: end - text.length, end };
+      }
 
-        // ── Separate library items from context blocks ──
-        // These are intentionally kept as distinct categories.
-        // Saved Prompts: reusable prompt templates (insert full text)
-        // Context Blocks: background information merged into upgrades
-        const libraryItems = [];
-        const contextItems = [];
-
-        if (STATE.db) {
-          if (STATE.db.library) {
-            STATE.db.library.forEach(lib => {
-              libraryItems.push({ type: 'library', title: lib.title, text: lib.text });
-            });
+      function replaceSlashTrigger(input, trigger, newText) {
+        input.focus();
+        if (input.tagName === 'TEXTAREA' || input.tagName === 'INPUT') {
+          if (trigger && input.value.slice(trigger.start, trigger.end) === trigger.text) {
+            input.setSelectionRange(trigger.start, trigger.end);
           }
-          if (STATE.db.contextBlocks) {
-            STATE.db.contextBlocks.forEach(ctx => {
-              contextItems.push({ type: 'context', title: ctx.title, text: ctx.content });
-            });
-          }
+        } else if (trigger?.node.isConnected && trigger.node.data.slice(trigger.start, trigger.end) === trigger.text) {
+          const range = document.createRange();
+          range.setStart(trigger.node, trigger.start);
+          range.setEnd(trigger.node, trigger.end);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
         }
+        insertTextAtCursor(newText);
+      }
 
-        // Filter based on backslash query (e.g. \react)
-        // query starts with '\', so we strip it to get the search string
-        const cleanQuery = query.substring(1).toLowerCase().trim();
-        const filteredLibrary = libraryItems.filter(i => i.title.toLowerCase().includes(cleanQuery));
-        const filteredContext = contextItems.filter(i => i.title.toLowerCase().includes(cleanQuery));
-        filteredSlashItems = [...filteredLibrary, ...filteredContext];
+      /** The rounded box around the message field, which the menu lines up with. */
+      function getComposerRect(input) {
+        for (let el = input, i = 0; el && el !== document.body && i < 10; el = el.parentElement, i++) {
+          if (parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 12) return el.getBoundingClientRect();
+        }
+        return (input.closest('form') || input).getBoundingClientRect();
+      }
+
+      /** Light text means a dark page. Read from a pixel, since sites also use oklch() and lab(). */
+      function isDarkPage(input) {
+        const ctx = document.createElement('canvas').getContext('2d');
+        if (!ctx) return true;
+        ctx.fillStyle = getComputedStyle(input).color;
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+        return r * 0.299 + g * 0.587 + b * 0.114 > 128;
+      }
+
+      function positionSlashMenu(input) {
+        const box = getComposerRect(input);
+        const gap = 8;
+        const width = Math.min(Math.max(box.width, 280), 768, window.innerWidth - 16);
+        const above = box.top - gap - 8;
+        const below = window.innerHeight - box.bottom - gap - 8;
+        const openUp = above >= 200 || above >= below;
+        slashMenu.style.width = `${width}px`;
+        slashMenu.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - width - 8))}px`;
+        slashMenu.style.maxHeight = `${Math.max(96, Math.min(360, openUp ? above : below))}px`;
+        slashMenu.style.top = openUp ? 'auto' : `${box.bottom + gap}px`;
+        slashMenu.style.bottom = openUp ? `${window.innerHeight - box.top + gap}px` : 'auto';
+      }
+
+      function renderSlashMenu(input, trigger) {
+        if (!slashMenu) {
+          slashMenu = document.createElement('div');
+          slashMenu.id = 'promptpro-slash-menu';
+          slashMenu.className = 'promptpro-slash-menu';
+          slashMenu.setAttribute('role', 'listbox');
+          slashMenu.setAttribute('aria-label', 'PromptPro context blocks and saved prompts');
+          // Keep focus in the message box: picking an item needs the cursor position
+          slashMenu.addEventListener('mousedown', (e) => e.preventDefault());
+          const shadow = ensurePromptProHost();
+          if (shadow) {
+            shadow.appendChild(slashMenu);
+          } else {
+            document.body.appendChild(slashMenu);
+          }
+          const menu = slashMenu;
+          requestAnimationFrame(() => menu.classList.add('promptpro-slash-menu--visible'));
+        }
+        const query = trigger.text.slice(1);
+        if (!isSlashOpen || query !== slashQuery) activeSlashIndex = 0;
+        slashQuery = query;
+        slashTrigger = trigger;
+        isSlashOpen = true;
+
+        filteredSlashItems = getSlashItems(query, query ? '' : getEditorText(input));
+        slashMenu.classList.toggle('promptpro-slash-menu--light', !isDarkPage(input));
+        slashMenu.textContent = '';
 
         if (filteredSlashItems.length === 0) {
-          // Show empty state with hint about what \ can access
           const emptyEl = document.createElement('div');
           emptyEl.className = 'promptpro-slash-menu__empty';
-          emptyEl.textContent = cleanQuery ? `No results for "${cleanQuery}"` : 'No saved items yet';
+          emptyEl.textContent = query
+            ? `No matches for “${query}”`
+            : 'No saved prompts or context blocks yet. Add some from the PromptPro icon in your toolbar.';
           slashMenu.appendChild(emptyEl);
-        } else {
-          activeSlashIndex = Math.min(activeSlashIndex, filteredSlashItems.length - 1);
-
-          // Render Saved Prompts section
-          if (filteredLibrary.length > 0) {
-            const headerEl = document.createElement('div');
-            headerEl.className = 'promptpro-slash-menu__category';
-            // Document icon (monochrome)
-            headerEl.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> Saved Prompts`;
-            slashMenu.appendChild(headerEl);
-
-            filteredLibrary.forEach((item, localIdx) => {
-              const globalIdx = localIdx;
-              const el = document.createElement('div');
-              el.className = `promptpro-slash-menu__item ${globalIdx === activeSlashIndex ? 'promptpro-slash-menu__item--active' : ''}`;
-              el.dataset.slashIdx = String(globalIdx);
-              const escapedTitle = item.title.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-              const previewText = (item.text || '').replace(/</g, '&lt;').replace(/>/g, '&gt;').substring(0, 60);
-              el.innerHTML = `
-                <div class="promptpro-slash-menu__item-main">
-                  <span class="promptpro-slash-menu__item-title">${escapedTitle}</span>
-                  <span class="promptpro-slash-menu__item-preview">${previewText}${item.text && item.text.length > 60 ? '…' : ''}</span>
-                </div>
-              `;
-              el.addEventListener('click', (e) => {
-                e.stopPropagation();
-                e.preventDefault();
-                commitSlashItem(item);
-              });
-              slashMenu.appendChild(el);
-            });
-          }
-
-          // Render Context Blocks section
-          if (filteredContext.length > 0) {
-            const headerEl = document.createElement('div');
-            headerEl.className = 'promptpro-slash-menu__category';
-            // Layers icon (monochrome)
-            headerEl.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg> Context Blocks`;
-            slashMenu.appendChild(headerEl);
-
-            filteredContext.forEach((item, localIdx) => {
-              const globalIdx = filteredLibrary.length + localIdx;
-              const el = document.createElement('div');
-              el.className = `promptpro-slash-menu__item promptpro-slash-menu__item--context ${globalIdx === activeSlashIndex ? 'promptpro-slash-menu__item--active' : ''}`;
-              el.dataset.slashIdx = String(globalIdx);
-              const escapedTitle = item.title.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-              const previewText = (item.text || '').replace(/</g, '&lt;').replace(/>/g, '&gt;').substring(0, 60);
-              el.innerHTML = `
-                <div class="promptpro-slash-menu__item-main">
-                  <span class="promptpro-slash-menu__item-title">${escapedTitle}</span>
-                  <span class="promptpro-slash-menu__item-preview">${previewText}${item.text && item.text.length > 60 ? '…' : ''}</span>
-                </div>
-              `;
-              el.addEventListener('click', (e) => {
-                e.stopPropagation();
-                e.preventDefault();
-                commitSlashItem(item);
-              });
-              slashMenu.appendChild(el);
-            });
-          }
         }
 
-        slashMenu.style.left = `${left}px`;
-        slashMenu.style.top = `${top}px`;
-        requestAnimationFrame(() => slashMenu.classList.add('promptpro-slash-menu--visible'));
-        isSlashOpen = true;
+        filteredSlashItems.forEach((item, idx) => {
+          if (item.type !== filteredSlashItems[idx - 1]?.type) {
+            const headerEl = document.createElement('div');
+            headerEl.className = 'promptpro-slash-menu__category';
+            headerEl.setAttribute('role', 'presentation');
+            headerEl.textContent = item.type === 'context' ? 'Context blocks' : 'Saved prompts';
+            slashMenu.appendChild(headerEl);
+          }
+          const el = document.createElement('div');
+          el.className = 'promptpro-slash-menu__item';
+          el.setAttribute('role', 'option');
+          el.innerHTML = `<svg class="promptpro-slash-menu__item-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SLASH_ICONS[item.type]}</svg><span class="promptpro-slash-menu__item-title"></span><span class="promptpro-slash-menu__item-preview"></span>`;
+          el.querySelector('.promptpro-slash-menu__item-title').textContent = item.title;
+          el.querySelector('.promptpro-slash-menu__item-preview').textContent = item.plain.slice(0, 160);
+          // mousemove, not mouseenter: scrolling with the arrow keys must not move the selection
+          el.addEventListener('mousemove', () => {
+            if (activeSlashIndex === idx) return;
+            activeSlashIndex = idx;
+            updateSlashMenuSelection(false);
+          });
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            commitSlashItem(item);
+          });
+          slashMenu.appendChild(el);
+        });
+
+        positionSlashMenu(input);
+        updateSlashMenuSelection();
       }
 
       function closeSlashMenu() {
@@ -3623,79 +3696,24 @@
       }
 
       function commitSlashItem(item) {
+        const trigger = slashTrigger;
         closeSlashMenu();
-        
+
         const input = self.adapter.getInputField();
         if (!input) return;
 
-        const itemText = item.text || '';
-        const variables = parsePromptVariables(itemText);
+        const variables = parsePromptVariables(item.text);
         if (variables.length > 0) {
-          openVariablesModal(item.title || 'Template', itemText, variables, (compiledText) => {
-            const currentText = getEditorText(input);
-            const cursor = getCursorOffset(input);
-            // Find the backslash that triggered the menu
-            const lastBackslash = currentText.substring(0, cursor).lastIndexOf('\\');
-            if (lastBackslash !== -1) {
-              replaceTextRange(input, lastBackslash, cursor, compiledText);
-            } else {
-              insertTextAtCursor(compiledText);
-            }
-          });
+          openVariablesModal(item.title, item.text, variables, (compiledText) => replaceSlashTrigger(input, trigger, compiledText));
           return;
         }
-
-        const currentText = getEditorText(input);
-        const cursor = getCursorOffset(input);
-        
-        // Find the backslash trigger start index
-        const lastBackslash = currentText.lastIndexOf('\\', cursor);
-        // If no backslash found, append at cursor (handles edge cases)
-        if (lastBackslash === -1) {
-          insertTextAtCursor(itemText);
-          return;
-        }
-
-        const beforeBackslash = currentText.substring(0, lastBackslash);
-        const afterCursor = currentText.substring(cursor);
-        const newText = beforeBackslash + itemText + afterCursor;
-        const newCursorPos = lastBackslash + itemText.length;
-
-        if (input.tagName === 'TEXTAREA' || input.tagName === 'INPUT') {
-          const nativeSet = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
-            || Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-          if (nativeSet) nativeSet.call(input, newText);
-          else input.value = newText;
-          input.selectionStart = input.selectionEnd = newCursorPos;
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-        } else {
-          // ContentEditable: replace entire content via execCommand (framework safe)
-          input.focus();
-          try {
-            document.execCommand('selectAll', false, null);
-            document.execCommand('insertText', false, newText);
-          } catch {
-            // Fallback: direct DOM
-            input.textContent = newText;
-            input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: newText }));
-          }
-          // Place cursor at correct position
-          try {
-            const sel = window.getSelection();
-            if (sel) {
-              const textNode = input.firstChild;
-              if (textNode && textNode.nodeType === Node.TEXT_NODE) {
-                const pos = Math.min(newCursorPos, textNode.length);
-                const range = document.createRange();
-                range.setStart(textNode, pos);
-                range.collapse(true);
-                sel.removeAllRanges();
-                sel.addRange(range);
-              }
-            }
-          } catch { /* cursor placement failed */ }
-        }
+        replaceSlashTrigger(input, trigger, item.text);
       }
+
+      window.addEventListener('resize', () => {
+        const input = isSlashOpen && self.adapter.getInputField();
+        if (input) positionSlashMenu(input);
+      });
 
       // ── Unified Keystroke Handler ──
       document.addEventListener('keydown', (e) => {
@@ -3703,20 +3721,23 @@
         if (!input || !isInputFocused(input)) return;
 
         // 1. Slash menu takes priority — intercept navigation keys
-        if (isSlashOpen && filteredSlashItems.length > 0) {
-          if (e.key === 'ArrowDown') {
+        if (isSlashOpen && !e.isComposing) {
+          const hasItems = filteredSlashItems.length > 0;
+          if (e.key === 'ArrowDown' && hasItems) {
             e.preventDefault();
+            e.stopPropagation();
             activeSlashIndex = (activeSlashIndex + 1) % filteredSlashItems.length;
             updateSlashMenuSelection();
             return;
           }
-          if (e.key === 'ArrowUp') {
+          if (e.key === 'ArrowUp' && hasItems) {
             e.preventDefault();
+            e.stopPropagation();
             activeSlashIndex = (activeSlashIndex - 1 + filteredSlashItems.length) % filteredSlashItems.length;
             updateSlashMenuSelection();
             return;
           }
-          if (e.key === 'Enter' || e.key === 'Tab') {
+          if ((e.key === 'Enter' && !e.shiftKey || e.key === 'Tab') && hasItems) {
             e.preventDefault();
             e.stopPropagation();
             commitSlashItem(filteredSlashItems[activeSlashIndex]);
@@ -3724,6 +3745,8 @@
           }
           if (e.key === 'Escape') {
             e.preventDefault();
+            e.stopPropagation();
+            slashDismissed = true;
             closeSlashMenu();
             return;
           }
@@ -3781,15 +3804,15 @@
         }
       }, { capture: true });
 
-      function updateSlashMenuSelection() {
+      function updateSlashMenuSelection(scroll = true) {
         if (!slashMenu) return;
-        const items = slashMenu.querySelectorAll('.promptpro-slash-menu__item');
-        items.forEach((el, idx) => {
-          if (idx === activeSlashIndex) {
-            el.classList.add('promptpro-slash-menu__item--active');
-            el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-          } else {
-            el.classList.remove('promptpro-slash-menu__item--active');
+        slashMenu.querySelectorAll('.promptpro-slash-menu__item').forEach((el, idx) => {
+          const active = idx === activeSlashIndex;
+          el.classList.toggle('promptpro-slash-menu__item--active', active);
+          el.setAttribute('aria-selected', String(active));
+          if (active && scroll) {
+            if (idx === 0) slashMenu.scrollTop = 0; // keep the first heading in view
+            else el.scrollIntoView({ block: 'nearest' });
           }
         });
       }
@@ -3802,39 +3825,21 @@
         // Clean inline ghost text before processing so it isn't read as typed text
         clearGhostText();
 
-        const currentText = getEditorText(input);
-        const cursor = getCursorOffset(input);
-        
-        // 1. Detect '\' (backslash) trigger for the PromptPro command menu.
-        //    Trigger only when:
-        //     a) The last backslash in the text-before-cursor is at the beginning OR
-        //        preceded by whitespace (not inside a URL or math expression)
-        //     b) No space has been typed since the backslash (menu still filtering)
-        //     c) This does NOT interfere with '/' (ChatGPT/Claude native menus)
-        const prefix = currentText.substring(0, cursor);
-        const lastBackslashIndex = prefix.lastIndexOf('\\');
-        if (lastBackslashIndex !== -1 &&
-            (lastBackslashIndex === 0 || /[\s]/.test(prefix[lastBackslashIndex - 1]))) {
-          const backslashQueryStr = prefix.substring(lastBackslashIndex);
-          if (!backslashQueryStr.includes(' ')) {
-            // Retrieve caret coordinates (works for both textarea and contenteditable)
-            const caretPos = getCaretRect(input);
-            if (caretPos) {
-              const left = caretPos.left;
-              const top = caretPos.top - 188; // Render above cursor
-              renderSlashMenu(left, top, backslashQueryStr);
-              return;
-            }
-          }
+        // 1. '\' at the start of a word opens the PromptPro menu, and what follows filters it.
+        //    '/' is left to ChatGPT's and Claude's own menus.
+        const trigger = getSlashTrigger(input);
+        if (trigger && trigger.text !== '\\' && slashDismissed) return;
+        slashDismissed = false;
+        if (trigger) {
+          renderSlashMenu(input, trigger);
+          return;
         }
-        
-        // Hide backslash command menu if we type a space or delete the backslash
         closeSlashMenu();
 
         // 2. Predictive Autocomplete — debounced, LLM-backed with local fallback
         //    NOTE: This must NEVER use saved prompt titles or history items.
         //    It predicts continuations of what the user is currently writing.
-        triggerAutocomplete(currentText);
+        triggerAutocomplete(getEditorText(input));
       }, { capture: true });
 
       // Dismiss menu on click away
@@ -3887,6 +3892,11 @@
           closePopover();
           return;
         }
+
+        const from = e.composedPath()[0];
+        if (from?.closest?.('.promptpro-vars-modal')) return;
+        // Enter on another button in the preview presses that button
+        if (e.key === 'Enter' && from?.closest?.(`#${IDS.POPOVER} button:not(#${IDS.APPLY})`)) return;
 
         if (e.key === 'Enter' && !e.shiftKey) {
           // Block Enter from submitting on any platform while popover is open
@@ -4073,63 +4083,6 @@
       }
     }
     return variables;
-  }
-
-  function replaceTextRange(input, start, end, newText) {
-    if (input.tagName === 'TEXTAREA' || input.tagName === 'INPUT') {
-      const val = input.value;
-      const nativeSet = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
-        || Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-      const newVal = val.substring(0, start) + newText + val.substring(end);
-      if (nativeSet) nativeSet.call(input, newVal);
-      else input.value = newVal;
-      input.selectionStart = input.selectionEnd = start + newText.length;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    } else {
-      input.focus();
-      try {
-        const sel = window.getSelection();
-        if (sel && sel.rangeCount > 0) {
-          const range = document.createRange();
-          let textNode = null;
-          let charCount = 0;
-          
-          function findNodeAtOffset(node) {
-            if (node.nodeType === Node.TEXT_NODE) {
-              if (charCount <= start && start <= charCount + node.length) {
-                range.setStart(node, start - charCount);
-              }
-              if (charCount <= end && end <= charCount + node.length) {
-                range.setEnd(node, end - charCount);
-                textNode = node;
-                return true;
-              }
-              charCount += node.length;
-            } else {
-              for (const child of node.childNodes) {
-                if (findNodeAtOffset(child)) return true;
-              }
-            }
-            return false;
-          }
-          
-          findNodeAtOffset(input);
-          
-          if (textNode) {
-            sel.removeAllRanges();
-            sel.addRange(range);
-            document.execCommand('insertText', false, newText);
-            return;
-          }
-        }
-      } catch (e) {
-        console.warn("[PromptPro] Range selection replace failed:", e);
-      }
-      const fullVal = input.innerText || input.textContent || '';
-      const substituted = fullVal.substring(0, start) + newText + fullVal.substring(end);
-      input.textContent = substituted;
-      input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: substituted }));
-    }
   }
 
   let activeVariablesModal = null;

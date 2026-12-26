@@ -36,10 +36,10 @@ function check(desc, fn) {
 
 const rootLockfilePath = path.join(__dirname, '..', 'package-lock.json');
 const webConfigPath = path.join(__dirname, '..', 'web', 'next.config.ts');
-const webConfigContent = fs.readFileSync(webConfigPath, 'utf8');
+const webConfigContent = fs.readFileSync(webConfigPath, 'utf8').replace(/\r\n/g, '\n');
 
 const swPath = path.join(__dirname, '..', 'background', 'service-worker.js');
-const swContent = fs.readFileSync(swPath, 'utf8');
+const swContent = fs.readFileSync(swPath, 'utf8').replace(/\r\n/g, '\n');
 
 // ── 1. Lockfile & Workspace Root ──────────────────────────────
 console.log('--- 1. Lockfile & Workspace Cleanup ---');

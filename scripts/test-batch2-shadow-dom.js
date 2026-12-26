@@ -127,7 +127,7 @@ check('main.js: attachPopoverPortal ports popover to ensurePromptProHost shadow 
 });
 
 check('main.js: createUIElements initializes popover in ensurePromptProHost shadow root', () => {
-  const initMatch = mainJsContent.match(/createUIElements[\s\S]*?ensurePromptProHost\(\)[\s\S]*?popover\.parentNode\s*!==\s*shadow/);
+  const initMatch = mainJsContent.match(/createUIElements[\s\S]*?ensurePromptProHost\(\)[\s\S]*?shadow\.appendChild\(popover\)/);
   assert(initMatch, 'createUIElements must mount popover to shadow root');
 });
 
