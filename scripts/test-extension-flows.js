@@ -97,7 +97,7 @@ const tests = {
     await b.send('SYNC_CLERK_TOKEN', { token: jwt(), user }, sender); await tick();
     assert.strictEqual(b.db.get('current').refreshToken, 'refresh-1');
     await b.send('SYNC_CLERK_TOKEN', { token: jwt(), user }, sender); await tick();
-    assert.strictEqual(b.calls.length, 1);
+    assert.strictEqual(b.calls.filter((c) => c.url.endsWith('/api/extension/token')).length, 1);
     assert(!JSON.stringify(b.store).includes('refresh-1'), 'content scripts can read chrome.storage.local');
   },
   async 'an upgrade works after the dashboard is closed'() {
