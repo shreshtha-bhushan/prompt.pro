@@ -31,6 +31,7 @@ import {
 import { protectPrompt } from "./protect.ts";
 import { buildOptimizationPlan, type OptimizationPlan } from "./plan.ts";
 import {
+  ANALYZE_FORMAT,
   buildAnalyzeMessages,
   buildCompileMessages,
   buildRepairMessages,
@@ -92,20 +93,6 @@ export function unwrapCompilerOutput(raw: string): string {
   return trimmed;
 }
 
-export function validateTaskSpecWithProtectedFallback(
-  rawSpec: unknown,
-  originalInput: string,
-  protectedText: string,
-  contextBlocks: ContextBlock[] = []
-): { ok: true; spec: TaskSpec } | { ok: false; failures: ValidationFailure[] } {
-  const specCheck = validateTaskSpec(rawSpec, originalInput, contextBlocks);
-  if (specCheck.ok) return specCheck;
-  if (specCheck.failures[0]?.rule === "INVALID_SOURCE_QUOTE") {
-    return validateTaskSpec(rawSpec, protectedText, contextBlocks);
-  }
-  return specCheck;
-}
-
 export function remainingBudgetMs(deadlineAt: number): number {
   return deadlineAt - Date.now();
 }
@@ -162,6 +149,7 @@ export async function runAnalyzeStep(params: {
       ],
       temperature: 0.1,
       max_tokens: maxTokens,
+      response_format: ANALYZE_FORMAT,
     },
     `${input.requestId}-analyze`,
     { maxRetries: 0, timeoutMs: clampCallTimeoutMs(ADVANCED_ANALYZE_TIMEOUT_MS, deadlineAt) }
@@ -207,11 +195,11 @@ export async function runAnalyzeStep(params: {
     };
   }
 
-  const validated = validateTaskSpecWithProtectedFallback(
+  const validated = validateTaskSpec(
     parsedJson.value,
     input.prompt,
-    protectedPrompt.protectedText,
-    contextBlocks
+    contextBlocks,
+    protectedPrompt.protectedText
   );
   if (!validated.ok) {
     return {

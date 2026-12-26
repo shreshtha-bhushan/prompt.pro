@@ -30,6 +30,7 @@ import { protectPrompt } from "./protect.ts";
 import { buildOptimizationPlan, type OptimizationPlan } from "./plan.ts";
 import {
   buildRankMessages,
+  rankFormat,
   parseJsonObject,
   type CandidateStyleVariant,
 } from "./prompts.ts";
@@ -209,7 +210,8 @@ export async function runMaxV4(
     steps.push(out.usage);
   }
 
-  const validCandidates: Array<{
+  let validCandidates: Array<{
+    clean: boolean;
     index: number;
     variant: CandidateStyleVariant;
     rawCompiled: string;
@@ -246,6 +248,7 @@ export async function runMaxV4(
 
     if (isDeliverable(v)) {
       validCandidates.push({
+        clean: v.ok,
         index: idx,
         variant: MAX_VARIANTS[idx],
         rawCompiled: out.rawCompiled,
@@ -260,6 +263,11 @@ export async function runMaxV4(
       });
     }
   });
+
+  // A wordy draft is only worth delivering when there is no clean one
+  if (validCandidates.some((c) => c.clean)) {
+    validCandidates = validCandidates.filter((c) => c.clean);
+  }
 
   // 5. Handle zero valid candidates
   if (validCandidates.length === 0) {
@@ -454,6 +462,7 @@ export async function runMaxV4(
       ],
       temperature: 0.0,
       max_tokens: 512,
+      response_format: rankFormat(labeled.map((l) => l.label)),
     },
     `${input.requestId}-rank`,
     { maxRetries: 0, timeoutMs: clampCallTimeoutMs(MAX_RANK_TIMEOUT_MS, deadlineAt) }

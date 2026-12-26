@@ -21,7 +21,7 @@ import {
   type ValidationFailure,
   type ValidationResult,
 } from "./types.ts";
-import { restoreProtected } from "./protect.ts";
+import { completeShortTokens, restoreProtected } from "./protect.ts";
 
 // ── Per-Complexity Length Caps ───────────────────────────────────────────────
 
@@ -56,7 +56,9 @@ export type TaskSpecValidation =
 export function validateTaskSpec(
   raw: unknown,
   originalInput: string,
-  contextBlocks: ContextBlock[] = []
+  contextBlocks: ContextBlock[] = [],
+  /** The prompt as the model saw it, with placeholders */
+  protectedText: string = originalInput
 ): TaskSpecValidation {
   const parsed = TaskSpecSchema.safeParse(raw);
   if (!parsed.success) {
@@ -73,16 +75,26 @@ export function validateTaskSpec(
   }
 
   // The user wrote the context blocks too, and the model is told to follow them
-  const sources = [originalInput, ...contextBlocks.map((b) => b.content)].map((source) => ({
+  const context = contextBlocks.map((b) => b.content);
+  const sources = [originalInput, protectedText, ...context].map((source) => ({
     source,
     normalized: normalizeForQuote(source),
   }));
-  const grounded = parsed.data.constraints.filter((c) =>
-    sources.some(
+  const sentences = [protectedText, ...context].flatMap((s) => s.split(/(?<=[.!?;])\s+|\n+/));
+  const tokens = protectedText.match(/\[\[[^\]]*\]\]/g) ?? [];
+
+  const grounded: TaskSpec["constraints"] = [];
+  let invalidQuoteCount = 0;
+  for (const c of parsed.data.constraints) {
+    // "lines=3" describes a placeholder; it is not something the user asked for
+    if (tokens.some((t) => t !== c.sourceQuote && t.includes(c.sourceQuote))) continue;
+    const isQuote = sources.some(
       (s) => s.source.includes(c.sourceQuote) || isGroundedQuote(c.sourceQuote, s.normalized)
-    )
-  );
-  const invalidQuoteCount = parsed.data.constraints.length - grounded.length;
+    );
+    const sourceQuote = isQuote ? c.sourceQuote : findSentence(c.sourceQuote, sentences);
+    if (sourceQuote) grounded.push({ text: c.text, sourceQuote });
+    else invalidQuoteCount += 1;
+  }
 
   // Drop a stray ungrounded constraint, but reject a spec that is mostly made up.
   if (invalidQuoteCount > 0 && invalidQuoteCount >= grounded.length) {
@@ -117,12 +129,45 @@ function isGroundedQuote(quote: string, normalizedInput: string): boolean {
   return q.length > 0 && normalizedInput.includes(q);
 }
 
+/** Words that carry meaning, without common endings: "emails" and "email" match */
+function contentWords(text: string): Set<string> {
+  const words = text.toLowerCase().match(/\p{N}[\p{N}.,]*(?<![.,])|[\p{L}\p{M}]{3,}/gu) ?? [];
+  return new Set(
+    words
+      .filter((w) => !STOP_WORDS.has(w) && !/^(?:and|are|the|than|then|that|was|not)$/.test(w))
+      .map((w) => w.replace(/(?:ing|ed|es|s)$/, ""))
+  );
+}
+
+/**
+ * The user's sentence behind a rule that the model noted in its own words. It must hold
+ * every number of the note and most of its other words, so an invented rule finds none.
+ */
+function findSentence(note: string, sentences: string[]): string | null {
+  const wanted = [...contentWords(note)];
+  if (wanted.length < 2) return null;
+  let best: string | null = null;
+  let bestShare = 0.6;
+  for (const sentence of sentences) {
+    const present = contentWords(sentence);
+    if (wanted.some((w) => /^\p{N}/u.test(w) && !present.has(w))) continue;
+    const share = wanted.filter((w) => present.has(w)).length / wanted.length;
+    if (share >= bestShare && (best === null || share > bestShare)) {
+      best = sentence;
+      bestShare = share;
+    }
+  }
+  return best;
+}
+
 // ── Filler Detection ─────────────────────────────────────────────────────────
 
 const FILLER_PATTERNS: readonly RegExp[] = [
   /\b(?:act as|you are) (?:an? |the )?(?:[\w-]+ ){0,3}(?:expert|professional|specialist|guru|genius|senior|world-class|master)\b/i,
   /\bthink step[- ]by[- ]step\b/i,
   /\btake a deep breath\b/i,
+  // Our own wording rules for the rewrite, copied into it
+  /\b(?:no|without|avoid|skip) (?:any )?(?:[\w-]+ )?(?:reasoning|apolog(?:y|ies)|filler|fluff|preambles?|pleasantries|greetings|politeness)\b/i,
 ];
 
 /**
@@ -703,7 +748,6 @@ export function validateOutput(
   params: ValidateOutputParams
 ): ValidateOutputResult {
   const {
-    compiledOutput,
     protectedPrompt,
     originalInput,
     contextBlocks = [],
@@ -711,6 +755,7 @@ export function validateOutput(
     extraConstraints = [],
   } = params;
 
+  const compiledOutput = completeShortTokens(params.compiledOutput ?? "", protectedPrompt);
   const failures: ValidationFailure[] = [];
 
   if (!compiledOutput || compiledOutput.trim().length === 0) {
@@ -900,4 +945,35 @@ export function validateOutput(
     lengthChars,
     maxLengthChars,
   };
+}
+
+// ── Unchanged rewrites ───────────────────────────────────────────────────────
+
+/** Words, or single characters in scripts that do not put spaces between words */
+const WORDS =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]|[\p{L}\p{M}\p{N}]+/gu;
+
+/**
+ * True when the rewrite is the user's prompt with at most a few words different, so
+ * there is nothing to charge for. The same words laid out over more lines do count
+ * as a change.
+ */
+export function isUnchangedRewrite(original: string, rewritten: string): boolean {
+  const lines = (text: string) => text.split("\n").filter((line) => line.trim()).length;
+  if (lines(rewritten) >= lines(original) + 2) return false;
+
+  const before = original.toLowerCase().match(WORDS) ?? [];
+  const after = rewritten.toLowerCase().match(WORDS) ?? [];
+  const counts = new Map<string, number>();
+  for (const word of before) counts.set(word, (counts.get(word) ?? 0) + 1);
+  let kept = 0;
+  for (const word of after) {
+    const left = counts.get(word) ?? 0;
+    if (left > 0) {
+      counts.set(word, left - 1);
+      kept += 1;
+    }
+  }
+  const changed = Math.max(before.length, after.length) - kept;
+  return changed <= Math.min(3, Math.max(1, Math.floor(before.length * 0.1)));
 }

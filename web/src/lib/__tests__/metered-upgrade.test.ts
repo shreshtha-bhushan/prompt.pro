@@ -96,6 +96,14 @@ describe("runMeteredUpgrade", () => {
     assert.deepEqual(await statuses(), ["settled"]);
   });
 
+  it("gives the credit back when there was nothing to improve", async () => {
+    const reply = await upgrade({ runModel: async () => ({ ...success, charge: false }) });
+    assert.equal(reply.status, 200);
+    assert.deepEqual([reply.cost, reply.body.rewritten, reply.body.creditsBalance], [0, "better", 50]);
+    assert.equal(await balance(), 50);
+    assert.deepEqual(await statuses(), ["refunded"]);
+  });
+
   it("refuses a prompt over the plan's limit before taking credits", async () => {
     const free = await upgrade({}, { inputTokens: 501 });
     assert.deepEqual([free.status, free.body.code, free.body.maxInputTokens], [413, "PROMPT_TOO_LONG", 500]);

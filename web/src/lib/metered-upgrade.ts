@@ -40,7 +40,12 @@ export function globalConcurrency(env: Record<string, string | undefined> = proc
 }
 
 export type ModelOutcome =
-  | { ok: true; body: Record<string, unknown> }
+  | {
+      ok: true;
+      body: Record<string, unknown>;
+      /** False when the prompt needed no change: the user gets the credits back */
+      charge?: boolean;
+    }
   | {
       ok: false;
       status: number;
@@ -359,6 +364,20 @@ export async function runMeteredUpgrade(
   }
 
   // ── 4. Keep the charge or give it back ────────────────────
+  if (outcome.ok && outcome.charge === false) {
+    const refunded = await close("refund_reservation", { p_reservation_id: reservationId });
+    return {
+      status: 200,
+      cost: 0,
+      body: {
+        success: true,
+        ...outcome.body,
+        creditsBalance: refunded ? balance + cost : balance,
+        requestId,
+      },
+    };
+  }
+
   if (outcome.ok) {
     const settled = await close("settle_reservation", {
       p_reservation_id: reservationId,

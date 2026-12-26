@@ -9,7 +9,10 @@ import { CREDIT_COSTS, PLAN_CONFIG, type OptimizationMode } from "../src/lib/pla
 const INSTRUCTIONS = { quick: 900, analyze: 450, compile: 800, rank: 600 };
 const RANK_OUTPUT_TOKENS = 512 + 1024;
 
-/** The most one upgrade can cost: full-size input, every call at its output limit, always a repair. */
+/**
+ * The most one upgrade can cost: full-size input, every call at its output limit, always a repair.
+ * The older engine only steps in where no repair ran, and costs less than one.
+ */
 export function worstCaseRunCost(slot: ModelSlot, mode: OptimizationMode): number {
   const price = MODEL_PRICING_PER_MILLION[slot.model];
   if (!price) throw new Error(`No price for ${slot.model}`);

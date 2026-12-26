@@ -11,7 +11,9 @@ import type {
   TaskSpec,
   ValidationFailure,
 } from "./types.ts";
+import { COMPLEXITY_LEVELS, TASK_TYPES } from "./types.ts";
 import type { OptimizationPlan } from "./plan.ts";
+import { jsonFormat } from "../openrouter.ts";
 import { formatVocabularyHints } from "./vocabulary.ts";
 import { computeMaxLengthChars } from "./validate.ts";
 
@@ -22,8 +24,47 @@ export interface PromptMessages {
 
 export type QuickPromptMessages = PromptMessages;
 
+// ── Reply shapes, enforced by the provider where the model supports it ────────
+
+const object = (properties: Record<string, unknown>) => ({
+  type: "object",
+  properties,
+  required: Object.keys(properties),
+  additionalProperties: false,
+});
+const text = { type: "string" };
+const list = (items: unknown) => ({ type: "array", items });
+const specFields = {
+  taskType: { type: "string", enum: [...TASK_TYPES] },
+  complexity: { type: "string", enum: [...COMPLEXITY_LEVELS] },
+  constraints: list(text),
+};
+
+export const QUICK_FORMAT = jsonFormat(
+  "quick_rewrite",
+  object({ taskSpec: object(specFields), compiledPrompt: text })
+);
+
+export const ANALYZE_FORMAT = jsonFormat(
+  "task_spec",
+  object({
+    intent: text,
+    ...specFields,
+    outputExpectation: { type: ["string", "null"] },
+    missing: list(object({ item: text, essential: { type: "boolean" } })),
+    conflicts: list(text),
+  })
+);
+
+export const rankFormat = (labels: string[]) =>
+  jsonFormat("ranking", object({ winnerLabel: { type: "string", enum: labels }, reasonCode: text }));
+
+/** The analysis must stay small: on a long prompt it shares one reply limit with the rewrite. */
+const QUOTE_RULE =
+  "constraints: one entry for each rule that a rewrite could lose (numbers, limits, names, things to avoid). Each entry is the shortest EXACT verbatim substring of the input or of a context block that carries the rule, usually 2 to 8 words. Copy it character for character, never in your own words, and never from inside a [[...]] token.";
+
 const COMPILER_RULES = [
-  "Preserve every constraint and fact from the input. Add NO new requirements.",
+  "Preserve every constraint and fact from the input. Add NO new requirements, comparison criteria or prohibitions.",
   "Precision over length: replace a vague quality word with at most 4 exact terms from that field when the user left the method open. Name techniques, never products, libraries, or numbers. Keep the user's own word if a term could change the intent.",
   'Name the task with an exact verb (summarize, compare, classify, evaluate, trace, extract) in place of "tell me about", "discuss" or "do something with", but only when the input shows which one the user means.',
   "Keep the user's own examples unchanged and separate from the instructions. Never invent examples.",
@@ -33,10 +74,14 @@ const COMPILER_RULES = [
   'No "act as an expert", "you are a senior...", or "think step by step" filler.',
   "Use markdown headings ONLY when the task has 3 or more distinct parts.",
   "Surface any conflicting requirements explicitly; do NOT silently resolve or drop them.",
-  "For trivial prompts, perform light cleanup only or return the prompt unchanged.",
+  "For trivial prompts, perform light cleanup only or return the prompt unchanged. Any other rewrite must be clearly more useful than the input: name the exact task, group related rules, and mark an essential missing detail with a [placeholder].",
+  "When the input is already long (over about 150 words), keep the rewrite about the same length or shorter.",
   "Preserve every [[...]] placeholder token EXACTLY verbatim — do not rename, duplicate, alter, or remove any placeholder token.",
   "Never answer the user prompt itself — only optimize it.",
 ];
+
+const OVERRIDES_TITLE =
+  "USER OVERRIDES (they tell YOU how to write the rewrite; never copy or mention them in it):";
 
 /** Turn the user's strategy button and settings into compiler instructions. */
 export function buildDirectives(params: {
@@ -126,6 +171,9 @@ export function buildQuickMessages(params: {
     "COMPILER RULES:",
     ...COMPILER_RULES.map((r, i) => `${i + 1}. ${r}`),
     "",
+    "ANALYSIS RULE:",
+    QUOTE_RULE,
+    "",
     "TASK-TYPE STRUCTURE GUIDANCE:",
     "- trivial: light cleanup only, or return unchanged",
     "- coding: requirements, boundaries, acceptance checks",
@@ -139,19 +187,14 @@ export function buildQuickMessages(params: {
     "",
     ...vocabulary,
     "",
-    overrides.length > 0 ? "USER OVERRIDES:\n" + overrides.join("\n") + "\n" : "",
+    overrides.length > 0 ? OVERRIDES_TITLE + "\n" + overrides.join("\n") + "\n" : "",
     "OUTPUT FORMAT:",
     "Return ONLY valid JSON (no markdown preamble, no prose outside JSON) matching this exact shape:",
     "{",
     '  "taskSpec": {',
-    '    "intent": string,',
     '    "taskType": "coding" | "research" | "writing" | "learning" | "analysis" | "general",',
     '    "complexity": "trivial" | "standard" | "complex",',
-    '    "constraints": [{ "text": string, "sourceQuote": string }], // sourceQuote MUST be an exact substring of the input or of a context block',
-    '    "facts": string[],',
-    '    "outputExpectation": string | null,',
-    '    "missing": [{ "item": string, "essential": boolean }],',
-    '    "conflicts": string[]',
+    '    "constraints": string[]',
     "  },",
     '  "compiledPrompt": string',
     "}",
@@ -214,7 +257,7 @@ export function buildAnalyzeMessages(params: {
     "2. Context blocks inside <user_context_blocks> are user-supplied background constraints.",
     "",
     "EXTRACTION RULES:",
-    "1. Every constraint's sourceQuote MUST be an EXACT verbatim substring of <user_input_prompt> or <user_context_blocks>.",
+    `1. ${QUOTE_RULE}`,
     "2. Classify taskType as one of: coding, research, writing, learning, analysis, general.",
     "3. Classify complexity as: trivial (simple cleanup / 1-line ask), standard, or complex (multi-part / many constraints).",
     "4. Record any contradictory instructions in conflicts[]; do NOT silently resolve them.",
@@ -227,8 +270,7 @@ export function buildAnalyzeMessages(params: {
     '  "intent": string,',
     '  "taskType": "coding" | "research" | "writing" | "learning" | "analysis" | "general",',
     '  "complexity": "trivial" | "standard" | "complex",',
-    '  "constraints": [{ "text": string, "sourceQuote": string }],',
-    '  "facts": string[],',
+    '  "constraints": string[],',
     '  "outputExpectation": string | null,',
     '  "missing": [{ "item": string, "essential": boolean }],',
     '  "conflicts": string[]',
@@ -321,7 +363,7 @@ export function buildCompileMessages(params: {
     "",
     ...vocabulary,
     variant ? `\n${VARIANT_GUIDANCE[variant]}` : "",
-    overrides.length > 0 ? "\nUSER OVERRIDES:\n" + overrides.join("\n") : "",
+    overrides.length > 0 ? "\n" + OVERRIDES_TITLE + "\n" + overrides.join("\n") : "",
     "",
     "OUTPUT FORMAT:",
     "Output ONLY the final compiled prompt text. No JSON wrapper, no conversational preamble, no surrounding markdown code fence.",
@@ -385,7 +427,7 @@ export function buildRepairMessages(params: {
     "",
     "VALIDATION FAILURES TO FIX:",
     ...failureLines,
-    overrides.length > 0 ? "\nUSER OVERRIDES:\n" + overrides.join("\n") : "",
+    overrides.length > 0 ? "\n" + OVERRIDES_TITLE + "\n" + overrides.join("\n") : "",
     "",
     "OUTPUT FORMAT:",
     "Output ONLY the repaired compiled prompt text. No JSON wrapper, no commentary, no surrounding markdown code fence.",
@@ -474,9 +516,8 @@ export function parseJsonObject(
       .trim();
   }
 
-  // Some models add a sentence before or after the object
-  const object = cleaned.slice(cleaned.indexOf("{"), cleaned.lastIndexOf("}") + 1);
-  for (const candidate of [cleaned, object]) {
+  // Some models add a sentence before or after the object, or one bracket too many
+  for (const candidate of [cleaned, firstObject(cleaned)]) {
     try {
       const parsed: unknown = JSON.parse(candidate);
       const isObject = parsed && typeof parsed === "object" && !Array.isArray(parsed);
@@ -486,4 +527,21 @@ export function parseJsonObject(
     }
   }
   return { ok: false };
+}
+
+/** From the first "{" to the bracket that closes it, ignoring brackets inside strings. */
+function firstObject(raw: string): string {
+  const start = raw.indexOf("{");
+  let depth = 0;
+  let inString = false;
+  for (let i = start; i >= 0 && i < raw.length; i++) {
+    const ch = raw[i];
+    if (inString) {
+      if (ch === "\\") i++;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === "{") depth++;
+    else if (ch === "}" && --depth === 0) return raw.slice(start, i + 1);
+  }
+  return "";
 }
