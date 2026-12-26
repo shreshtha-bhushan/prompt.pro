@@ -214,7 +214,7 @@ const REWRITE = 'Write a warm welcome email for new chess club members.';
     await ui.page.keyboard.press('Enter');
     const inserted = await ui.text();
     await ui.page.keyboard.type(' \\');
-    const back = await menu.isVisible();
+    const back = await menu.waitFor({ timeout: 3000 }).then(() => true, () => false);
     await ui.page.keyboard.press('Escape');
     await ui.page.keyboard.type('sa');
     return {

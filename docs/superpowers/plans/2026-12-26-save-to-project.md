@@ -237,7 +237,7 @@ isLimitReached(undefined, 'savedPrompts', 24)                    === false
 - [ ] **Step 2: Send the event** through `TRACK_EVENT`. Run the test. Expected: PASS.
 - [ ] **Step 3: Update both privacy texts.** In `privacy-policy.md`, replace the "Other parts of the page" line. On the web page, add it after "Attaching Context to a Message". Update both dates:
 
-> **Text you save from a chat:** when you select text and click Save, we store that text, its title, the name of the AI site, the date and, for context notes, a link to the chat. It stays in your account until you delete it. We don't collect any other AI replies or past conversations on those sites.
+> **Text you save from a chat:** when you select text and click Save, we store that text, its title and the date. For context notes we also store the name of the AI site and, when the chat has its own address, a link to it. It stays on your device and, when you're signed in, also syncs to your account, until you delete it. We don't collect any other AI replies or past conversations on those sites.
 
 - [ ] **Step 4: Run everything:** every `scripts/test-*.js`, and `cd web && npm test && npm run typecheck && npm run build`. Expected: all pass.
 - [ ] **Step 5: Commit:** `feat: privacy text and event for saved selections`

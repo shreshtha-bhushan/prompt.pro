@@ -134,6 +134,8 @@ async function openSite(browser, site, { connect, editor: behaviour = sites[site
       const b = await el.boundingBox();
       await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
       await page.mouse.wheel(0, distance);
+      // A busy computer can take longer than a moment to scroll
+      for (let i = 0; i < 30 && !(await el.evaluate((e) => e.scrollTop)); i++) await page.waitForTimeout(100);
       await page.waitForTimeout(300);
       return el.evaluate((e) => e.scrollTop);
     },
