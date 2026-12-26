@@ -264,6 +264,9 @@ describe("runMeteredUpgrade", () => {
 
   it("locks paid modes on Free and never charges admins", async () => {
     assert.equal((await upgrade({}, { mode: "advanced" })).body.code, "TIER_LOCKED");
+    const max = await upgrade({}, { mode: "max" });
+    assert.match(String(max.body.message), /requires Ultra/);
+    assert.equal(max.body.requiredTier, "max");
     const admin = await upgrade({ isAdmin: async () => true }, { mode: "max" });
     assert.equal(admin.status, 200);
     assert.equal(await balance(), 50);

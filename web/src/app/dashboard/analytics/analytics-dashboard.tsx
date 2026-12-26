@@ -486,7 +486,7 @@ export function AnalyticsDashboard({ initialRange = "30d" }: { initialRange?: st
                   Quality Scoring Analytics
                 </h3>
                 <p className="text-[12px] text-white/50 mb-4 max-w-xs mx-auto">
-                  Available with Plus and Max plans. Unlock multi-pass scoring metrics, benchmark comparison, and prompt evolution curves.
+                  Available with Plus and Ultra plans. Unlock multi-pass scoring metrics, benchmark comparison, and prompt evolution curves.
                 </p>
                 <a
                   href="/upgrade"

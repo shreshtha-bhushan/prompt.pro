@@ -10,7 +10,7 @@
  * Tiers:
  *   - Free: 50 credits / mo — Quick mode only (Advanced & Max locked)
  *   - Plus: 500 credits / mo — Quick & Advanced modes (Max locked)
- *   - Max: 2,000 credits / mo — Quick, Advanced & Max modes
+ *   - Ultra: 2,000 credits / mo — Quick, Advanced & Max modes. Its internal code is still "max".
  */
 
 export type PlanTier = "free" | "plus" | "max";
@@ -94,7 +94,7 @@ export const PLAN_CONFIG = {
   },
   max: {
     id: "max" as PlanTier,
-    name: "Max",
+    name: "Ultra",
     price: 25,
     period: "per month",
     monthlyCredits: 2000,
@@ -119,6 +119,12 @@ export const PLAN_CONFIG = {
     ],
   },
 };
+
+/** The plan name users see. The code for Ultra is "max". */
+export function planLabel(tier: string | null | undefined): string {
+  if (!tier) return PLAN_CONFIG.free.name;
+  return PLAN_CONFIG[tier as PlanTier]?.name ?? tier;
+}
 
 /** Plan feature limits representation */
 export const PLAN_LIMITS = {

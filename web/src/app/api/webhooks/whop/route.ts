@@ -18,48 +18,11 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { posthogServer, shutdownPosthog } from "@/lib/posthog-server";
 import { rateLimit } from "@/lib/ratelimit";
 import { ensureProfile } from "@/lib/entitlement";
-import {
-  candidatePlanIds,
-  classifyWhopEvent,
-  verifyWhopSignature,
-  webhookEventId,
-  webhookEventTime,
-  webhookMembershipId,
-} from "@/lib/whop-webhook";
+import { applyWhopEvent, endSubscription } from "@/lib/whop-apply";
+import { buildPlanMap } from "@/lib/whop-plans";
+import { verifyWhopSignature, webhookEventId } from "@/lib/whop-webhook";
 
 export const dynamic = "force-dynamic";
-
-function buildPlanMap(): Record<
-  string,
-  { tier: "plus" | "max"; period: "monthly" | "annual" }
-> {
-  const map: Record<
-    string,
-    { tier: "plus" | "max"; period: "monthly" | "annual" }
-  > = {};
-
-  if (process.env.WHOP_PLUS_PLAN_ID_MONTHLY) {
-    map[process.env.WHOP_PLUS_PLAN_ID_MONTHLY] = { tier: "plus", period: "monthly" };
-  }
-  if (process.env.WHOP_PLUS_PLAN_ID_ANNUAL) {
-    map[process.env.WHOP_PLUS_PLAN_ID_ANNUAL] = { tier: "plus", period: "annual" };
-  }
-  if (process.env.WHOP_MAX_PLAN_ID_MONTHLY) {
-    map[process.env.WHOP_MAX_PLAN_ID_MONTHLY] = { tier: "max", period: "monthly" };
-  }
-  if (process.env.WHOP_MAX_PLAN_ID_ANNUAL) {
-    map[process.env.WHOP_MAX_PLAN_ID_ANNUAL] = { tier: "max", period: "annual" };
-  }
-
-  if (process.env.WHOP_PLUS_PRODUCT_ID) {
-    map[process.env.WHOP_PLUS_PRODUCT_ID] = { tier: "plus", period: "monthly" };
-  }
-  if (process.env.WHOP_MAX_PRODUCT_ID) {
-    map[process.env.WHOP_MAX_PRODUCT_ID] = { tier: "max", period: "monthly" };
-  }
-
-  return map;
-}
 
 export async function POST(request: NextRequest) {
   // ── 1. Rate Limiting for Webhooks ─────────────────────────
@@ -89,7 +52,6 @@ export async function POST(request: NextRequest) {
     return new Response("Invalid JSON payload", { status: 400 });
   }
 
-  const data = (event.data ?? {}) as Record<string, unknown>;
   const eventType = String(event.type ?? "unknown");
   const eventId = webhookEventId(request.headers, bodyText);
 
@@ -118,90 +80,96 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // ── 4. Payload Extraction ─────────────────────────────────
-  const metaObj = (data.metadata as Record<string, unknown> | undefined) ?? {};
-  const clerkUserId = (metaObj.clerk_user_id ?? "") as string;
-
-  const userObj = data.user as Record<string, unknown> | undefined;
-  const whopUserId = ((userObj?.id ?? data.user_id ?? data.whop_user_id) ?? "") as string;
-
-  const membershipId = webhookMembershipId(data);
-
-  const planMap = buildPlanMap();
-
-  // ── 5. Event Processing ───────────────────────────────────
+  // ── 4. Event Processing ───────────────────────────────────
   // Any failure returns 500 so Whop retries. Answering 200 would lose the upgrade
   // of someone who has already paid.
-  const kind = classifyWhopEvent(eventType);
-
   try {
-    let handled = false;
+    const result = await applyWhopEvent(event, request.headers, eventId, {
+      planMap: buildPlanMap(process.env),
+      ensureProfile,
+      findUserByMembership: async (membershipId) => {
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("clerk_id")
+          .eq("whop_membership_id", membershipId)
+          .limit(1);
+        if (error) throw error;
+        return data[0]?.clerk_id ?? null;
+      },
+      apply: async (params) => await supabase.rpc("apply_whop_event", params),
+      userEvents: async (clerkId) => {
+        const { data, error } = await supabase
+          .from("whop_webhook_events")
+          .select("event_type, payload, created_at")
+          .eq("profile_clerk_id", clerkId);
+        if (error) throw error;
+        return data;
+      },
+      cancelMembership: async (id) => {
+        const { whop } = await import("@/lib/whop");
+        // Whop stops waiting for our answer after 5 seconds and sends the event again
+        const limits = { timeout: 4_000, maxRetries: 0 };
+        await endSubscription(
+          {
+            cancel: (m) => whop.memberships.cancel(m, { cancellation_mode: "immediate" }, limits),
+            retrieve: (m) => whop.memberships.retrieve(m, limits),
+          },
+          id
+        );
+      },
+      reopenEvent: async (id) => {
+        const { error } = await supabase
+          .from("whop_webhook_events")
+          .update({ processed_at: null })
+          .eq("event_id", id);
+        if (error) throw error;
+      },
+    });
+    const { outcome, kind, clerkUserId, membershipId, plan, applied, stillActive } = result;
 
-    if (clerkUserId && kind !== "ignore") {
-      const mapping =
-        kind === "activate"
-          ? candidatePlanIds(data).map((id) => planMap[id]).find(Boolean)
-          : undefined;
-      if (kind === "activate") {
-        if (!mapping) throw new Error("paid event has no matching plan or product ID in env");
-        if (!(await ensureProfile(clerkUserId))) throw new Error("profile unavailable");
-      }
-
-      const { data: applied, error } = await supabase.rpc("apply_whop_event", {
-        p_event_id: eventId,
-        p_clerk_id: clerkUserId,
-        p_kind: kind,
-        p_tier: mapping?.tier ?? null,
-        p_period: mapping?.period ?? null,
-        p_customer_id: whopUserId || null,
-        p_membership_id: membershipId,
-        p_event_at: webhookEventTime(event, request.headers),
-      });
-
-      // Nothing to cancel for a user who no longer exists; retrying cannot help
-      const userGone = kind !== "activate" && error?.message?.includes("profile_not_found");
-      if (error && !userGone) throw error;
-      handled = !userGone;
-
-      if (applied?.outcome === "applied") {
-        if (kind === "activate") {
-          if (applied.granted) {
-            posthogServer.capture({
-              distinctId: clerkUserId,
-              event: "checkout_completed",
-              properties: {
-                tier: mapping?.tier,
-                billing_period: mapping?.period,
-                previous_tier: applied.previous_tier,
-                membership_id: membershipId,
-              },
-            });
-          }
-        } else {
-          posthogServer.capture({
-            distinctId: clerkUserId,
-            event: kind === "payment_failed" ? "plan_downgraded" : "plan_canceled",
-            properties: {
-              previous_tier: applied.previous_tier,
-              reason: kind === "payment_failed" ? "payment_failed" : "membership_deactivated",
-            },
-          });
-        }
-      } else if (applied) {
-        console.log(`[Whop Webhook] ${eventType} skipped: ${applied.outcome}`);
-      }
+    if (stillActive) {
+      console.error(
+        `[Whop Webhook] ALERT: Whop refused to cancel ${stillActive.join(", ")} after the switch to ${membershipId}, so this user pays twice. Check that WHOP_API_KEY has the membership:cancel permission (event ${eventId})`
+      );
     }
 
-    // apply_whop_event marks the event itself; this covers events that change nothing
-    if (!handled) {
+    if (outcome === "orphan") {
+      // Retrying cannot add the missing user, and days of failures make Whop switch the
+      // webhook off. processed_at stays empty, so the row marks a payment to fix by hand.
+      console.error(
+        `[Whop Webhook] ALERT: ${eventType} for a ${plan?.tier} plan has no PromptPro user (event ${eventId}, membership ${membershipId})`
+      );
+    } else if (outcome === "nothing_to_do") {
+      // apply_whop_event marks the events it handles; this covers the rest
       const { error } = await supabase
         .from("whop_webhook_events")
-        .update({
-          processed_at: new Date().toISOString(),
-          profile_clerk_id: clerkUserId || null,
-        })
+        .update({ processed_at: new Date().toISOString(), profile_clerk_id: clerkUserId })
         .eq("event_id", eventId);
       if (error) throw error;
+    } else if (clerkUserId && applied?.outcome === "applied") {
+      if (kind !== "activate") {
+        posthogServer.capture({
+          distinctId: clerkUserId,
+          event: kind === "payment_failed" ? "plan_downgraded" : "plan_canceled",
+          properties: {
+            previous_tier: applied.previous_tier,
+            reason: kind === "payment_failed" ? "payment_failed" : "membership_deactivated",
+          },
+        });
+      } else if (applied.granted) {
+        posthogServer.capture({
+          distinctId: clerkUserId,
+          event: "checkout_completed",
+          properties: {
+            tier: plan?.tier,
+            billing_period: plan?.period,
+            previous_tier: applied.previous_tier,
+            membership_id: membershipId,
+          },
+        });
+      }
+    } else if (applied) {
+      console.log(`[Whop Webhook] ${eventType} skipped: ${applied.outcome}`);
     }
   } catch (err) {
     console.error(`[Whop Webhook] ${eventType} not applied, asking for a retry:`, err);

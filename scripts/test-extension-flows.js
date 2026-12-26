@@ -186,6 +186,14 @@ const tests = {
     assert.strictEqual(res.rewritten, 'better');
     assert.strictEqual(b.store.authSession.token, fresh);
   },
+  async 'a locked mode names the plan, not its internal code'() {
+    const ask = async (requiredTier) => {
+      const server = () => ({ status: 403, body: { requiredTier } });
+      return (await boot({ store: session(jwt()), server }).send('OPTIMIZE_GATED', { ...PROMPT, mode: requiredTier === 'max' ? 'max' : 'advanced' })).message;
+    };
+    assert.match(await ask('max'), /requires Ultra/);
+    assert.match(await ask('plus'), /requires Plus/);
+  },
   async 'simultaneous requests renew once'() {
     const b = boot({ store: session(expired()), refresh: held, server: realServer(jwt()) });
     await Promise.all([b.send('UPGRADE_PROMPT', PROMPT), b.send('REFRESH_ENTITLEMENT')]);

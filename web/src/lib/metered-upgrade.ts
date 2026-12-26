@@ -13,7 +13,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { CREDIT_COSTS, canUseMode, type OptimizationMode, type PlanTier } from "./plans.ts";
+import { CREDIT_COSTS, canUseMode, planLabel, type OptimizationMode, type PlanTier } from "./plans.ts";
 import { getModelSlot, type ModelSlot } from "./models.ts";
 import { withTimeout } from "./timeout.ts";
 import { resolveActiveTier } from "./whop-gate.ts";
@@ -175,15 +175,15 @@ export async function runMeteredUpgrade(
   });
 
   if (!isAdmin && !canUseMode(tier, mode)) {
-    const needed = mode === "max" ? "Max" : "Plus";
+    const requiredTier = mode === "max" ? "max" : "plus";
     return fail(
       403,
       lapsed ? "SUBSCRIPTION_INACTIVE" : "TIER_LOCKED",
       lapsed ? "subscription_inactive" : "mode_not_available",
       lapsed
         ? "Your subscription is no longer active. Quick mode is still available on the Free plan."
-        : `The selected optimization mode requires ${needed} tier.`,
-      { requiredTier: mode === "max" ? "max" : "plus", currentTier: tier }
+        : `The selected optimization mode requires ${planLabel(requiredTier)} tier.`,
+      { requiredTier, currentTier: tier }
     );
   }
 

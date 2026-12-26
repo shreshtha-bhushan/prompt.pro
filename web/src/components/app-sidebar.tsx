@@ -18,6 +18,7 @@ import {
   PanelRightClose
 } from "lucide-react"
 import { UsageMeter } from "@/components/shared/UsageMeter"
+import { planLabel } from "@/lib/plans"
 
 import {
   Sidebar,
@@ -158,7 +159,7 @@ export function AppSidebar({
                 <span className="text-[14px] font-semibold text-white tracking-tight">PromptPro</span>
                 {planTier && planTier !== "free" && (
                   <span className="px-1.5 py-0.5 rounded-[5px] bg-white text-black text-[9px] font-bold tracking-wider uppercase font-mono shadow-sm">
-                    {planTier}
+                    {planLabel(planTier)}
                   </span>
                 )}
                 {isAdmin && (
@@ -197,7 +198,7 @@ export function AppSidebar({
           <div className="flex flex-col gap-2 p-3 rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.06] shadow-sm">
             <div className="flex items-center justify-between text-[11.5px]">
               <span className="text-white/60 font-medium">
-                {isAdmin ? "Admin Plan" : `${planTier ? planTier.charAt(0).toUpperCase() + planTier.slice(1) : "Free"} Plan`}
+                {isAdmin ? "Admin Plan" : `${planLabel(planTier)} Plan`}
               </span>
               {isAdmin ? (
                 <span className="px-1.5 py-0.5 rounded-[5px] bg-white/20 text-white text-[9px] font-bold tracking-wider uppercase font-mono border border-white/10">
@@ -205,7 +206,7 @@ export function AppSidebar({
                 </span>
               ) : planTier && planTier !== "free" ? (
                 <span className="px-1.5 py-0.5 rounded-[5px] bg-white text-black text-[9px] font-bold tracking-wider uppercase font-mono">
-                  {planTier}
+                  {planLabel(planTier)}
                 </span>
               ) : (
                 <a

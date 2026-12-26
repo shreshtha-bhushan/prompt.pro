@@ -1436,7 +1436,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   /**
    * OPTIMIZE_GATED — Credit-metered optimization via /api/optimize.
-   * Only called for Plus/Max modes (quick, advanced, max).
+   * Only called for Plus/Ultra modes (quick, advanced, max).
    * Free-tier "Basic" enhancement still uses the local engine (UPGRADE_PROMPT).
    *
    * On success: returns { rewritten, creditsBalance } and updates the cache.
@@ -1518,7 +1518,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({
             error: 'MODE_NOT_AVAILABLE',
             requiredTier: payload.requiredTier,
-            message: `This mode requires ${payload.requiredTier} — upgrade to unlock it.`
+            message: `This mode requires ${payload.requiredTier === 'max' ? 'Ultra' : 'Plus'} — upgrade to unlock it.`
           });
           return;
         }

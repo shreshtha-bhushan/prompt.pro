@@ -32,7 +32,7 @@ describe("Whop webhook", () => {
     assert.equal(classifyWhopEvent("membership.activated"), "activate");
     assert.equal(classifyWhopEvent("membership_activated"), "activate");
     assert.equal(classifyWhopEvent("membership.deactivated"), "deactivate");
-    assert.equal(classifyWhopEvent("payment.failed"), "payment_failed");
+    assert.equal(classifyWhopEvent("payment.failed", { membership_id: "mem_1" }), "payment_failed");
     assert.equal(classifyWhopEvent("refund.created"), "ignore");
   });
   it("offers both plan and product IDs for matching", () => {

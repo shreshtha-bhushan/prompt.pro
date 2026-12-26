@@ -1,52 +1,85 @@
 'use client';
 
 import Script from 'next/script';
+import { useEffect, useRef, useState } from 'react';
 
-interface CheckoutEmbedProps {
-  planId: string;
-  /** Arbitrary key-value pairs forwarded to Whop checkout metadata.
-   *  We pass clerk_user_id here so the membership_activated webhook can
-   *  resolve which PromptPro profile to update. */
-  metadata?: Record<string, string>;
+interface WhopCheckout {
+  create(element: 'checkout'): { mount(target: HTMLElement): void };
+  destroy(): void;
 }
 
-/**
- * Renders Whop's official embedded checkout using the loader script pattern
- * documented at https://docs.whop.com/supported-business-models/saas
- *
- * The loader script reads any <div data-whop-checkout-plan-id="..."> on the
- * page and upgrades it to a full Whop checkout iframe automatically.
- *
- * metadata is serialised to a JSON data attribute so Whop passes it through
- * to the webhook payload as event.data.metadata — enabling us to read
- * clerk_user_id in the webhook handler without asking users to log in to Whop.
- */
-export function CheckoutEmbed({ planId, metadata }: CheckoutEmbedProps) {
-  const isProduct = planId?.startsWith('prod_');
+declare global {
+  interface Window {
+    WhopElements?: (options: {
+      environment: 'production' | 'sandbox';
+      appearance: { theme: { appearance: 'dark' } };
+    }) => {
+      checkout: {
+        create(options: {
+          plan: string;
+          metadata: Record<string, string>;
+          returnUrl: string;
+          onComplete: () => void;
+        }): WhopCheckout;
+      };
+    };
+  }
+}
+
+interface CheckoutEmbedProps {
+  /** Whop plan ID (plan_...). A product ID does not work here. */
+  planId: string;
+  /** Clerk user ID. Whop copies it onto the payment, and the webhook upgrades this user. */
+  userId: string;
+  sandbox: boolean;
+}
+
+/** Whop's embedded checkout: https://docs.whop.com/developer/guides/embed-checkout */
+export function CheckoutEmbed({ planId, userId, sandbox }: CheckoutEmbedProps) {
+  const container = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!ready || !container.current) return;
+    let checkout: WhopCheckout | undefined;
+    try {
+      if (!window.WhopElements) throw new Error('WhopElements is missing');
+      checkout = window
+        .WhopElements({
+          environment: sandbox ? 'sandbox' : 'production',
+          // Without this Whop follows the device's theme, and dark text on our dark card is unreadable
+          appearance: { theme: { appearance: 'dark' } },
+        })
+        .checkout.create({
+          plan: planId,
+          metadata: { clerk_user_id: userId },
+          returnUrl: `${window.location.origin}/dashboard/billing`,
+          // Whop would otherwise send new buyers to its own email-code page and leave them there
+          onComplete: () => window.location.assign('/dashboard/billing?status=succeeded'),
+        });
+      checkout.create('checkout').mount(container.current);
+    } catch (err) {
+      console.error('[CheckoutEmbed] Whop checkout did not start:', err);
+      setFailed(true);
+    }
+    return () => checkout?.destroy();
+  }, [ready, planId, userId, sandbox]);
 
   return (
     <>
-      {/* Step 1 – Whop Checkout loader (official pattern) */}
       <Script
-        src="https://js.whop.com/static/checkout/loader.js"
-        strategy="afterInteractive"
+        src="https://cdn.whop.com/elements/amber/elements.js"
+        data-whop-elements=""
+        onReady={() => setReady(true)}
+        onError={() => setFailed(true)}
       />
-
-      {/* Step 2 – Checkout mount target.
-          Works with either plan ID (plan_...) or product ID (prod_...).
-          data-whop-checkout-metadata passes clerk_user_id to the webhook. */}
-      {isProduct ? (
-        <div
-          data-whop-checkout-product-id={planId}
-          data-whop-checkout-metadata={metadata ? JSON.stringify(metadata) : undefined}
-          style={{ minHeight: 320 }}
-        />
+      {failed ? (
+        <p role="alert" className="py-8 text-center text-[13px] text-white/60">
+          Checkout couldn&apos;t load. Turn off any ad blocker for this page, then reload it.
+        </p>
       ) : (
-        <div
-          data-whop-checkout-plan-id={planId}
-          data-whop-checkout-metadata={metadata ? JSON.stringify(metadata) : undefined}
-          style={{ minHeight: 320 }}
-        />
+        <div ref={container} style={{ minHeight: 320 }} />
       )}
     </>
   );
