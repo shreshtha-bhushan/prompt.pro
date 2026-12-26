@@ -1301,7 +1301,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // Projects and blocks belong to the account and are saved on the server first; ticks and
 // the current project stay on this device.
 //
-// Storage: promptDb.contextBlocks [{ id, title, content, projectId, active, createdAt, pending? }]
+// Storage: promptDb.contextBlocks [{ id, title, content, projectId, active, createdAt, source?, pending? }]
 //          projects, currentProjectId
 //          contextMeta { ownerId, checkedAt, failed }  whose data this is, and the last refresh
 //          parkedContext { ownerId, blocks }  unsaved blocks of an account that signed out
@@ -1319,6 +1319,7 @@ const OLD_EXAMPLE_BLOCKS = {
 const CONTEXT_ERRORS = {
   PROJECT_GONE: 'That project no longer exists. Choose another.',
   SIGNED_OUT: 'Sign in to use projects.',
+  ACCOUNT_CHANGED: "You've switched accounts. Select the text again to save it.",
   OFFLINE: "Couldn't save. Check your connection and try again.",
   REFUSED: "PromptPro couldn't accept this. Shorten it and try again.",
   BUSY: 'Too many changes at once. Try again in a minute.'
@@ -1425,6 +1426,7 @@ function withContext(change = () => {}) {
       userId: s.contextMeta.ownerId,
       checkedAt: s.contextMeta.checkedAt,
       state: {
+        accountId: s.contextMeta.ownerId,
         projects: s.projects,
         currentProjectId: s.currentProjectId,
         blocks: s.promptDb.contextBlocks,
@@ -1476,7 +1478,8 @@ const saveBlockAction = (b) => ({
   id: b.id,
   title: String(b.title || '').trim().slice(0, 200) || 'Context',
   content: b.content,
-  projectId: b.projectId ?? null
+  projectId: b.projectId ?? null,
+  source: b.source ?? null
 });
 
 /** Sends the blocks that exist only on this device. False when one did not get through. */
@@ -1600,13 +1603,16 @@ const ContextStore = {
     });
   },
 
-  async saveBlock({ id, title, content, projectId = null }) {
+  async saveBlock({ id, title, content, projectId = null, source, active, forAccount }) {
     const text = String(content || '').trim();
     if (!text) return contextError('INVALID', 'Add some text first.');
     if (text.length > CONTEXT_MAX_CONTENT) return contextError('INVALID', 'Context can be up to 20,000 characters.');
     return inContextQueue(async () => {
       await ensureNoOldBlocks();
       const { userId, state } = await withContext();
+      // Checked here, in this save's own turn: the account may change while it waits in the queue.
+      // null means "asked while signed out"; the popup leaves it out.
+      if (forAccount !== undefined && forAccount !== userId) return contextError('ACCOUNT_CHANGED');
       const old = id && state.blocks.find((b) => b.id === id || b.oldId === id);
       const block = {
         id: old?.id || (isUuid(id) ? id : crypto.randomUUID()),
@@ -1614,7 +1620,8 @@ const ContextStore = {
         content: text,
         // Signed out there are no projects
         projectId: userId ? projectId || null : null,
-        createdAt: old?.createdAt || new Date().toISOString()
+        createdAt: old?.createdAt || new Date().toISOString(),
+        source: old?.source ?? source ?? null // where it first came from
       };
 
       const { data, code } = await callContextApi(userId, saveBlockAction(block));
@@ -1631,7 +1638,8 @@ const ContextStore = {
         const index = blocks.findIndex((b) => b.id === block.id);
         const now = blocks[index];
         const moved = !now || (now.projectId ?? null) !== block.projectId;
-        block.active = moved ? !!block.projectId : !!now.active;
+        if (typeof active === 'boolean') block.active = active;
+        else block.active = moved ? !!block.projectId : !!now.active;
         if (now) blocks[index] = block;
         else blocks.push(block);
       });

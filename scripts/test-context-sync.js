@@ -11,6 +11,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 const B = (n, title, projectId = null, more = {}) => ({ id: uuid(n), title, content: `${title} text`, projectId, createdAt: `2026-01-0${n % 9 + 1}T00:00:00Z`, ...more });
 const db = (contextBlocks) => ({ history: [], library: [], historyLimit: 50, contextBlocks });
 const ACME = { id: uuid(100), name: 'Acme Co', createdAt: '2026-01-01T00:00:00Z' };
+const SOURCE = { site: 'claude', url: 'https://claude.ai/chat/abc' };
 
 /** Starts signed in as user_1 unless `who` is null. */
 function start({ accounts, blocks, who = 'user_1', cookie = null, refresh, ...store } = {}) {
@@ -383,6 +384,98 @@ const tests = {
     await s.send('CONTEXT_SET_PROJECT', { id: uuid(7), site: 'popup' });
     await s.settle();
     assert.strictEqual(s.events.length, 0);
+  },
+  async 'a saved block carries its source to the server and back'() {
+    const s = start({ blocks: [] });
+    const res = await s.send('CONTEXT_SAVE_BLOCK', { title: 'From chat', content: 'x', projectId: null, source: SOURCE });
+    assert.deepStrictEqual(plain(res.state.blocks[0].source), SOURCE);
+    assert.deepStrictEqual(s.cloud.of('user_1').blocks[0].source, SOURCE);
+    delete s.store.promptDb; // another device
+    assert.deepStrictEqual((await s.refresh()).blocks[0].source, SOURCE);
+  },
+  async 'editing a block keeps its source'() {
+    const s = start({ accounts: { user_1: { projects: [], blocks: [B(1, 'Voice', null, { source: SOURCE })] } }, blocks: [B(1, 'Voice', null, { source: SOURCE })] });
+    const res = await s.send('CONTEXT_SAVE_BLOCK', { id: uuid(1), title: 'Voice', content: 'edited', projectId: null });
+    assert.deepStrictEqual(plain(res.state.blocks[0].source), SOURCE);
+    assert.deepStrictEqual(s.writes()[0].source, SOURCE); // so that one deleted elsewhere keeps it when saved again
+  },
+  async 'a block saved signed out keeps its source and tick after it uploads'() {
+    const s = start({ who: null, blocks: [] });
+    const res = await s.send('CONTEXT_SAVE_BLOCK', { title: 'Note', content: 'x', projectId: null, source: SOURCE, active: true, forAccount: null });
+    assert.deepStrictEqual([res.ok, res.state.accountId, res.state.blocks[0].active], [true, null, true]);
+    await s.signIn('user_1');
+    assert.deepStrictEqual(s.cloud.of('user_1').blocks[0].source, SOURCE);
+    const [block] = (await s.refresh()).blocks;
+    assert.deepStrictEqual([block.source, block.active, block.pending], [SOURCE, true, undefined]);
+  },
+  async 'active: false saves an unticked block in a project, and it stays unticked after a refresh'() {
+    const s = start({ accounts: { user_1: { projects: [ACME], blocks: [] } }, blocks: [], projects: [ACME] });
+    const res = await s.send('CONTEXT_SAVE_BLOCK', { title: 'In', content: 'x', projectId: ACME.id, active: false });
+    assert.strictEqual(res.state.blocks[0].active, false);
+    await s.refresh();
+    assert.deepStrictEqual(await s.ticks(), { In: false });
+  },
+  async 'active: true saves a ticked block in "All projects"'() {
+    const s = start({ blocks: [] });
+    const res = await s.send('CONTEXT_SAVE_BLOCK', { title: 'Out', content: 'x', projectId: null, active: true });
+    assert.strictEqual(res.state.blocks[0].active, true);
+    await s.refresh();
+    assert.deepStrictEqual(await s.ticks(), { Out: true });
+  },
+  async 'without active, the tick follows the project as before'() {
+    const s = start({ accounts: { user_1: { projects: [ACME], blocks: [] } }, blocks: [], projects: [ACME] });
+    await s.send('CONTEXT_SAVE_BLOCK', { title: 'In', content: 'x', projectId: ACME.id });
+    await s.send('CONTEXT_SAVE_BLOCK', { title: 'Out', content: 'x', projectId: null });
+    assert.deepStrictEqual(await s.ticks(), { In: true, Out: false });
+  },
+  async 'saving again after a lost answer leaves one block, with the newer text'() {
+    const s = start({ blocks: [] });
+    const payload = { id: uuid(8), title: 'Voice', content: 'first', projectId: null, source: SOURCE, active: true, forAccount: 'user_1' };
+    s.cloud.hook = async (call) => { s.cloud.hook = null; await s.cloud.server(call); throw new Error('answer lost'); };
+    assert.strictEqual((await s.send('CONTEXT_SAVE_BLOCK', payload)).code, 'OFFLINE');
+    const res = await s.send('CONTEXT_SAVE_BLOCK', { ...payload, content: 'newer' });
+    assert.deepStrictEqual(res.state.blocks.map((b) => [b.content, b.active]), [['newer', true]]);
+    assert.deepStrictEqual(s.cloud.of('user_1').blocks.map((b) => [b.content, b.source]), [['newer', SOURCE]]);
+  },
+  async 'a save that is out while another account signs in is stored in neither device copy nor the new account'() {
+    const s = start({ blocks: [] });
+    let release; const gate = new Promise((r) => { release = r; });
+    s.cloud.hook = (call) => (call.body?.action === 'saveBlock' ? gate : null);
+    const saving = s.send('CONTEXT_SAVE_BLOCK', { title: 'Private', content: 'x', projectId: null, source: SOURCE, forAccount: 'user_1' });
+    await tick(); await s.signIn('user_2'); release();
+    assert.strictEqual((await saving).ok, false);
+    await s.settle();
+    assert.deepStrictEqual([(await s.state()).blocks, s.cloud.of('user_2').blocks], [[], []]);
+    assert(!JSON.stringify(s.store).includes('Private'));
+  },
+  async 'a save made for one account is refused with ACCOUNT_CHANGED once another is signed in, or none is'() {
+    for (const [who, forAccount] of [['user_2', 'user_1'], [null, 'user_1'], ['user_2', null]]) {
+      const s = start({ who, blocks: [] });
+      const res = await s.send('CONTEXT_SAVE_BLOCK', { title: 'Private', content: 'x', projectId: null, forAccount });
+      assert.deepStrictEqual([res.ok, res.code, res.message], [false, 'ACCOUNT_CHANGED', "You've switched accounts. Select the text again to save it."]);
+      assert.strictEqual(s.writes().length, 0);
+      assert(!JSON.stringify(s.store).includes('Private'));
+    }
+    const s = start({ blocks: [] });
+    assert.strictEqual((await s.state()).accountId, 'user_1');
+    // Asked for while another change is still on its way: the check belongs to the save's own turn
+    let release; const gate = new Promise((r) => { release = r; });
+    s.cloud.hook = () => gate;
+    const first = s.send('CONTEXT_SAVE_BLOCK', { title: 'First', content: 'x', projectId: null });
+    const second = s.send('CONTEXT_SAVE_BLOCK', { title: 'Private', content: 'x', projectId: null, forAccount: 'user_1' });
+    await tick(); await s.signIn('user_2'); s.cloud.hook = null; release();
+    await first;
+    assert.strictEqual((await second).code, 'ACCOUNT_CHANGED');
+    await s.settle();
+    assert.strictEqual(s.cloud.of('user_2').blocks.length, 0);
+  },
+  async 'Upgrade sends no source'() {
+    const s = start({ blocks: [] });
+    s.cloud.hook = (call) => (call.url.endsWith('/api/upgrade') ? { status: 500, body: {} } : null);
+    await s.send('UPGRADE_PROMPT', { text: 'write a launch plan', contextBlocks: [{ ...B(1, 'Voice'), source: SOURCE }] });
+    const call = s.calls.find((c) => c.url.endsWith('/api/upgrade'));
+    assert.deepStrictEqual(call.body.contextBlocks, [{ title: 'Voice', content: 'Voice text' }]);
+    assert.doesNotMatch(JSON.stringify(call.body), /claude\.ai/);
   },
   async 'bad input is refused before it is sent'() {
     const s = start({ blocks: [] });

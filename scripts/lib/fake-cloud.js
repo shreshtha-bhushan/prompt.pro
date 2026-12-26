@@ -26,7 +26,8 @@ function cloud(accounts = {}) {
     if (a.action === 'saveBlock') {
       if (a.projectId && !mine.projects.some((p) => p.id === a.projectId)) return { status: 409, body: { code: 'PROJECT_GONE' } };
       assert.match(a.id, UUID); assert(a.title && a.content);
-      put(mine.blocks, { id: a.id, title: a.title, content: a.content, projectId: a.projectId });
+      const isNew = !mine.blocks.some((b) => b.id === a.id); // the source is written on create only
+      put(mine.blocks, { id: a.id, title: a.title, content: a.content, projectId: a.projectId, ...(isNew ? { source: a.source ?? null } : {}) });
     }
     if (a.action === 'deleteProject') { mine.projects = mine.projects.filter((p) => p.id !== a.id); mine.blocks = mine.blocks.filter((b) => b.projectId !== a.id); }
     if (a.action === 'deleteBlock') mine.blocks = mine.blocks.filter((b) => b.id !== a.id);
