@@ -266,9 +266,11 @@ html[data-theme="light"] .promptpro-btn:hover,
   color: #e2e8f0;
 }
 
+/* The Shadow DOM host ignores the mouse, so each panel turns clicks back on */
 .promptpro-popover--visible {
   opacity: 1;
   visibility: visible;
+  pointer-events: auto;
   transform: translateY(0) scale(1);
 }
 
@@ -1216,6 +1218,7 @@ html.light .promptpro-btn:hover,
   transform: translateY(0);
   opacity: 1;
   visibility: visible;
+  pointer-events: auto;
 }
 
 .promptpro-slash-menu__item {

@@ -3502,6 +3502,8 @@
         slashMenu = document.createElement('div');
         slashMenu.id = 'promptpro-slash-menu';
         slashMenu.className = 'promptpro-slash-menu';
+        // Keep focus in the message box: picking an item needs the cursor position
+        slashMenu.addEventListener('mousedown', (e) => e.preventDefault());
         const shadow = ensurePromptProHost();
         if (shadow) {
           shadow.appendChild(slashMenu);
