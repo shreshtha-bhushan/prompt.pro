@@ -280,6 +280,58 @@
   const VOICE_SELECTOR = 'button[data-testid*="speech" i], button[data-testid*="mic" i], button[data-testid*="voice" i], button[aria-label*="dictat" i], button[aria-label*="voice" i], button[aria-label*="microphone" i], button[aria-label*="record" i], button[aria-label^="stop" i]';
   const COMPOSER_MAX_DEPTH = 12;
 
+  /**
+   * document.querySelectorAll(selector), kept up to date from what changed on the page.
+   * Scanning every element again is too slow for each key press: a long chat has tens of
+   * thousands. The selector may only test the element itself (no combinators, no :has()),
+   * and `attributes` must name every attribute it reads.
+   */
+  function liveQuery(selector, attributes) {
+    const MAX_PENDING = 500; // more changes than this: scan again, which also frees the records
+    let list = null;
+    let pending = [];
+    const observer = new MutationObserver(queue);
+
+    function queue(records) {
+      if (!list) return;
+      if (pending.length + records.length <= MAX_PENDING) {
+        pending.push(...records);
+        return;
+      }
+      observer.disconnect();
+      list = null;
+      pending = [];
+    }
+
+    function applyPending() {
+      const found = new Set(list);
+      for (const record of pending) {
+        if (record.type === 'attributes') found.add(record.target);
+        for (const node of record.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          found.add(node);
+          for (const el of node.querySelectorAll(selector)) found.add(el);
+        }
+      }
+      pending = [];
+      list = [...found].filter((el) => el.matches(selector) && document.contains(el))
+        .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    }
+
+    return () => {
+      queue(observer.takeRecords()); // changes made just now, before the observer was told
+      if (!list) {
+        observer.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: attributes });
+        list = [...document.querySelectorAll(selector)];
+      } else if (pending.length) {
+        applyPending();
+      }
+      return list;
+    };
+  }
+
+  const findEditors = liveQuery(EDITOR_SELECTOR, ['id', 'class', 'contenteditable', 'role']);
+
   function isVisible(el) {
     if (!el || !el.isConnected) return false;
     if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true })) return false;
@@ -330,7 +382,7 @@
     let best = null;
     let bestScore = 0;
     let bestTop = -Infinity;
-    for (const el of document.querySelectorAll(EDITOR_SELECTOR)) {
+    for (const el of findEditors()) {
       if (el.parentElement?.closest('[contenteditable="true"]')) continue;
       if (el.closest('aside, nav, [data-testid*="sidebar"]') || el.closest(OWN_UI_SELECTOR)) continue;
       if (!isVisible(el)) continue;
@@ -625,7 +677,7 @@
       }
 
       // Every step below looks for an editor in the page or in a shadow root: with neither, stop
-      if (!document.querySelector(EDITOR_SELECTOR) && findShadowRoots(document).length === 0) return null;
+      if (findEditors().length === 0 && findShadowRoots(document).length === 0) return null;
 
       // 2. Query within composer context first using anchor-relative hierarchy
       // This is especially crucial for ChatGPT Projects where the composer has no <form>
