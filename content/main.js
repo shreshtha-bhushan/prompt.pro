@@ -182,29 +182,74 @@
   // ═══════════════════════════════════════════════════════════
 
   function shadowQuery(root, selector) {
-    try {
-      const direct = root.querySelector?.(selector);
-      if (direct) return direct;
-    } catch { /* invalid selector in this context */ }
-    return _walk(root, selector);
+    return queryIn(root, selector) || queryShadowRoots(findShadowRoots(root), selector);
   }
 
-  function _walk(node, selector) {
-    if (node.shadowRoot) {
-      try {
-        const found = node.shadowRoot.querySelector(selector);
-        if (found) return found;
-      } catch { /* */ }
-      for (const child of node.shadowRoot.children) {
-        const deep = _walk(child, selector);
-        if (deep) return deep;
-      }
-    }
-    for (const child of node.children || []) {
-      const deep = _walk(child, selector);
-      if (deep) return deep;
+  function queryIn(root, selector) {
+    try {
+      return root.querySelector?.(selector) || null;
+    } catch { /* invalid selector in this context */ }
+    return null;
+  }
+
+  function queryShadowRoots(roots, selector) {
+    for (const shadow of roots) {
+      const found = queryIn(shadow, selector);
+      if (found) return found;
     }
     return null;
+  }
+
+  // While the button is being placed, the same lookups are made several times. Only we can change
+  // the page in the middle of that, so what was not found is not searched for again.
+  let lookupMemo = null; // { roots, misses } during one attempt, otherwise null
+
+  /** The first selector that matches anywhere wins; for each one the page comes before shadow roots. */
+  function shadowQueryChain(selectors) {
+    if (!lookupMemo) return searchChain(selectors, findShadowRoots);
+    const key = selectors.join(',');
+    if (lookupMemo.misses.has(key)) return null;
+    const el = searchChain(selectors, (root) => (lookupMemo.roots ||= findShadowRoots(root)));
+    if (!el) lookupMemo.misses.add(key);
+    return el;
+  }
+
+  function searchChain(selectors, shadowRootsOf) {
+    const first = queryIn(document, selectors[0]);
+    if (first) return first;
+    // Usually nothing matches: find that out with one pass over the page, not one per selector
+    let inPage = true;
+    try {
+      inPage = !!document.querySelector(selectors.join(','));
+    } catch { /* one of them is not supported: try each */ }
+    const roots = shadowRootsOf(document);
+    if (!inPage && roots.length === 0) return null;
+    for (const selector of selectors) {
+      const el = (inPage && queryIn(document, selector)) || queryShadowRoots(roots, selector);
+      if (el) return el;
+    }
+    return null;
+  }
+
+  /**
+   * Open shadow roots under a node, outer ones first. A flat scan, because this looks at
+   * every element of the page: a long chat has tens of thousands.
+   */
+  function findShadowRoots(node, found = []) {
+    if (node.id === 'promptpro-host') return found; // our own panel is never part of the site
+    if (node.shadowRoot) {
+      found.push(node.shadowRoot);
+      findShadowRoots(node.shadowRoot, found);
+    }
+    const all = node.getElementsByTagName ? node.getElementsByTagName('*') : node.querySelectorAll('*');
+    for (let i = 0, n = all.length; i < n; i++) {
+      const shadow = all[i].shadowRoot;
+      if (shadow && all[i].id !== 'promptpro-host') {
+        found.push(shadow);
+        findShadowRoots(shadow, found);
+      }
+    }
+    return found;
   }
 
   /**
@@ -247,6 +292,62 @@
   const SEND_SELECTOR = 'button[data-testid="send-button"], button[data-testid="fruitjuice-send-button"], button[data-testid*="send" i], button[aria-label^="send" i], button[type="submit"]';
   const VOICE_SELECTOR = 'button[data-testid*="speech" i], button[data-testid*="mic" i], button[data-testid*="voice" i], button[aria-label*="dictat" i], button[aria-label*="voice" i], button[aria-label*="microphone" i], button[aria-label*="record" i], button[aria-label^="stop" i]';
   const COMPOSER_MAX_DEPTH = 12;
+
+  /**
+   * document.querySelectorAll(selector), kept up to date from what changed on the page.
+   * Scanning every element again is too slow for each key press: a long chat has tens of
+   * thousands. The selector may only test the element itself (no combinators, no :has()),
+   * and `attributes` must name every attribute it reads.
+   */
+  function liveQuery(selector, attributes) {
+    const MAX_PENDING = 500; // more changes than this: scan again, which also frees the records
+    let list = null;
+    let pending = [];
+    const observer = new MutationObserver(queue);
+
+    function queue(records) {
+      if (!list) return;
+      if (pending.length + records.length <= MAX_PENDING) {
+        pending.push(...records);
+        return;
+      }
+      observer.disconnect();
+      list = null;
+      pending = [];
+    }
+
+    function applyPending() {
+      const found = new Set(list);
+      for (const record of pending) {
+        if (record.type === 'attributes') found.add(record.target);
+        for (const node of record.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          found.add(node);
+          for (const el of node.querySelectorAll(selector)) found.add(el);
+        }
+      }
+      pending = [];
+      list = [...found].filter((el) => el.matches(selector) && document.contains(el))
+        .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    }
+
+    return () => {
+      queue(observer.takeRecords()); // changes made just now, before the observer was told
+      if (!list) {
+        observer.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: attributes });
+        list = [...document.querySelectorAll(selector)];
+      } else if (pending.length) {
+        applyPending();
+      }
+      return list;
+    };
+  }
+
+  const findEditors = liveQuery(EDITOR_SELECTOR, ['id', 'class', 'contenteditable', 'role']);
+
+  // Everything ClaudeAdapter's older lookup can match, including all of its selectors.input
+  const CLAUDE_FALLBACK_SELECTOR = 'div.ProseMirror, .ProseMirror, [data-placeholder*="Write" i], [aria-label*="Write" i], div[contenteditable="true"][data-placeholder], div[contenteditable]:not([contenteditable="false"]), div[contenteditable="plaintext-only"], [contenteditable]:not([contenteditable="false"]), div[role="textbox"], textarea';
+  const findClaudeFallbacks = liveQuery(CLAUDE_FALLBACK_SELECTOR, ['class', 'data-placeholder', 'aria-label', 'contenteditable', 'role']);
 
   function isVisible(el) {
     if (!el || !el.isConnected) return false;
@@ -298,7 +399,7 @@
     let best = null;
     let bestScore = 0;
     let bestTop = -Infinity;
-    for (const el of document.querySelectorAll(EDITOR_SELECTOR)) {
+    for (const el of findEditors()) {
       if (el.parentElement?.closest('[contenteditable="true"]')) continue;
       if (el.closest('aside, nav, [data-testid*="sidebar"]') || el.closest(OWN_UI_SELECTOR)) continue;
       if (!isVisible(el)) continue;
@@ -531,11 +632,7 @@
     }
 
     _query(selectorChain) {
-      for (const sel of selectorChain) {
-        const el = shadowQuery(document, sel);
-        if (el) return el;
-      }
-      return null;
+      return shadowQueryChain(selectorChain);
     }
   }
 
@@ -595,6 +692,9 @@
           return active;
         }
       }
+
+      // Every step below looks for an editor in the page or in a shadow root: with neither, stop
+      if (findEditors().length === 0 && findShadowRoots(document).length === 0) return null;
 
       // 2. Query within composer context first using anchor-relative hierarchy
       // This is especially crucial for ChatGPT Projects where the composer has no <form>
@@ -791,6 +891,9 @@
         }
       }
 
+      // Every step below looks for one of these in the page or in a shadow root: with neither, stop
+      if (findClaudeFallbacks().length === 0 && findShadowRoots(document).length === 0) return null;
+
       // 2. Query within composer context first using anchor-relative hierarchy
       const btn = document.getElementById(IDS.BTN);
       const composer = findClosestComposer(btn);
@@ -803,9 +906,7 @@
 
       // 3. Fallback: Query within <main> element, preferring bottom-most editor (to avoid message history edit boxes)
       const main = document.querySelector('main, [role="main"]') || document.body;
-      const editors = main.querySelectorAll(
-        'div.ProseMirror, .ProseMirror, [data-placeholder*="Write" i], [aria-label*="Write" i], div[contenteditable="true"][data-placeholder], div[contenteditable]:not([contenteditable="false"]), div[contenteditable="plaintext-only"], [contenteditable]:not([contenteditable="false"]), div[role="textbox"], textarea'
-      );
+      const editors = main.querySelectorAll(CLAUDE_FALLBACK_SELECTOR);
       for (let i = editors.length - 1; i >= 0; i--) {
         const el = editors[i];
         if (!el.closest('aside, [data-testid*="sidebar"], nav')) {
@@ -2651,6 +2752,7 @@
 
     // A leftover button that failed the check above would block the new one
     document.querySelectorAll('.promptpro-container').forEach((el) => el.remove());
+    lookupMemo?.misses.clear(); // rules such as :last-child can match once ours is gone
 
     const container = createUIElements(adapter);
     let placed = false;
@@ -4023,6 +4125,15 @@
     }
 
     _attemptInject() {
+      lookupMemo = { roots: null, misses: new Set() };
+      try {
+        this._tryInject();
+      } finally {
+        lookupMemo = null;
+      }
+    }
+
+    _tryInject() {
       if (isInjected(this.adapter)) {
         this.injectRetryCount = 0;
         return;
