@@ -64,7 +64,7 @@ export interface UpgradeDeps {
   isAdmin: () => Promise<boolean>;
   /** Null means "could not load", never "new user" */
   loadProfile: () => Promise<UpgradeProfile | null>;
-  /** Whether the customer has any paid plan. storedTier is only a hint about which to ask for first. */
+  /** Whether the customer has any paid plan. storedTier only decides how to ask, never the answer. */
   checkWhopAccess: (whopCustomerId: string, storedTier: PlanTier) => Promise<boolean>;
   downgradeProfile: (whopCustomerId: string) => Promise<unknown>;
   rpc: (

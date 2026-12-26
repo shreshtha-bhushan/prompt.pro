@@ -31,7 +31,7 @@ export function upgradeDeps(
       }
     },
     loadProfile: () => ensureProfile(userId),
-    checkWhopAccess: (customerId) => checkWhopAccess(customerId),
+    checkWhopAccess: (customerId, storedTier) => checkWhopAccess(customerId, storedTier),
     downgradeProfile: async (customerId) => {
       const { error } = await supabase
         .from("profiles")
