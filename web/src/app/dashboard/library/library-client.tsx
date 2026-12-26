@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useState, useEffect, useCallback, useMemo } from "react"
+import { takeServerAnswer } from "@/lib/server-answer"
 import { createClerkSupabaseClient } from "@/lib/supabase/client"
 import {
   BookOpen,
@@ -63,9 +64,11 @@ function isContextNote(item: any) {
 export function LibraryClient({
   userId,
   clerkToken,
+  initialSnippets,
 }: {
   userId: string
   clerkToken: string | null
+  initialSnippets: Promise<any[] | null>
 }) {
   const supabase = useMemo(
     () => createClerkSupabaseClient(clerkToken),
@@ -86,11 +89,15 @@ export function LibraryClient({
 
   const fetchSnippets = useCallback(async () => {
     setLoading(true)
-    const { data } = await supabase
-      .from("snippets")
-      .select("*")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
+    let data = await takeServerAnswer(initialSnippets)
+    if (!data) {
+      const result = await supabase
+        .from("snippets")
+        .select("*")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+      data = result.data
+    }
 
     if (data && data.length > 0) {
       setSnippets(data)
@@ -131,7 +138,7 @@ export function LibraryClient({
       ])
     }
     setLoading(false)
-  }, [supabase, userId])
+  }, [supabase, userId, initialSnippets])
 
   useEffect(() => {
     fetchSnippets()
