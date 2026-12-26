@@ -13,10 +13,11 @@
 
 import { z } from "zod";
 import type { OpenRouterRequest, OpenRouterResult } from "../openrouter.ts";
-import { getV4Model, promptLengthForTokens, sizeMaxTokensForInput } from "../models.ts";
+import { promptLengthForTokens, sizeMaxTokensForInput } from "../models.ts";
 import {
   SHARED_REQUEST_DEADLINE_MS,
   createUsageRecord,
+  engineModel,
   resolveHostAdapter,
   summarizeUsage,
   type EngineInput,
@@ -76,7 +77,7 @@ export async function runQuickV4(
   input: EngineInput,
   callModel: EngineCallModelFn
 ): Promise<QuickV4Result> {
-  const model = getV4Model("analyzer");
+  const model = engineModel(input);
   const hostAdapter = resolveHostAdapter(input.site);
   const contextBlocks = input.contextBlocks ?? [];
   const deadlineMs = input.deadlineMs ?? SHARED_REQUEST_DEADLINE_MS;
@@ -268,7 +269,6 @@ export async function runQuickV4(
       failures: validation.failures,
       deadlineAt,
       callModel,
-      model,
     });
     steps.push(repair.usage);
     if (repair.modelResult.ok) {

@@ -28,7 +28,12 @@ import { optimizeSchema } from "@/lib/validations/api";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
 import { resolveRequestId, logPrefix } from "@/lib/request-id";
 import type { OpenRouterResult } from "@/lib/openrouter";
-import { getModelForMode, promptLengthForTokens, sizeMaxTokensForInput } from "@/lib/models";
+import {
+  estimateTokens,
+  promptLengthForTokens,
+  sizeMaxTokensForInput,
+  type ModelSlot,
+} from "@/lib/models";
 import { createUsageRecord, formatUsageLog, summarizeUsage } from "@/lib/engine/types";
 
 export const dynamic = "force-dynamic";
@@ -104,11 +109,18 @@ export async function POST(request: NextRequest) {
 
   // ── 5. Plan check, credit reservation, model call, settle or refund ──
   const reply = await runMeteredUpgrade(
-    { userId, requestId, input: parseResult.data, mode, startedAt },
+    {
+      userId,
+      requestId,
+      input: parseResult.data,
+      inputTokens: estimateTokens(prompt),
+      mode,
+      startedAt,
+    },
     {
       ...upgradeDeps(userId, lp),
-      runModel: async (deadlineAt) => {
-        const res = await runOptimization(prompt, mode, requestId, deadlineAt);
+      runModel: async (deadlineAt, slot) => {
+        const res = await runOptimization(prompt, mode, requestId, deadlineAt, slot);
         if (!res.ok) return res;
 
         const usageStep = createUsageRecord({
@@ -165,10 +177,9 @@ async function runOptimization(
   prompt: string,
   mode: OptimizationMode,
   requestId: string,
-  deadlineAt: number
+  deadlineAt: number,
+  slot: ModelSlot
 ): Promise<OpenRouterResult> {
-  const selectedModel = getModelForMode(mode);
-
   const systemPrompt = `You are PromptPro, an elite prompt engineering AI. Your job is to rewrite and optimize the user's input prompt into a high-performance, production-ready prompt.
 
 Mode [${mode.toUpperCase()}]:
@@ -188,9 +199,9 @@ SECURITY & EXECUTION RULES:
 
   const userContent = `<user_input_prompt>\n${prompt}\n</user_input_prompt>`;
 
-  return modelCaller(deadlineAt)(
+  return modelCaller(deadlineAt, slot)(
     {
-      model: selectedModel,
+      model: slot.model,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userContent },

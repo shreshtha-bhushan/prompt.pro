@@ -40,6 +40,20 @@ const UPSTASH_TIMEOUT_MS = 1_500;
 const UPSTASH_COOLDOWN_MS = 60_000;
 let upstashDownUntil = 0;
 
+/**
+ * Vercel adds the connection name (STORAGE_) to the names of the current store. It goes
+ * first because the plain KV_ names can still belong to an older, archived store.
+ */
+export function redisCredentials(env: Record<string, string | undefined> = process.env) {
+  const pairs = [
+    [env.STORAGE_KV_REST_API_URL, env.STORAGE_KV_REST_API_TOKEN],
+    [env.UPSTASH_REDIS_REST_URL, env.UPSTASH_REDIS_REST_TOKEN],
+    [env.KV_REST_API_URL, env.KV_REST_API_TOKEN],
+  ];
+  const [url, token] = pairs.find(([u, t]) => u && t) ?? [];
+  return { url, token };
+}
+
 function memoryFallback(type: RateLimitType, identifier: string): RateLimitResult {
   const cfg = LIMITS[type];
   return checkInMemoryLimit(`${type}:${identifier}`, cfg.max, cfg.windowMs);
@@ -71,8 +85,7 @@ export async function rateLimit(
   type: RateLimitType,
   identifier: string
 ): Promise<RateLimitResult> {
-  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+  const { url, token } = redisCredentials();
 
   if (!url || !token) {
     if (!warnedMissingEnv) {

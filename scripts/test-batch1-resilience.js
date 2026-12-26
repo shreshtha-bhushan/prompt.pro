@@ -124,7 +124,7 @@ const upgradeRoute = fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8')
 // the request's deadline and the fallback model
 const upgradeDeps = fs.readFileSync('web/src/lib/upgrade-deps.ts', 'utf8');
 const IMPORTS_MODEL_CALLER = /import \{[^}]*\bmodelCaller\b[^}]*\} from "@\/lib\/upgrade-deps"/;
-const modelCallerUsesClient = /export function modelCaller\([\s\S]*?\bcallOpenRouter\(payload, requestId,/.test(upgradeDeps);
+const modelCallerUsesClient = /export function modelCaller\([\s\S]*?\bcallOpenRouter\(\{ ...payload, ...slotCallLimits\(slot, payload.max_tokens\) \}, requestId,/.test(upgradeDeps);
 
 check(
   'upgrade/route.ts: imports resolveRequestId',
@@ -148,7 +148,7 @@ check(
 
 check(
   'upgrade/route.ts: calls models through callOpenRouter, not an inline fetch',
-  upgradeRoute.includes('modelCaller(deadlineAt)') && modelCallerUsesClient && !upgradeRoute.includes('openrouter.ai/api/v1/chat/completions')
+  upgradeRoute.includes('modelCaller(deadlineAt, slot)') && modelCallerUsesClient && !upgradeRoute.includes('openrouter.ai/api/v1/chat/completions')
 );
 
 check(
@@ -182,7 +182,7 @@ check(
 
 check(
   'optimize/route.ts: calls models through callOpenRouter, not an inline fetch',
-  optimizeRoute.includes('modelCaller(deadlineAt)') && modelCallerUsesClient && !optimizeRoute.includes('openrouter.ai/api/v1/chat/completions')
+  optimizeRoute.includes('modelCaller(deadlineAt, slot)') && modelCallerUsesClient && !optimizeRoute.includes('openrouter.ai/api/v1/chat/completions')
 );
 
 const analytics = optimizeRoute.split('getPostHogClient().capture(')[1]?.split('shutdownPosthog()')[0] ?? '';

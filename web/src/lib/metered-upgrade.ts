@@ -14,6 +14,7 @@
 
 import { createHash } from "node:crypto";
 import { CREDIT_COSTS, canUseMode, type OptimizationMode, type PlanTier } from "./plans.ts";
+import { getModelSlot, type ModelSlot } from "./models.ts";
 import { withTimeout } from "./timeout.ts";
 import { resolveActiveTier } from "./whop-gate.ts";
 
@@ -65,7 +66,7 @@ export interface UpgradeDeps {
     params: Record<string, unknown>,
     timeoutMs: number
   ) => PromiseLike<{ data: any; error: { message?: string } | null }>;
-  runModel: (deadlineAt: number) => Promise<ModelOutcome>;
+  runModel: (deadlineAt: number, slot: ModelSlot) => Promise<ModelOutcome>;
   log?: (msg: string) => void;
   logError?: (msg: string, err?: unknown) => void;
   sleep?: (ms: number) => Promise<void>;
@@ -76,6 +77,8 @@ export interface UpgradeOptions {
   requestId: string;
   /** Everything that determines the result; guards against reusing a request ID */
   input: unknown;
+  /** Estimated size of the prompt and its context, checked against the plan's limit */
+  inputTokens: number;
   mode: OptimizationMode;
   startedAt: number;
 }
@@ -181,6 +184,18 @@ export async function runMeteredUpgrade(
         ? "Your subscription is no longer active. Quick mode is still available on the Free plan."
         : `The selected optimization mode requires ${needed} tier.`,
       { requiredTier: mode === "max" ? "max" : "plus", currentTier: tier }
+    );
+  }
+
+  const slot = getModelSlot(tier, mode);
+  if (options.inputTokens > slot.maxInputTokens) {
+    const n = (value: number) => value.toLocaleString("en-US");
+    return fail(
+      413,
+      "PROMPT_TOO_LONG",
+      "prompt_too_long",
+      `This prompt and its context are too long for this mode on your plan (about ${n(options.inputTokens)} tokens, limit ${n(slot.maxInputTokens)}). Shorten the prompt or turn off some context blocks. You have not been charged.`,
+      { inputTokens: options.inputTokens, maxInputTokens: slot.maxInputTokens }
     );
   }
 
@@ -332,7 +347,7 @@ export async function runMeteredUpgrade(
   let outcome: ModelOutcome;
   try {
     // The model code keeps to the deadline itself; the extra second is a backstop
-    outcome = await withTimeout(deps.runModel(deadlineAt), timeLeft() + 1_000, "upgrade");
+    outcome = await withTimeout(deps.runModel(deadlineAt, slot), timeLeft() + 1_000, "upgrade");
   } catch (err) {
     logError("Upgrade threw:", err);
     outcome = {

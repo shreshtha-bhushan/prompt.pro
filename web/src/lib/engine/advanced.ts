@@ -2,8 +2,8 @@
  * PromptPro V4 Engine — Advanced Mode Pipeline
  *
  * Multi-step pipeline with shared deadline and single repair:
- *   protect → analyze (Haiku/analyzer) → validate TaskSpec
- *   → plan (deterministic) → compile (Sonnet/compiler)
+ *   protect → analyze → validate TaskSpec
+ *   → plan (deterministic) → compile
  *   → validate output → [optional 1 repair call if time permits]
  *   → restore byte-for-byte
  *
@@ -12,10 +12,11 @@
  */
 
 import type { OpenRouterResult } from "../openrouter.ts";
-import { getV4Model, promptLengthForTokens, sizeMaxTokensForInput } from "../models.ts";
+import { promptLengthForTokens, sizeMaxTokensForInput } from "../models.ts";
 import {
   SHARED_REQUEST_DEADLINE_MS,
   createUsageRecord,
+  engineModel,
   resolveHostAdapter,
   summarizeUsage,
   type ContextBlock,
@@ -137,7 +138,7 @@ export async function runAnalyzeStep(params: {
   callModel: EngineCallModelFn;
 }): Promise<AnalyzeStepResult | AnalyzeStepError> {
   const { input, protectedPrompt, contextBlocks, deadlineAt, callModel } = params;
-  const analyzerModel = getV4Model("analyzer");
+  const analyzerModel = engineModel(input);
   const messages = buildAnalyzeMessages({
     protectedText: protectedPrompt.protectedText,
     contextBlocks,
@@ -260,7 +261,7 @@ export async function runCompileStep(params: {
     callModel,
   } = params;
 
-  const compilerModel = getV4Model("compiler");
+  const compilerModel = engineModel(input);
   const messages = buildCompileMessages({
     protectedText: protectedPrompt.protectedText,
     taskSpec,
@@ -328,8 +329,6 @@ export async function runRepairStep(params: {
   failures: ValidationFailure[];
   deadlineAt: number;
   callModel: EngineCallModelFn;
-  /** Defaults to the compiler model; Quick repairs with its own cheaper model */
-  model?: string;
 }): Promise<CompileStepOutput> {
   const {
     input,
@@ -344,7 +343,7 @@ export async function runRepairStep(params: {
     callModel,
   } = params;
 
-  const compilerModel = params.model ?? getV4Model("compiler");
+  const compilerModel = engineModel(input);
   const messages = buildRepairMessages({
     protectedText: protectedPrompt.protectedText,
     taskSpec,
@@ -404,7 +403,7 @@ export async function runAdvancedV4(
   input: EngineInput,
   callModel: EngineCallModelFn
 ): Promise<AdvancedV4Result> {
-  const compilerModel = getV4Model("compiler");
+  const compilerModel = engineModel(input);
   const hostAdapter = resolveHostAdapter(input.site);
   const contextBlocks = input.contextBlocks ?? [];
   const startTime = Date.now();

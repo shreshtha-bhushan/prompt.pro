@@ -255,6 +255,39 @@ export const FIELD_RULES: readonly FieldRule[] = [
   },
 ];
 
+/**
+ * Things people describe because they do not know the name. The description is
+ * specific enough on its own, so no field match is needed.
+ */
+const NAME_RULES: ReadonlyArray<{ name: string; detect: RegExp }> = [
+  {
+    name: "bottom sheet",
+    detect: /\b(pop-?up|panel|menu|window|card|box|drawer)\b[^.\n]{0,40}\bfrom the bottom\b/i,
+  },
+  {
+    name: "hit area",
+    detect:
+      /\b(button|icon|link|checkbox|toggle|control)s?\b[^.\n]{0,40}\b(easier|hard(?:er)?|difficult|tricky)\s+to\s+(tap|click|press)\b|\b(easier|hard(?:er)?|difficult|tricky)\s+to\s+(tap|click|press)\b[^.\n]{0,40}\b(button|icon|link|checkbox|toggle|control)s?\b/i,
+  },
+  {
+    name: "toast notification",
+    detect: /\b(message|notification|pop-?up|alert)\b[^.\n]{0,40}\b(disappears?|fades? (?:away|out)|goes away)\b/i,
+  },
+  {
+    name: "skeleton loading state",
+    detect: /\b(gr[ae]y|blank|placeholder)\s+(boxes|shapes|blocks|bars|lines)\b[^.\n]{0,40}\bload(?:s|ing)?\b/i,
+  },
+  {
+    name: "sticky header",
+    detect:
+      /\b(header|menu|nav\w*|top bar)\b[^.\n]{0,40}\b(stays?|stuck|visible|fixed)\b[^.\n]{0,40}\bscroll\w*/i,
+  },
+  {
+    name: "infinite scroll",
+    detect: /\b(load|show)(?:s|ing)?\s+more\b[^.\n]{0,40}\bscroll\w*/i,
+  },
+];
+
 /** Prompts that ask for plain language must not receive jargon. */
 const PLAIN_LANGUAGE =
   /\b(simple (?:words|terms|language)|plain (?:english|language)|beginners?|eli5|like i'?m (?:five|5)|non-?technical|no jargon|for (?:a )?(?:kids?|child(?:ren)?))\b/i;
@@ -262,6 +295,12 @@ const PLAIN_LANGUAGE =
 export function findVocabularyHints(protectedText: string): VocabularyHint[] {
   if (!protectedText || PLAIN_LANGUAGE.test(protectedText)) return [];
   const hints: VocabularyHint[] = [];
+  const lower = protectedText.toLowerCase();
+  for (const { name, detect } of NAME_RULES) {
+    if (lower.includes(name) || !detect.test(protectedText)) continue;
+    hints.push({ field: "interface design", quality: "standard name for what is described", terms: [name] });
+    if (hints.length >= MAX_VOCABULARY_HINTS) return hints;
+  }
   for (const rule of FIELD_RULES) {
     if (!rule.detect.test(protectedText) || rule.skip?.test(protectedText)) continue;
     for (const q of rule.qualities) {

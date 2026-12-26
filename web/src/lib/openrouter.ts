@@ -19,7 +19,7 @@ export interface OpenRouterRequest {
   messages: Array<{ role: string; content: string }>;
   temperature?: number;
   max_tokens?: number;
-  reasoning?: { enabled: boolean } | { effort: "none" | "low" | "medium" | "high" };
+  reasoning?: { enabled: boolean } | { effort: "none" | "minimal" | "low" | "medium" | "high" };
 }
 
 export interface OpenRouterUsage {
@@ -122,10 +122,12 @@ export async function callOpenRouter(
   console.warn(
     `[openrouter] [${requestId}] ${payload.model} failed (${result.code}), trying ${fallbackModel}`
   );
-  const second = await callModel({ ...payload, model: fallbackModel }, requestId, {
-    ...config,
-    maxRetries: 0,
-  });
+  // The thinking level was chosen for the first model; the second may not accept it
+  const second = await callModel(
+    { ...payload, model: fallbackModel, reasoning: undefined },
+    requestId,
+    { ...config, maxRetries: 0 }
+  );
   return second.ok ? second : result;
 }
 
@@ -147,7 +149,8 @@ async function callModel(
   }
 
   const rc: RetryConfig = { ...DEFAULT_RETRY_CONFIG, ...config };
-  const reasoningSettings = getReasoningSettings(payload.model);
+  const reasoningSettings =
+    payload.reasoning === undefined ? getReasoningSettings(payload.model) : null;
   let lastError: OpenRouterError | null = null;
 
   for (let attempt = 0; attempt <= rc.maxRetries; attempt++) {

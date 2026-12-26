@@ -25,6 +25,12 @@ const HITS: Array<[string, string]> = [
   ["Landing page with warm colours", "analogous palette"],
   ["Extract the invoice data as JSON", "permitted values for each field"],
   ["Write a persuasive essay on school uniforms", "answered counterargument"],
+  ["Add a popup that slides up from the bottom with share options", "bottom sheet"],
+  ["The close button is hard to tap on phones", "hit area"],
+  ["Show a small message that disappears after saving", "toast notification"],
+  ["Show grey boxes while the list is loading", "skeleton loading state"],
+  ["Keep the menu bar stuck to the top when I scroll", "sticky header"],
+  ["Load more posts as I scroll down", "infinite scroll"],
 ];
 
 const MISSES = [
@@ -39,6 +45,10 @@ const MISSES = [
   "Outline the plot of a novel about growth",
   "Write a function that parses JSON",
   "Plan a calm weekend with warm food",
+  "Summarize the report from the bottom section up",
+  "Why is it hard to press olives at home?",
+  "Write a story about a message that nobody answers",
+  "Add a bottom sheet that slides up from the bottom",
 ];
 
 describe("precise vocabulary hints", () => {

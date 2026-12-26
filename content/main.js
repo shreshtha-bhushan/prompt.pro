@@ -2418,11 +2418,12 @@
       if (requestId !== previewRequestId) return;
 
       // Never silently replace auth/credits/tier/rate-limit errors with local fallback
-      if (result && [401, 402, 403, 429].includes(result.status)) {
+      if (result && [401, 402, 403, 413, 429].includes(result.status)) {
         const badgeLabels = {
           401: 'Sign In Required',
           402: 'Out of Credits',
           403: 'Plan Required',
+          413: 'Too Long',
           429: 'Rate Limited'
         };
         showPreviewError(result.message || 'Optimization unavailable. Please check your account and try again.', badgeLabels[result.status] || 'Error');
@@ -2883,7 +2884,7 @@
       // The preview was refreshed meanwhile (new tone, strategy or prompt)
       if (requestId !== previewRequestId || !STATE.currentRewrite) return;
 
-      if (result && [401, 402, 403, 429].includes(result.status)) {
+      if (result && [401, 402, 403, 413, 429].includes(result.status)) {
         if (summaryTextEl) {
           summaryTextEl.textContent = result.message || 'Refinement unavailable.';
         }

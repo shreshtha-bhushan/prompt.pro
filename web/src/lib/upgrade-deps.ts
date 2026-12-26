@@ -7,7 +7,7 @@ import { NextResponse } from "next/server";
 import { checkWhopAccess, ensureProfile } from "./entitlement";
 import type { UpgradeDeps, UpgradeReply } from "./metered-upgrade";
 import { callOpenRouter, type OpenRouterRequest } from "./openrouter";
-import { getFallbackModel } from "./models";
+import { getFallbackModel, slotCallLimits, type ModelSlot } from "./models";
 import { getRole } from "./roles";
 import { getAdminClient } from "./supabase/admin";
 
@@ -49,14 +49,14 @@ export function upgradeDeps(
   };
 }
 
-/** Model calls that stop at the request's deadline and may use a second model. */
-export function modelCaller(deadlineAt: number) {
+/** Model calls that keep to the plan's limits and the request's deadline, and may use a second model. */
+export function modelCaller(deadlineAt: number, slot: ModelSlot) {
   return (
     payload: OpenRouterRequest,
     requestId: string,
     config: { maxRetries?: number; timeoutMs?: number } = {}
   ) =>
-    callOpenRouter(payload, requestId, {
+    callOpenRouter({ ...payload, ...slotCallLimits(slot, payload.max_tokens) }, requestId, {
       ...config,
       deadlineAt,
       fallbackModel: getFallbackModel(payload.model),

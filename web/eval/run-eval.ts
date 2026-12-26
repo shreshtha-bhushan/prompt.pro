@@ -26,9 +26,10 @@ import { z } from "zod";
 import { callOpenRouter } from "../src/lib/openrouter.ts";
 import {
   DEFAULT_MAX_TOKENS,
+  EVAL_JUDGE_MODEL,
   estimateModelCostUsd,
   getModelForMode,
-  getV4Model,
+  getModelOverride,
 } from "../src/lib/models.ts";
 import { protectPrompt, restoreProtected } from "../src/lib/engine/protect.ts";
 import { validateOutput } from "../src/lib/engine/validate.ts";
@@ -278,8 +279,8 @@ async function main(): Promise<void> {
   const cases = loadCases();
 
   const optimizerModel = getModelForMode("quick");
-  const targetModel = getV4Model("compiler");
-  const judgeModel = getV4Model("ranker");
+  const targetModel = getModelForMode("advanced");
+  const judgeModel = getModelOverride() ?? EVAL_JUDGE_MODEL;
 
   if (optimizerModel === targetModel && targetModel === judgeModel) {
     console.log(

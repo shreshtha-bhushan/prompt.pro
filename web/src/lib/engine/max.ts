@@ -6,7 +6,7 @@
  *   → 3 compiler candidates in PARALLEL (direct, structured, strict_fidelity)
  *   → deterministic validate each candidate
  *   → [if 0 valid and time permits: 1 repair call on closest candidate]
- *   → [if 2-3 valid and time permits: blind rank by ranker model (distinct from compiler)]
+ *   → [if 2-3 valid and time permits: blind rank]
  *   → restore byte-for-byte
  *
  * Pure orchestration with dependency-injected `callModel` for deterministic
@@ -14,10 +14,10 @@
  */
 
 import { z } from "zod";
-import { getV4Model } from "../models.ts";
 import {
   SHARED_REQUEST_DEADLINE_MS,
   createUsageRecord,
+  engineModel,
   resolveHostAdapter,
   summarizeUsage,
   type EngineInput,
@@ -109,8 +109,9 @@ export async function runMaxV4(
   callModel: EngineCallModelFn,
   options?: { shuffle?: (n: number) => number[] }
 ): Promise<MaxV4Result> {
-  const compilerModel = getV4Model("compiler");
-  const rankerModel = getV4Model("ranker");
+  const compilerModel = engineModel(input);
+  // One model wrote every candidate, so it has no rival to favour when it ranks them
+  const rankerModel = compilerModel;
   const hostAdapter = resolveHostAdapter(input.site);
   const contextBlocks = input.contextBlocks ?? [];
   const startTime = Date.now();
@@ -396,7 +397,7 @@ export async function runMaxV4(
     };
   }
 
-  // 7. Two or three valid candidates — blind rank with a different model if time permits
+  // 7. Two or three valid candidates — blind rank if time permits
   if (remainingBudgetMs(deadlineAt) < MIN_RANK_BUDGET_MS) {
     // Pick most concise valid candidate as deterministic fallback (never rewards bloat)
     const fallback = [...validCandidates].sort(
