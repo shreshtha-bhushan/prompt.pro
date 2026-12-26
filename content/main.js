@@ -624,6 +624,9 @@
         }
       }
 
+      // Every step below looks for an editor in the page or in a shadow root: with neither, stop
+      if (!document.querySelector(EDITOR_SELECTOR) && findShadowRoots(document).length === 0) return null;
+
       // 2. Query within composer context first using anchor-relative hierarchy
       // This is especially crucial for ChatGPT Projects where the composer has no <form>
       const btn = document.getElementById(IDS.BTN);
