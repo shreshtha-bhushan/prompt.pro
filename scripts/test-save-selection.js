@@ -162,13 +162,18 @@ const everywhere = {
       const box = document.querySelector('#c [contenteditable="true"]');
       window.addEventListener('keydown', () => box.focus(), true);
       document.addEventListener('keyup', () => setTimeout(() => box.focus(), 0), true); // and once more, late
-      for (const type of ['keydown', 'keypress', 'input', 'paste', 'copy', 'cut', 'compositionstart', 'compositionupdate', 'compositionend']) document.addEventListener(type, () => { (window.__leaked ||= []).push(type); });
+      // Every event Chrome has a handler for, and the ones that have none
+      const types = new Set(['textInput', 'compositionstart', 'compositionupdate', 'compositionend', 'beforeinput', 'focusin', 'focusout', 'DOMActivate', 'editcontext', 'textupdate']);
+      for (let o of [window, document, document.body, document.createElement('textarea')]) for (; o; o = Object.getPrototypeOf(o)) for (const k of Object.getOwnPropertyNames(o)) if (/^on[a-z]/.test(k)) types.add(k.slice(2));
+      window.__leaked = {};
+      for (const type of types) document.addEventListener(type, (e) => { if (e.target.id === 'promptpro-host') (window.__leaked[type] ||= []).push(e.data || ''); });
     });
     await p.field('title').click(); await p.page.keyboard.press('Control+A');
     await p.page.keyboard.type('Big \\ news'); await p.page.waitForTimeout(100);
     await p.page.keyboard.press('Control+A'); await p.page.keyboard.press('Control+C');
     await p.field('text').click(); await p.page.keyboard.press('Control+End');
     await p.page.keyboard.press('Enter'); await p.page.keyboard.press('Control+V');
+    await p.page.keyboard.press('Shift+Home'); await p.page.keyboard.press('Control+X'); await p.page.keyboard.press('Control+V');
     await p.page.waitForTimeout(100);
     assert.strictEqual(await p.field('title').inputValue(), 'Big \\ news');
     await p.field('title').click(); await p.page.keyboard.press('End');
@@ -179,7 +184,10 @@ const everywhere = {
     assert.strictEqual(await p.field('title').inputValue(), 'Big \\ news\u65e5\u672c');
     assert.strictEqual(await p.field('text').inputValue(), `${REPLY}\nBig \\ news`);
     assert.strictEqual(await p.text(), '');
-    assert.strictEqual(await p.page.evaluate(() => window.__leaked), undefined);
+    // What a click ends with, and where the pointer and focus are, hold no text
+    const harmless = /^(DOMActivate$|pointer(raw|up|move|over|out|enter|leave)|mouse(move|over|out|enter|leave)|focus)/;
+    const leaked = await p.page.evaluate(() => window.__leaked);
+    assert.deepStrictEqual(Object.entries(leaked).filter(([type]) => !harmless.test(type)), []);
     assert.strictEqual(await p.page.locator('.promptpro-slash-menu').count(), 0);
   }],
 };
@@ -486,6 +494,19 @@ const chatgpt = {
     assert(seen > 5 && behind > 0, `${seen} ${behind}`); // clamped above the box while the text still shows
     assert.strictEqual(await p.button.isVisible(), false); // all of the text is behind the box or lower
     await scroll(300); assert.strictEqual(await p.button.isVisible(), true);
+  }],
+  'text in a panel beside the message box gets its button below it': [{ change: (h) => chatPage('left:320px;width:640px')(h).replace('id="c"', 'id="c" style="position:fixed;bottom:200px;left:300px;margin:0"').replace('</main>', `<p id="side" style="position:absolute;left:980px;top:570px;width:280px;margin:0">${LINES[1]}</p><p id="under" style="position:absolute;left:780px;top:570px;margin:0">${LINES[0]}</p></main>`) }, async (p) => {
+    const box = await p.page.locator('#c').boundingBox();
+    await p.select('#side');
+    const text = await p.page.locator('#side').boundingBox(); const b = await p.button.boundingBox();
+    assert(text.y > box.y && text.x > box.x + box.width, 'the text is beside the box, below its top');
+    assert(b && b.y >= text.y + text.height, JSON.stringify(b));
+    // Over the box's own buttons, right of the text field, it would still be in the way
+    const hidden = await p.page.locator('#under').boundingBox();
+    assert(hidden.x + hidden.width < box.x + box.width);
+    await p.page.evaluate(() => getSelection().selectAllChildren(document.getElementById('under')));
+    await p.page.keyboard.press('Shift'); await p.page.waitForTimeout(150);
+    assert.strictEqual(await p.button.isVisible(), false);
   }],
 };
 

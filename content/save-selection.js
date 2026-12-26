@@ -42,8 +42,11 @@
 
   const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 
-  /** Once per page. close() hides the button and the form; onOpen tells the caller the form opens. */
-  function start({ siteId, getInput, panelRoot, toast, isDark, onOpen = () => {} }) {
+  /**
+   * Once per page. close() hides the button and the form; onOpen tells the caller the form opens.
+   * getBox() returns the place of the whole message box, around the text field.
+   */
+  function start({ siteId, getInput, getBox, panelRoot, toast, isDark, onOpen = () => {} }) {
     let picked = null; // the selection beside the button: { text, url, range, end, byKeyboard }
     let form = null; // the open form: { id, account, source, projectId, active, problem, busy, … }
     let state = null; // the worker's last answer to GET_CONTEXT
@@ -159,17 +162,24 @@
 
     /** Below the end of the selection, because ChatGPT puts its own button above the start. */
     function placeButton() {
-      const end = picked?.end.getBoundingClientRect();
-      const all = picked?.range.getBoundingClientRect();
-      const box = picked && getInput()?.getBoundingClientRect();
-      // The text can scroll behind the message box: the button stays above it, or goes with the text
-      const floor = box?.height && box.bottom > 0 ? Math.min(box.top - GAP * 2, window.innerHeight) : window.innerHeight;
-      button.hidden = !picked || all.bottom < 0 || all.top > floor || floor < BUTTON_HEIGHT + GAP * 2;
+      button.hidden = !picked; // it has a width only while it shows
+      if (!picked) return;
+      const end = picked.end.getBoundingClientRect();
+      const all = picked.range.getBoundingClientRect();
+      const width = button.offsetWidth;
+      const left = clamp(end.right, GAP, window.innerWidth - width - GAP);
+      const field = getInput()?.getBoundingClientRect();
+      const box = field?.height && field.bottom > 0 ? getBox() : null;
+      // The text can scroll behind the message box: the button stays above it, or goes with the
+      // text. A panel beside the box is not behind it.
+      const overBox = box && left < box.right && left + width > box.left;
+      const floor = overBox ? Math.min(field.top - GAP * 2, window.innerHeight) : window.innerHeight;
+      button.hidden = all.bottom < 0 || all.top > floor || floor < BUTTON_HEIGHT + GAP * 2;
       if (button.hidden) return;
       let top = end.bottom + GAP;
       if (top + BUTTON_HEIGHT + GAP > floor) top = Math.min(end.top - GAP, floor - GAP) - BUTTON_HEIGHT;
       button.style.top = `${Math.max(GAP, top)}px`;
-      button.style.left = `${clamp(end.right, GAP, window.innerWidth - button.offsetWidth - GAP)}px`;
+      button.style.left = `${left}px`;
     }
 
     function hideButton() {
@@ -375,7 +385,7 @@
       if (form && !root.contains(e.relatedTarget) && Date.now() - typedAt < 500) e.composedPath()[0].focus();
     });
     // Keep the site's own shortcuts, paste handling and "click outside" rules away from us
-    for (const type of ['keydown', 'keyup', 'keypress', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend', 'copy', 'cut', 'paste', 'pointerdown', 'mousedown', 'mouseup', 'click']) {
+    for (const type of ['keydown', 'keyup', 'keypress', 'beforeinput', 'textInput', 'input', 'compositionstart', 'compositionupdate', 'compositionend', 'beforecopy', 'beforecut', 'beforepaste', 'copy', 'cut', 'paste', 'pointerdown', 'mousedown', 'mouseup', 'click']) {
       root.addEventListener(type, (e) => e.stopPropagation());
     }
 

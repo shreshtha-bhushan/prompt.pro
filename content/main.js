@@ -1731,6 +1731,7 @@
     saver ??= globalThis.PromptProSaveSelection?.start({
       siteId: adapter.siteId,
       getInput: () => cachedQuery(adapter, 'input'),
+      getBox: () => getComposerRect(cachedQuery(adapter, 'input')),
       panelRoot: () => ensurePromptProHost() || document.body,
       toast: showToast,
       isDark: isDarkPage,
@@ -1763,6 +1764,14 @@
     ctx.fillRect(0, 0, 1, 1);
     const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
     return r * 0.299 + g * 0.587 + b * 0.114 > 128;
+  }
+
+  /** The rounded box around the message field, which our menu and buttons are placed by. */
+  function getComposerRect(input) {
+    for (let el = input, i = 0; el && el !== document.body && i < 10; el = el.parentElement, i++) {
+      if (parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 12) return el.getBoundingClientRect();
+    }
+    return (input.closest('form') || input).getBoundingClientRect();
   }
 
   function createUIElements(adapter) {
@@ -3608,14 +3617,6 @@
           sel.addRange(range);
         }
         insertTextAtCursor(newText);
-      }
-
-      /** The rounded box around the message field, which the menu lines up with. */
-      function getComposerRect(input) {
-        for (let el = input, i = 0; el && el !== document.body && i < 10; el = el.parentElement, i++) {
-          if (parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 12) return el.getBoundingClientRect();
-        }
-        return (input.closest('form') || input).getBoundingClientRect();
       }
 
       function positionSlashMenu(input) {
