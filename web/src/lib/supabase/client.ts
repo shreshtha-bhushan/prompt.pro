@@ -40,3 +40,12 @@ export function createClerkSupabaseClient(clerkToken: string | null): SupabaseCl
 
   return _cachedClient
 }
+
+/** A client that asks for the token on every request, for pages that stay open longer than a token lives. */
+export function createFreshTokenClient(getToken: () => Promise<string | null>): SupabaseClient {
+  return createSupabaseClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co',
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-key',
+    { accessToken: getToken }
+  )
+}
