@@ -345,6 +345,10 @@
 
   const findEditors = liveQuery(EDITOR_SELECTOR, ['id', 'class', 'contenteditable', 'role']);
 
+  // Everything ClaudeAdapter's older lookup can match, including all of its selectors.input
+  const CLAUDE_FALLBACK_SELECTOR = 'div.ProseMirror, .ProseMirror, [data-placeholder*="Write" i], [aria-label*="Write" i], div[contenteditable="true"][data-placeholder], div[contenteditable]:not([contenteditable="false"]), div[contenteditable="plaintext-only"], [contenteditable]:not([contenteditable="false"]), div[role="textbox"], textarea';
+  const findClaudeFallbacks = liveQuery(CLAUDE_FALLBACK_SELECTOR, ['class', 'data-placeholder', 'aria-label', 'contenteditable', 'role']);
+
   function isVisible(el) {
     if (!el || !el.isConnected) return false;
     if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true })) return false;
@@ -887,6 +891,9 @@
         }
       }
 
+      // Every step below looks for one of these in the page or in a shadow root: with neither, stop
+      if (findClaudeFallbacks().length === 0 && findShadowRoots(document).length === 0) return null;
+
       // 2. Query within composer context first using anchor-relative hierarchy
       const btn = document.getElementById(IDS.BTN);
       const composer = findClosestComposer(btn);
@@ -900,7 +907,7 @@
       // 3. Fallback: Query within <main> element, preferring bottom-most editor (to avoid message history edit boxes)
       const main = document.querySelector('main, [role="main"]') || document.body;
       const editors = main.querySelectorAll(
-        'div.ProseMirror, .ProseMirror, [data-placeholder*="Write" i], [aria-label*="Write" i], div[contenteditable="true"][data-placeholder], div[contenteditable]:not([contenteditable="false"]), div[contenteditable="plaintext-only"], [contenteditable]:not([contenteditable="false"]), div[role="textbox"], textarea'
+        CLAUDE_FALLBACK_SELECTOR
       );
       for (let i = editors.length - 1; i >= 0; i--) {
         const el = editors[i];
