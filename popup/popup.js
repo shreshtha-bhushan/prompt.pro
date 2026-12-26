@@ -499,12 +499,19 @@
       ...localOnlyLibrary
     ];
 
+    // The cloud does not store whether a block is on, so this device's setting wins.
+    // Read it from promptDb, not localDb: the user may have switched one during the push.
+    const contextNow = promptDb?.contextBlocks || [];
+    const isActiveHere = (c) =>
+      (contextNow.find(l => l.id === c.id)
+        || contextNow.find(l => l.title === c.title && l.content === c.content))?.active;
+
     const mergedContext = [
       ...(cloudData.contextBlocks || []).map(c => ({
         id: c.id,
         title: c.title,
         content: c.content,
-        active: c.active
+        active: isActiveHere(c) ?? c.active
       })),
       ...localOnlyContext
     ];
