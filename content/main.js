@@ -190,6 +190,7 @@
   }
 
   function _walk(node, selector) {
+    if (node.id === 'promptpro-host') return null; // our own panel is never part of the site
     if (node.shadowRoot) {
       try {
         const found = node.shadowRoot.querySelector(selector);
