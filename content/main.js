@@ -200,8 +200,8 @@
     return null;
   }
 
-  // While the button is being placed, the same lookups are made several times. The page cannot
-  // change in the middle of that, so what was not found is not searched for again.
+  // While the button is being placed, the same lookups are made several times. Only we can change
+  // the page in the middle of that, so what was not found is not searched for again.
   let lookupMemo = null; // { roots, misses } during one attempt, otherwise null
 
   /** The first selector that matches anywhere wins; for each one the page comes before shadow roots. */
@@ -906,9 +906,7 @@
 
       // 3. Fallback: Query within <main> element, preferring bottom-most editor (to avoid message history edit boxes)
       const main = document.querySelector('main, [role="main"]') || document.body;
-      const editors = main.querySelectorAll(
-        CLAUDE_FALLBACK_SELECTOR
-      );
+      const editors = main.querySelectorAll(CLAUDE_FALLBACK_SELECTOR);
       for (let i = editors.length - 1; i >= 0; i--) {
         const el = editors[i];
         if (!el.closest('aside, [data-testid*="sidebar"], nav')) {
@@ -2754,6 +2752,7 @@
 
     // A leftover button that failed the check above would block the new one
     document.querySelectorAll('.promptpro-container').forEach((el) => el.remove());
+    lookupMemo?.misses.clear(); // rules such as :last-child can match once ours is gone
 
     const container = createUIElements(adapter);
     let placed = false;
