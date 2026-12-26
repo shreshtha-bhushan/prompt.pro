@@ -1199,42 +1199,55 @@ html.light .promptpro-btn:hover,
   text-overflow: ellipsis;
 }
 
-/* ── Backslash menu: context blocks and saved prompts ── */
+/* ── Backslash menu: context blocks and saved prompts ──
+   The Rewrite Preview's glass, with the popup's headings, prompt rows and icons. */
 
 .promptpro-slash-menu {
-  --pp-menu-bg: #2f2f2f;
-  --pp-menu-text: #ececec;
-  --pp-menu-muted: #a8a8a8;
-  --pp-menu-border: rgba(255, 255, 255, 0.12);
+  --pp-menu-bg: rgba(20, 20, 26, 0.85);
+  --pp-menu-title: #ffffff;
+  --pp-menu-text: rgba(255, 255, 255, 0.68);
+  --pp-menu-label: #8e8e93;
+  --pp-menu-border: rgba(255, 255, 255, 0.14);
   --pp-menu-active: rgba(255, 255, 255, 0.1);
+  --pp-menu-edge: rgba(255, 255, 255, 0.15);
+  --pp-menu-ring: rgba(255, 255, 255, 0.05);
+  --pp-menu-shadow: rgba(0, 0, 0, 0.65);
   position: fixed;
   z-index: 2147483647;
   box-sizing: border-box;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 6px;
+  padding: 8px;
   background: var(--pp-menu-bg);
-  color: var(--pp-menu-text);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
   border: 1px solid var(--pp-menu-border);
   border-radius: 16px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 14px;
+  box-shadow: 0 24px 50px -10px var(--pp-menu-shadow),
+              0 0 0 1px var(--pp-menu-ring),
+              inset 0 1px 1px var(--pp-menu-edge);
+  color: var(--pp-menu-text);
+  font-family: var(--pp-font-sans);
+  font-size: 12.5px;
   line-height: 20px;
   opacity: 0;
   visibility: hidden;
-  transform: translateY(4px);
-  transition: opacity 120ms ease-out, transform 120ms ease-out;
-  scrollbar-width: thin;
-  scrollbar-color: var(--pp-menu-border) transparent;
+  transform: translateY(8px) scale(0.98);
+  transform-origin: bottom center;
+  transition: opacity 160ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* The same glass in white, for light pages */
 .promptpro-slash-menu--light {
-  --pp-menu-bg: #ffffff;
-  --pp-menu-text: #0d0d0d;
-  --pp-menu-muted: #6b6b6b;
-  --pp-menu-border: rgba(0, 0, 0, 0.12);
+  --pp-menu-bg: rgba(255, 255, 255, 0.88);
+  --pp-menu-title: #1c1c1e;
+  --pp-menu-text: rgba(0, 0, 0, 0.62);
+  --pp-menu-label: #6e6e73;
+  --pp-menu-border: rgba(0, 0, 0, 0.1);
   --pp-menu-active: rgba(0, 0, 0, 0.06);
+  --pp-menu-edge: rgba(255, 255, 255, 0.9);
+  --pp-menu-ring: rgba(0, 0, 0, 0.03);
+  --pp-menu-shadow: rgba(0, 0, 0, 0.22);
 }
 
 .promptpro-slash-menu--visible {
@@ -1244,21 +1257,28 @@ html.light .promptpro-btn:hover,
   transform: none;
 }
 
+.promptpro-slash-menu::-webkit-scrollbar { width: 6px; }
+.promptpro-slash-menu::-webkit-scrollbar-track { background: transparent; margin: 12px 0; }
+.promptpro-slash-menu::-webkit-scrollbar-thumb { background: var(--pp-menu-border); border-radius: 4px; }
+
 .promptpro-slash-menu__category {
-  padding: 8px 10px 4px;
-  font-size: 12px;
+  padding: 8px 12px 4px;
+  font-size: 11px;
+  font-weight: 500;
   line-height: 16px;
-  color: var(--pp-menu-muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pp-menu-label);
 }
 
 .promptpro-slash-menu__item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 10px;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
   cursor: pointer;
-  scroll-margin: 6px;
+  scroll-margin: 8px;
 }
 
 .promptpro-slash-menu__item--active {
@@ -1267,7 +1287,11 @@ html.light .promptpro-btn:hover,
 
 .promptpro-slash-menu__item-icon {
   flex: none;
-  color: var(--pp-menu-muted);
+  color: var(--pp-menu-label);
+}
+
+.promptpro-slash-menu__item--active .promptpro-slash-menu__item-icon {
+  color: var(--pp-menu-title);
 }
 
 .promptpro-slash-menu__item-title,
@@ -1280,17 +1304,19 @@ html.light .promptpro-btn:hover,
 .promptpro-slash-menu__item-title {
   flex: 0 1 auto;
   max-width: 65%;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--pp-menu-title);
 }
 
 .promptpro-slash-menu__item-preview {
   flex: 1 1 0;
   min-width: 0;
-  color: var(--pp-menu-muted);
 }
 
 .promptpro-slash-menu__empty {
-  padding: 10px;
-  color: var(--pp-menu-muted);
+  padding: 8px 12px;
 }
 
 @media (prefers-reduced-motion: reduce) {

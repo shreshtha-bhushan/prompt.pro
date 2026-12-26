@@ -3502,9 +3502,10 @@
 
       // ── Backslash menu ──
       // PromptPro uses '\' because '/' belongs to ChatGPT's and Claude's own menus.
+      // Same icons as the popup's Library and Context tabs
       const SLASH_ICONS = {
-        library: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/>',
-        context: '<path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/>'
+        library: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+        context: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>'
       };
 
       /** Markdown markers and line breaks make a one-line label unreadable. */
@@ -3663,7 +3664,7 @@
           const el = document.createElement('div');
           el.className = 'promptpro-slash-menu__item';
           el.setAttribute('role', 'option');
-          el.innerHTML = `<svg class="promptpro-slash-menu__item-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SLASH_ICONS[item.type]}</svg><span class="promptpro-slash-menu__item-title"></span><span class="promptpro-slash-menu__item-preview"></span>`;
+          el.innerHTML = `<svg class="promptpro-slash-menu__item-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SLASH_ICONS[item.type]}</svg><span class="promptpro-slash-menu__item-title"></span><span class="promptpro-slash-menu__item-preview"></span>`;
           el.querySelector('.promptpro-slash-menu__item-title').textContent = item.title;
           el.querySelector('.promptpro-slash-menu__item-preview').textContent = item.plain.slice(0, 160);
           // mousemove, not mouseenter: scrolling with the arrow keys must not move the selection

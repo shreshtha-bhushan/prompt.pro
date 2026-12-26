@@ -259,7 +259,7 @@ const REWRITE = 'Write a warm welcome email for new chess club members.';
       await ui.page.waitForTimeout(300);
       const menu = await ui.page.locator('#promptpro-slash-menu').boundingBox();
       const box = await ui.page.locator('#c').boundingBox();
-      const texts = (selector) => ui.page.locator(`.promptpro-slash-menu__${selector}`).allInnerTexts();
+      const texts = (selector) => ui.page.locator(`.promptpro-slash-menu__${selector}`).allTextContents();
       const titles = await texts('item-title');
       return {
         'both sections': (await texts('category')).join() === 'Context blocks,Saved prompts',
