@@ -188,6 +188,13 @@ export function shouldDisableReasoning(model: string): boolean {
   return MODELS_WITH_REASONING_DISABLED.has(model);
 }
 
+/** Models whose providers accept a JSON schema (checked 2026-12-26). Others may refuse the request. */
+const STRICT_JSON_MODELS: ReadonlySet<string> = new Set([EMBER, "openai/gpt-6-luna"]);
+
+export function supportsStrictJson(model: string): boolean {
+  return STRICT_JSON_MODELS.has(model);
+}
+
 /**
  * How much a model may reason, and how many tokens that needs on top of the answer.
  * OpenRouter counts reasoning against `max_tokens`, so without this a short limit is

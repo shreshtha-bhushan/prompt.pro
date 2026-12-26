@@ -1,0 +1,75 @@
+{
+  "coding-02": {
+    "prompt": "Debug why this error happens in my Express route handler:\nTypeError: Cannot read properties of undefined (reading 'id')\n    at getUser (src/routes/users.ts:14:22)\n    at Layer.handle [as handle_request] (node_modules/express/lib/router/layer.js:95:5)\nKeep the existing HTTP 404 response.",
+    "reply": {
+      "taskSpec": {
+        "taskType": "analysis",
+        "complexity": "standard",
+        "constraints": [
+          "lines=3",
+          "format=stacktrace",
+          "HTTP 404 response"
+        ]
+      },
+      "compiledPrompt": "Debug why this error happens in my Express route handler: [[PP_1 | pasted_data | format=stacktrace | lines=3]]. Keep the existing HTTP 404 response."
+    }
+  },
+  "long-sql": {
+    "prompt": "Review this SQL and tell me why the monthly report is slow and sometimes counts orders twice. Postgres 16, the orders table has 40 million rows and customers has 2 million.\n```sql\nSELECT c.region, date_trunc('month', o.created_at) AS m,\n       count(*) AS orders, sum(o.total_cents) / 100.0 AS revenue\nFROM orders o\nLEFT JOIN customers c ON c.id = o.customer_id\nLEFT JOIN refunds r ON r.order_id = o.id\nWHERE o.status <> 'cancelled' AND o.created_at > now() - interval '13 months'\nGROUP BY 1, 2\nORDER BY 2 DESC, 4 DESC;\n```\nAn order can have several refunds. Keep the 13 month window and the same column names, because https://bi.example.com/reports/42 reads them. We cannot add a new table or change the refunds table, but we can add up to 2 indexes as long as they are built without locking writes. The report has to finish in under 5 seconds. Show the corrected query first, then the indexes, then explain in no more than 6 short bullet points why each change helps. Do not use materialized views. Say what you would check in the EXPLAIN output to prove it.",
+    "reply": {
+      "taskSpec": {
+        "taskType": "analysis",
+        "complexity": "standard",
+        "constraints": [
+          "Postgres 16",
+          "orders table 40 million rows",
+          "customers table 2 million rows",
+          "keep 13 month window",
+          "same column names",
+          "[[PP_2 | url | lines=1]] reads them",
+          "order can have several refunds",
+          "cannot add new table",
+          "cannot change refunds table",
+          "up to 2 indexes",
+          "indexes built without locking writes",
+          "report finish in under 5 seconds",
+          "show corrected query first",
+          "show indexes then",
+          "explain in no more than 6 short bullet points",
+          "why each change helps",
+          "do not use materialized views",
+          "say what you would check in EXPLAIN output to prove it"
+        ]
+      },
+      "compiledPrompt": "Review the SQL query below. The monthly report is slow and sometimes counts orders twice. The orders table has 40 million rows and customers has 2 million. Keep the 13 month window and the same column names because [[PP_2 | url | lines=1]] reads them. An order can have several refunds. Do not add a new table or change the refunds table. Add up to 2 indexes built without locking writes. The report must finish in under 5 seconds. Provide the corrected query first, then the indexes, then up to 6 short bullet points explaining why each change helps. Do not use materialized views. State what to check in the EXPLAIN output to prove the fix."
+    }
+  },
+  "long-support": {
+    "prompt": "We are moving our customer support emails from a shared inbox to a ticket system and I need a plan for the team. There are 9 agents in 2 time zones, London and Toronto. We get about 1200 emails a week, and 35% of them are about refunds. The current average first reply time is 14 hours and we want it to be under 4 hours by the end of March. Agents must keep access to old emails for at least 24 months because of our audit rules. We cannot stop support for more than 1 hour during the move, and it must not happen on a Monday or on the last 3 days of a month. The budget is 6000 for setup and 450 a month after that. Do not recommend a specific product, just say what the system has to be able to do. Our manager wants to see the risks first, then the steps with an owner and a date for each, then how we will know that it worked. Two agents are worried about losing their personal folders, so explain how to handle that kindly. We tried this in 2024 and it failed because nobody tested the email rules, so include a test stage of at least 5 working days with real examples. Do not promise that staff numbers will stay the same. Keep the whole plan under 900 words and use plain English, with no jargon.",
+    "reply": {
+      "taskSpec": {
+        "taskType": "analysis",
+        "complexity": "standard",
+        "constraints": [
+          "9 agents in 2 time zones",
+          "1200 emails a week",
+          "35% refund emails",
+          "first reply time under 4 hours by end of March",
+          "old emails accessible for 24 months",
+          "no downtime over 1 hour",
+          "no move on Monday or last 3 days of month",
+          "budget 6000 setup + 450 monthly",
+          "no specific product recommendations",
+          "risks first, then steps with owner and date",
+          "success metrics",
+          "handle personal folders kindly for 2 agents",
+          "test stage at least 5 working days with real examples",
+          "do not promise staff numbers stay same",
+          "under 900 words",
+          "plain English, no jargon"
+        ]
+      },
+      "compiledPrompt": "Plan the migration of customer support emails from a shared inbox to a ticket system for a team of 9 agents across London and Toronto. The team handles about 1200 emails per week, 35% of which are refund requests. The current average first reply time is 14 hours; the target is under 4 hours by the end of March. Old emails must remain accessible for at least 24 months to meet audit requirements. The migration must not stop support for more than 1 hour, and this downtime must not occur on a Monday or on the last 3 days of any month. The budget for setup is 6000, with 450 per month ongoing. The plan must outline system capabilities (without naming specific products), list risks first, then migration steps with an assigned owner and date for each step, and define how success will be measured. Two agents are concerned about losing personal folders; include a kind explanation of how their data will be preserved. Reference a previous failed migration in 2024 where email rules were not tested, and include a test stage of at least 5 working days using real email examples. Do not promise that staff numbers will remain unchanged. Keep the entire plan under 900 words and write in plain English with no jargon."
+    }
+  }
+}

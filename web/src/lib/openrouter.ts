@@ -12,7 +12,21 @@
  * `fallbackModel`, so evals never measure a different model than they asked for.
  */
 
-import { capMaxTokens, getReasoningSettings, shouldDisableReasoning } from "./models.ts";
+import {
+  capMaxTokens,
+  getReasoningSettings,
+  shouldDisableReasoning,
+  supportsStrictJson,
+} from "./models.ts";
+
+export interface JsonFormat {
+  type: "json_schema";
+  json_schema: { name: string; strict: true; schema: Record<string, unknown> };
+}
+
+export function jsonFormat(name: string, schema: Record<string, unknown>): JsonFormat {
+  return { type: "json_schema", json_schema: { name, strict: true, schema } };
+}
 
 export interface OpenRouterRequest {
   model: string;
@@ -20,6 +34,8 @@ export interface OpenRouterRequest {
   temperature?: number;
   max_tokens?: number;
   reasoning?: { enabled: boolean } | { effort: "none" | "minimal" | "low" | "medium" | "high" };
+  /** Sent only to models known to support it; the others follow the prompt's instructions */
+  response_format?: JsonFormat;
 }
 
 export interface OpenRouterUsage {
@@ -198,6 +214,9 @@ async function callModel(
           messages: payload.messages,
           temperature: payload.temperature ?? 0.3,
           max_tokens: capMaxTokens(payload.max_tokens) + (reasoningSettings?.extraTokens ?? 0),
+          ...(payload.response_format && supportsStrictJson(payload.model)
+            ? { response_format: payload.response_format }
+            : {}),
           ...(payload.reasoning !== undefined
             ? { reasoning: payload.reasoning }
             : reasoningSettings

@@ -48,10 +48,14 @@ export const COMPLEXITY_LEVELS = ["trivial", "standard", "complex"] as const;
 
 export type ComplexityLevel = (typeof COMPLEXITY_LEVELS)[number];
 
-export const ConstraintSchema = z.object({
-  text: z.string().min(1),
-  sourceQuote: z.string().min(1),
-});
+/** The model sends only the user's words: writing each rule twice made long replies too big. */
+export const ConstraintSchema = z.union([
+  z.object({ text: z.string().min(1), sourceQuote: z.string().min(1) }),
+  z
+    .string()
+    .min(1)
+    .transform((quote) => ({ text: quote, sourceQuote: quote })),
+]);
 
 export const MissingItemSchema = z.object({
   item: z.string().min(1),
@@ -67,7 +71,8 @@ function looseArray<T extends z.ZodTypeAny>(item: T) {
 }
 
 export const TaskSpecSchema = z.object({
-  intent: z.string().min(1),
+  /** Not asked for in Quick mode */
+  intent: z.string().default(""),
   taskType: z.enum(TASK_TYPES),
   complexity: z.enum(COMPLEXITY_LEVELS),
   constraints: z.array(ConstraintSchema),
