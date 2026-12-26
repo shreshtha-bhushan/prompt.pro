@@ -181,16 +181,39 @@
   // Shadow DOM Traverser
   // ═══════════════════════════════════════════════════════════
 
-  function shadowQuery(root, selector, roots) {
+  function shadowQuery(root, selector) {
+    return queryIn(root, selector) || queryShadowRoots(findShadowRoots(root), selector);
+  }
+
+  function queryIn(root, selector) {
     try {
-      const direct = root.querySelector?.(selector);
-      if (direct) return direct;
+      return root.querySelector?.(selector) || null;
     } catch { /* invalid selector in this context */ }
-    for (const shadow of roots || findShadowRoots(root)) {
-      try {
-        const found = shadow.querySelector(selector);
-        if (found) return found;
-      } catch { /* */ }
+    return null;
+  }
+
+  function queryShadowRoots(roots, selector) {
+    for (const shadow of roots) {
+      const found = queryIn(shadow, selector);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  /** The first selector that matches anywhere wins; for each one the page comes before shadow roots. */
+  function shadowQueryChain(selectors) {
+    const first = queryIn(document, selectors[0]);
+    if (first) return first;
+    // Usually nothing matches: find that out with one pass over the page, not one per selector
+    let inPage = true;
+    try {
+      inPage = !!document.querySelector(selectors.join(','));
+    } catch { /* one of them is not supported: try each */ }
+    const roots = findShadowRoots(document);
+    if (!inPage && roots.length === 0) return null;
+    for (const selector of selectors) {
+      const el = (inPage && queryIn(document, selector)) || queryShadowRoots(roots, selector);
+      if (el) return el;
     }
     return null;
   }
@@ -540,13 +563,7 @@
     }
 
     _query(selectorChain) {
-      let roots = null;
-      for (const sel of selectorChain) {
-        const direct = shadowQuery(document, sel, []);
-        const el = direct || shadowQuery(document, sel, roots ||= findShadowRoots(document));
-        if (el) return el;
-      }
-      return null;
+      return shadowQueryChain(selectorChain);
     }
   }
 
