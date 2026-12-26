@@ -1,6 +1,6 @@
 # PromptPro Privacy Policy
 
-**Last updated:** December 25, 2026
+**Last updated:** December 26, 2026
 
 This policy explains what PromptPro collects, why, who receives it, and the choices you have. It covers our website (promptpro.one), our web app (app.promptpro.one) and our Chrome extension. Together we call these the "Service".
 
@@ -10,6 +10,7 @@ PromptPro is operated by **[LEGAL NAME]**, based in **[COUNTRY]** ("PromptPro", 
 
 - We use your prompts to improve them for you. We don't sell them, use them for advertising, or train AI models on them ourselves.
 - To rewrite a prompt, we send its text to AI providers. Please don't put passwords, health records, or other people's private information in your prompts.
+- You can save context, such as notes about a client, and attach it to a message. When you send that message, the AI site you're using receives the context too.
 - **Autocomplete sends your draft while you type.** It is on by default, and the free AI models it uses may keep that text and train on it. You can turn it off at any time.
 - We delete prompt history after 180 days. You can delete it sooner.
 
@@ -21,7 +22,7 @@ PromptPro is operated by **[LEGAL NAME]**, based in **[COUNTRY]** ("PromptPro", 
 |---|---|
 | **Account** | Your name, email address, profile picture and sign-in details. If you sign in with Google, Google shares your name, email address and profile picture with us. We never see your Google password. |
 | **Prompts** | The text you ask us to improve, the improved version, the style options you chose, a quality score, and the name of the site you used (for example, ChatGPT). |
-| **Saved items** | Prompts in your library and the context notes you create. Context notes you switch on are sent along with your prompt. |
+| **Saved items** | Prompts in your library, the projects you create (including their names) and your context notes. Context notes you switch on are sent along with your prompt when you upgrade it. |
 | **Messages** | Anything you send us when you contact support. |
 
 ### Information created when you use the Service
@@ -38,10 +39,11 @@ PromptPro is operated by **[LEGAL NAME]**, based in **[COUNTRY]** ("PromptPro", 
 The extension runs only on ChatGPT, Claude, Gemini, Perplexity and PromptPro's own site. It doesn't read your browsing on other websites.
 
 - **When you upgrade a prompt,** the extension sends us the text in the message box, any context notes you switched on, and your settings. If you aren't signed in, or our AI is unavailable, it can use simple rules on your device to improve the prompt instead.
+- **When you attach context,** the extension writes the project's name and the notes you ticked into the message box of the site you're on (ChatGPT, Claude, Gemini or Perplexity). Once it's in the message box, that site can read it, and it receives the text when you send the message. Its own privacy policy then applies. You can remove the text before sending.
 - **While you type,** if Autocomplete is on, the extension sends us the draft in the message box to suggest the next few words. We don't save these drafts to your history.
 - **Other parts of the page:** we don't collect the AI's replies or your past conversations on those sites.
 - **Sign-in:** the extension reads PromptPro's own sign-in cookie, so you don't have to log in twice.
-- **On your device:** the extension stores your settings, sign-in session, history, library and context notes in your browser. When you're signed in, your history, library and context notes also sync to your PromptPro account.
+- **On your device:** the extension stores your settings, sign-in session, history, library, projects and context notes in your browser. When you're signed in, your history, library, projects and context notes also sync to your PromptPro account.
 
 **To turn off Autocomplete,** open the extension and switch off **Autocomplete** under Preferences.
 
@@ -102,7 +104,7 @@ We may also share information if the law requires it, to protect people's safety
 |---|---|---|
 | **Essential** | Keeps you signed in and remembers your settings | Needed for the Service to work |
 | **Web app analytics (PostHog)** | Shows which pages and features people use. May include session recordings. When you're signed in, this is linked to your name, email address and plan. | Off until you press **Accept** in the cookie banner |
-| **Extension analytics (PostHog)** | Records actions such as upgrades and copies. When you're signed in, this is linked to your account and email address. | On by default. Switch off **Usage Analytics** in the extension. |
+| **Extension analytics (PostHog)** | Records actions such as upgrades, copies and attaching context (which site, how many notes and how long, never their names or text). When you're signed in, this is linked to your account and email address. | On by default. Switch off **Usage Analytics** in the extension. |
 | **Service events (PostHog)** | Our servers record events such as a completed upgrade or a plan change, linked to your account ID | Part of running the Service. Email us to object. |
 | **Website statistics (Vercel)** | Counts visits to promptpro.one without analytics cookies | Contact us with any concerns |
 
@@ -115,7 +117,7 @@ To change your cookie choice in the web app, clear PromptPro's site data in your
 | Data | How long |
 |---|---|
 | Prompt history | Up to 180 days, then deleted automatically. You can delete it sooner. |
-| Library and context notes | Until you delete them or ask us to delete your account |
+| Library, projects and context notes | Until you delete them or ask us to delete your account |
 | Account, plan and credit records | While your account is open |
 | Billing records | As long as tax, accounting and dispute rules require |
 | Data stored by the extension | Until you clear it or remove the extension |
@@ -127,7 +129,7 @@ After you ask us to delete your account, we delete or anonymize your personal da
 **You can do these yourself:**
 
 - delete one history item, or clear your whole history, from the dashboard;
-- delete library items and context notes;
+- delete library items, projects and context notes;
 - turn off Autocomplete and Usage Analytics in the extension; and
 - remove PromptPro's access in your Google Account settings.
 

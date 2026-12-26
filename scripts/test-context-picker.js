@@ -167,6 +167,14 @@ const everywhere = {
     assert.strictEqual(await p.isOpen(), false);
     await p.openPanel(); assert.strictEqual(await p.submit.innerText(), 'Attached');
   }],
+  'attaching reports only the site and sizes': [{}, async (p, site) => {
+    await p.openPanel(); await p.attach(); await p.page.waitForTimeout(150);
+    const sent = p.worker.events.filter((e) => e.event === 'context_attached');
+    assert.deepStrictEqual(sent.map(({ properties: { site, blocks, characters } }) => ({ site, blocks, characters })), [{ site: site.toLowerCase(), blocks: 3, characters: 81 }]);
+    assert.doesNotMatch(JSON.stringify(p.worker.events), /Acme|Brand voice|synergy|newsletter/i);
+    await p.openPanel(); await p.click('.promptpro-picker [data-key="remove"]'); await p.page.waitForTimeout(300);
+    assert.strictEqual(p.worker.events.filter((e) => e.event === 'context_attached').length, 1);
+  }],
   'an edited context is sent as user text, without blocks still in it': [{}, async (p) => {
     await p.openPanel(); await p.attach();
     await p.editor.evaluate((e) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (n.data.includes('Launch is in March')) n.data = 'Launch is in April.'; });

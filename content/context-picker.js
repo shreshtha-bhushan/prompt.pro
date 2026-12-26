@@ -206,9 +206,15 @@
         return;
       }
       attached = next;
+      if (next) {
+        // Sizes only: never a name, a title or any text
+        ask('TRACK_EVENT', { eventName: 'context_attached', properties: { site: siteId, blocks: next.blocks.length, characters: sizeOf(next.blocks) } });
+      }
       close();
       input.focus();
     }
+
+    const sizeOf = (blocks) => blocks.reduce((n, b) => n + b.content.length, 0);
 
     function attach() {
       const { projectName, blocks } = toAttach();
@@ -317,7 +323,7 @@
       }
 
       const row = make('div', 'promptpro-picker__row');
-      const characters = next.blocks.reduce((n, b) => n + b.content.length, 0);
+      const characters = sizeOf(next.blocks);
       row.append(make('span', 'promptpro-picker__characters', `${characters.toLocaleString('en-US')} characters`));
       if (old) row.append(link('remove', 'Remove', () => write('', null)));
       const same = !!old && old.key === keyOf(use);

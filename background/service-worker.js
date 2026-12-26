@@ -1537,10 +1537,11 @@ const ContextStore = {
     return queuedRefresh;
   },
 
-  setProject({ id }) {
+  setProject({ id, site }) {
     return withContext((s) => {
       if (id && !s.projects.some((p) => p.id === id)) return contextError('PROJECT_GONE');
       s.currentProjectId = id || null;
+      if (id) swTrack('project_selected', { site });
     });
   },
 
@@ -1570,6 +1571,7 @@ const ContextStore = {
         }
         s.projects.push({ id: projectId, name: clean, createdAt: new Date().toISOString() });
         s.currentProjectId = projectId;
+        swTrack('project_created', {});
       });
     });
   },

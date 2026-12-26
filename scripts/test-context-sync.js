@@ -309,6 +309,27 @@ const tests = {
     assert.deepStrictEqual([res.promptDb.history.length, res.promptDb.library.length, res.promptDb.contextBlocks.length], [1, 1, 1]);
     assert.strictEqual(s.store.promptDb.contextBlocks[0].active, true);
   },
+  async 'context events carry no names, titles or text'() {
+    const s = start({ blocks: [] });
+    const id = uuid(7);
+    await s.send('CONTEXT_SAVE_PROJECT', { id, name: 'SECRETNAME' });
+    await s.send('CONTEXT_SAVE_PROJECT', { id, name: 'SECRETNAME two' }); // a new name is not a new project
+    await s.send('CONTEXT_SAVE_BLOCK', { title: 'SECRETTITLE', content: 'SECRETTEXT', projectId: id });
+    await s.send('CONTEXT_SET_PROJECT', { id: null, site: 'popup' });
+    await s.send('CONTEXT_SET_PROJECT', { id, site: 'popup' });
+    await s.send('CONTEXT_SET_PROJECT', { id: uuid(99), site: 'popup' }); // no such project
+    await s.settle();
+    const sent = s.events.filter((e) => /^(project|context)_/.test(e.event));
+    assert.deepStrictEqual(sent.map((e) => [e.event, e.properties.site]), [['project_created', undefined], ['project_selected', 'popup']]);
+    assert.doesNotMatch(JSON.stringify(s.events), /SECRET/);
+  },
+  async 'no context events are sent once analytics is switched off'() {
+    const s = start({ blocks: [], pp_analytics_opt_out: true });
+    await s.send('CONTEXT_SAVE_PROJECT', { id: uuid(7), name: 'Acme' });
+    await s.send('CONTEXT_SET_PROJECT', { id: uuid(7), site: 'popup' });
+    await s.settle();
+    assert.strictEqual(s.events.length, 0);
+  },
   async 'bad input is refused before it is sent'() {
     const s = start({ blocks: [] });
     assert.strictEqual((await s.send('CONTEXT_SAVE_BLOCK', { title: 'x', content: '  ', projectId: null })).ok, false);
