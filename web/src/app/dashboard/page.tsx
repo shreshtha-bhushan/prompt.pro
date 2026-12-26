@@ -13,6 +13,9 @@ import * as React from "react"
 import { BookOpen, Clock, ArrowRight } from "lucide-react"
 import { PromptSparkleIcon } from "@/components/shared/PromptSparkleIcon"
 
+/** Rows the activity timeline (DayCard) shows */
+const TIMELINE_LENGTH = 6
+
 export default async function DashboardHome() {
   const { userId } = await auth()
   if (!userId) {
@@ -20,15 +23,24 @@ export default async function DashboardHome() {
   }
 
   // Together, so that none of them waits for another
-  const [user, { data: history }, { data: snippets }] = await Promise.all([
+  const [user, { data: history }, { data: latest }, { data: snippets }] = await Promise.all([
     getCurrentUser(),
+    // The figures need no prompt text, which is most of each row
+    createClient().then((supabase) =>
+      supabase
+        .from("optimization_logs")
+        .select("created_at, score_after")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(100)
+    ),
     createClient().then((supabase) =>
       supabase
         .from("optimization_logs")
         .select("*")
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
-        .limit(100)
+        .limit(TIMELINE_LENGTH)
     ),
     createClient().then((supabase) =>
       supabase
@@ -47,6 +59,7 @@ export default async function DashboardHome() {
     "Bhushan"
 
   const upgrades = history || []
+  const latestUpgrades = latest || []
   const libraryItems = snippets || []
 
   // If completely empty, render our Apple-Grade Empty Workspace
@@ -79,8 +92,10 @@ export default async function DashboardHome() {
   const avgAfterScore = scoredAfterCount > 0 ? Math.round(totalAfter / scoredAfterCount) : null
 
   const todayStr = new Date().toISOString().split("T")[0]
-  const todayItems = upgrades
-    .filter((u) => u.created_at && u.created_at.startsWith(todayStr))
+  const isToday = (u: { created_at: string | null }) => !!u.created_at?.startsWith(todayStr)
+  const todayCount = upgrades.filter(isToday).length
+  const todayItems = latestUpgrades
+    .filter(isToday)
     .map((u) => ({
       id: u.id,
       source: u.site || "Unknown",
@@ -119,8 +134,6 @@ export default async function DashboardHome() {
     }
   }
 
-  const latestPrompt = upgrades[0]
-
   return (
     <PageTransition>
       <div className="flex-1 pt-6 px-8 pb-12 max-w-[1440px] mx-auto">
@@ -128,12 +141,11 @@ export default async function DashboardHome() {
         <WorkspaceHero
           displayName={displayName}
           totalUpgrades={totalUpgrades}
-          latestPrompt={latestPrompt}
         />
 
         {/* 2. Purpose-Driven Stat Cards ("Why should I care?") */}
         <StatCards
-          todayCount={todayItems.length}
+          todayCount={todayCount}
           totalUpgrades={totalUpgrades}
           avgAfterScore={avgAfterScore}
           libraryCount={libraryItems.length}
@@ -143,7 +155,7 @@ export default async function DashboardHome() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left / Main Column (7/12): Activity Timeline */}
           <div className="lg:col-span-7">
-            <DayCard items={todayItems.length > 0 ? todayItems : upgrades.slice(0, 6)} />
+            <DayCard items={todayItems.length > 0 ? todayItems : latestUpgrades} />
           </div>
 
           {/* Right Column (5/12): Secondary Insights & Suggested Actions */}
