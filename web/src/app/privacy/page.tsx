@@ -48,7 +48,7 @@ export default function PrivacyPage() {
               When you attach context, the extension writes the project&apos;s name and the notes you ticked into the message box of the site you are on (ChatGPT, Claude, Gemini or Grok). Once it is in the message box, that site can read it, and it receives the text when you send the message. Its own privacy policy then applies. You can remove the text before sending.
             </p>
             <p className="text-[14px] text-white/60 leading-relaxed font-sans">
-              <strong className="text-white/80">Text you save from a chat:</strong> when you select text and click Save, we store that text, its title and the date. For context notes we also store the name of the AI site and, when the chat has its own address, a link to it. It stays in your account, or on your device while you&apos;re signed out, until you delete it. We don&apos;t collect any other AI replies or past conversations on those sites.
+              <strong className="text-white/80">Text you save from a chat:</strong> when you select text and click Save, we store that text, its title and the date. For context notes we also store the name of the AI site and, when the chat has its own address, a link to it. It stays on your device and, when you&apos;re signed in, also syncs to your account, until you delete it. We don&apos;t collect any other AI replies or past conversations on those sites.
             </p>
           </section>
 
@@ -65,7 +65,7 @@ export default function PrivacyPage() {
                 <strong className="text-white/80">Prompt Artifacts & History:</strong> Original and rewritten prompt text, quality benchmark metrics, and saved snippets stored in your isolated Supabase workspace.
               </li>
               <li>
-                <strong className="text-white/80">Projects & Context Notes:</strong> The names of projects you create and the context notes you save, stored in your account, or on your device while you&apos;re signed out, until you delete them. Notes you switch on are sent with your prompt when you upgrade it.
+                <strong className="text-white/80">Projects & Context Notes:</strong> The names of projects you create and the context notes you save, stored until you delete them: in your account or, for context notes saved while you&apos;re signed out, on your device. Notes you switch on are sent with your prompt when you upgrade it.
               </li>
               <li>
                 <strong className="text-white/80">Billing & Membership Data:</strong> Subscription status and plan tier managed through Whop (credit card details are handled directly by payment processors and never touch our servers).
