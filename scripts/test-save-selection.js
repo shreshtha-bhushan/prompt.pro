@@ -294,6 +294,26 @@ const chatgpt = {
     assert.match(await p.form.innerText(), /That project no longer exists\. Choose another\./);
     assert.strictEqual(await p.field('save').isDisabled(), true);
   }],
+  'selection_saved has only site, type and characters': [{ projects: [{ ...ACME, name: 'SECRETNAME' }] }, async (p) => {
+    const tracked = () => p.sent.filter((m) => m.type === 'TRACK_EVENT').map((m) => m.payload);
+    const expected = (type) => ({ eventName: 'selection_saved', properties: { site: 'chatgpt', type, characters: 10 } });
+    await p.openForm();
+    await p.field('title').fill('SECRETTITLE'); await p.field('text').fill('SECRETTEXT');
+    let lost = true; // the server saves it, and the answer never arrives
+    p.server.hook = async (call) => {
+      if (call.body?.action !== 'saveBlock' || !lost) return null;
+      lost = false; p.server.of('user_1').blocks.push({ ...call.body, action: undefined }); throw new Error('offline');
+    };
+    await p.save();
+    assert((await p.form.innerText()).includes(OFFLINE));
+    assert.deepStrictEqual(tracked(), []);
+    await p.save(); await closed(p);
+    assert.deepStrictEqual(tracked(), [expected('context')]);
+    await p.openForm(); await p.field('prompt').click();
+    await p.field('title').fill('SECRETTITLE'); await p.field('text').fill('  SECRETTEXT  ');
+    await p.save(); await closed(p);
+    assert.deepStrictEqual(tracked(), [expected('context'), expected('prompt')]);
+  }],
   'a double click on Save sends one message': [{}, async (p) => {
     await p.openForm();
     p.server.hook = async () => { await new Promise((r) => setTimeout(r, 300)); return null; };

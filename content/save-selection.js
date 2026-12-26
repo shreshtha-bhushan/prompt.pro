@@ -296,6 +296,8 @@
         : await ask('CONTEXT_SAVE_BLOCK', { id, title, content, projectId, source, active: !!active, forAccount: account });
       mine.busy = false;
       if (answer?.ok) {
+        // Only the size of the text: none of it, nor a title, project or link, goes to analytics
+        ask('TRACK_EVENT', { eventName: 'selection_saved', properties: { site: siteId, type: prompt ? 'prompt' : 'context', characters: content.length } });
         const now = answer.state || state;
         const name = projectId ? now.projects.find((p) => p.id === projectId)?.name : 'All projects';
         if (form === mine) { close(); focusPage(); }
