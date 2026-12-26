@@ -1629,6 +1629,14 @@ textarea:focus-visible,
   color: #ff453a;
 }
 
+.popup__context-del-btn:disabled {
+  width: auto;
+  padding: 0 8px;
+  background: transparent;
+  color: #8E8E93;
+  cursor: default;
+}
+
 /* ═══════════════════════════════════════════════════════
    Apple Design System: Illustrated Empty States
    ═══════════════════════════════════════════════════════ */

@@ -4,11 +4,20 @@ import { registerHooks } from "node:module";
 
 // The route, with stand-ins for sign-in, rate limit, CORS and database
 let dbError: { message: string } | null = null;
+let rows: Record<string, unknown>[] = [];
 const query = () => {
+  const filters: [string, unknown][] = [];
+  let deleting = false;
+  const matches = (row: Record<string, unknown>) => filters.every(([column, value]) => row[column] === value);
   const q: Record<string, unknown> = {
-    then: (done: (r: unknown) => void) => done({ data: dbError ? null : [], error: dbError }),
+    then: (done: (r: unknown) => void) => {
+      if (deleting && !dbError) rows = rows.filter((row) => !matches(row));
+      done({ data: dbError ? null : [], error: dbError });
+    },
   };
-  for (const step of ["select", "delete", "eq", "order", "limit"]) q[step] = () => q;
+  for (const step of ["select", "order", "limit"]) q[step] = () => q;
+  q.delete = () => ((deleting = true), q);
+  q.eq = (column: string, value: unknown) => (filters.push([column, value]), q);
   return q;
 };
 Object.assign(globalThis, { syncRouteDb: { from: query } });
@@ -39,6 +48,17 @@ it("reports a deletion the database turned down, and one without an account id",
   assert.equal((await post("lib_1")).status, 400);
   dbError = { message: "down" };
   assert.equal((await post(ID)).status, 500);
+});
+
+it("deletes a saved prompt, never a context note that has its id", async () => {
+  dbError = null;
+  const row = { id: ID, user_id: "user_1" };
+  rows = [{ ...row, type: "context" }];
+  await post(ID);
+  assert.equal(rows.length, 1);
+  rows = [{ ...row, type: "snippet" }];
+  await post(ID);
+  assert.equal(rows.length, 0);
 });
 
 it("does not answer with an empty library when the saved prompts can't be read", async (t) => {

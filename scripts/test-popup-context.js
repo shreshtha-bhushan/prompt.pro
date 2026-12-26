@@ -35,13 +35,18 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
     const url = new URL(route.request().url());
     if (url.hostname === 'ext.test') {
       const file = path.join(root, url.pathname);
-      return fs.existsSync(file) ? route.fulfill({ contentType: TYPES[path.extname(file)], body: fs.readFileSync(file) }) : route.abort();
+      if (!fs.existsSync(file)) return route.abort();
+      let content = fs.readFileSync(file);
+      // Nothing on the popup calls signOut yet, so the test takes it from inside the page's script
+      if (url.pathname === '/popup/popup.js') content = String(content).replace('async function signOut() {', 'window.__signOut = signOut; $&');
+      return route.fulfill({ contentType: TYPES[path.extname(file)], body: content });
     }
     if (url.pathname !== '/api/extension/sync') return route.abort();
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type' };
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     const body = route.request().postDataJSON();
     if (body) synced.push(body);
+    if (body?.action !== 'bulkMerge') await sync.wait; // a slow server: set to a promise
     let status = sync.ok ? 200 : 500;
     if (body && status === 200) {
       if (body.action === 'bulkMerge') (body.library || []).filter((l) => !sync.library.some((m) => m.title === l.title && m.text === l.text)).forEach(add);
@@ -61,6 +66,9 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
   await page.exposeFunction('__send', (m) => worker.send(m.type, m.payload));
   await page.exposeFunction('__storage', (op, arg) => worker.local[op](arg));
   await page.addInitScript(() => {
+    // Keeps what the popup asked for, and lets a test make it shorter
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    AbortSignal.timeout = (ms) => { (window.__timeouts ||= []).push(ms); return timeout(window.__timeoutAfter ?? ms); };
     const listeners = []; window.__changed = (c) => listeners.forEach((l) => l(c, 'local'));
     const call = (op) => (arg, cb) => { const p = window.__storage(op, arg); if (cb) p.then(cb); return p; };
     const event = { addListener() {} };
@@ -102,6 +110,11 @@ const local = (id = 'lib_1') => ({ store: { promptDb: { historyLimit: 50, histor
 const empty = { store: { promptDb: { historyLimit: 50, history: [], library: [], contextBlocks: [] } } };
 const inAccount = { id: uuid(7), title: 'Greeting', text: 'hi' };
 const deletions = (p) => p.synced.filter((b) => /^delete/.test(b.action));
+const stall = (p) => { let answer; p.sync.wait = new Promise((r) => { answer = r; }); return () => answer(); };
+const delButton = async (p) => {
+  const b = p.page.locator('#library-content .popup__context-del-btn');
+  return [await b.textContent(), await b.isDisabled()];
+};
 /** The prompt stays, here and in the account, and the user is told */
 const kept = async (p, message = /Couldn't delete\. Check your connection and try again\./) => {
   assert.match(await p.text('.popup-toast'), message);
@@ -139,6 +152,46 @@ const tests = {
     await p.deletePrompt();
     p.release(); await p.page.waitForTimeout(800);
     assert.deepStrictEqual([p.saved(), await p.prompts(), p.sync.library], [[], [], []]);
+  }],
+  'deleting a prompt the dashboard made a context note removes the pushed copy, by its words': [{ ...empty, library: [inAccount] }, async (p) => {
+    p.sync.library = [{ ...inAccount, id: uuid(8) }]; // the note keeps uuid(7), and the merge pushed the prompt again
+    await p.deletePrompt();
+    assert.deepStrictEqual(deletions(p).map((d) => d.id).sort(), [uuid(7), uuid(8)]);
+    assert.deepStrictEqual([p.saved(), p.sync.library], [[], []]);
+  }],
+  'a slow server shows Deleting until the prompt is gone': [{ ...empty, library: [inAccount] }, async (p) => {
+    const answer = stall(p);
+    await p.deletePrompt();
+    assert.deepStrictEqual(await delButton(p), ['Deleting\u2026', true]);
+    await p.shot('popup-deleting');
+    answer(); await p.page.waitForTimeout(800);
+    assert.deepStrictEqual([p.saved(), await p.prompts(), p.sync.library], [[], [], []]);
+  }],
+  'a server that never answers times out, and the row comes back': [{ ...empty, library: [inAccount] }, async (p) => {
+    await p.page.evaluate(() => { window.__timeoutAfter = 1500; window.__timeouts = []; });
+    stall(p);
+    await p.deletePrompt();
+    assert.deepStrictEqual(await delButton(p), ['Deleting\u2026', true]);
+    await p.page.waitForTimeout(1800);
+    await kept(p);
+    assert.deepStrictEqual(await delButton(p), ['\u2715', false]);
+    assert.strictEqual((await p.page.evaluate(() => window.__timeouts))[0], 30000);
+  }],
+  'signing out waits for a deletion under way': [{ ...empty, library: [inAccount] }, async (p) => {
+    const answer = stall(p);
+    await p.deletePrompt();
+    await p.page.evaluate(() => { window.__signOut(); });
+    await p.confirm();
+    assert(p.worker.store.authSession, 'signed out while the deletion was under way');
+    answer(); await p.page.waitForTimeout(1500);
+    assert.deepStrictEqual([p.sync.library, p.worker.store.authSession], [[], undefined]);
+  }],
+  'a session that ends while the deletion waits does not leave a deletion on the device only': [{ ...local(), library: [inAccount], holdMerge: true }, async (p) => {
+    await p.deletePrompt();
+    await p.worker.local.remove('authSession'); await p.page.waitForTimeout(300);
+    p.release(); await p.page.waitForTimeout(800);
+    assert.match(await p.text('.popup-toast'), /Couldn't delete/);
+    assert.strictEqual(p.sync.library.length, 1);
   }],
   'the project menu shows that project, then All projects': [{ account: three() }, async (p) => {
     assert.deepStrictEqual(await p.rows(), ['Playbook']);

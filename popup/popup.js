@@ -326,10 +326,14 @@
     });
   }
 
+  // A large merge takes seconds. Past this the server or the connection is stuck.
+  const CLOUD_TIMEOUT_MS = 30000;
+
   async function cloudFetch(path, options = {}) {
     if (!isAuthenticated()) return null;
     const send = (token) => fetch(`${getActiveApiBase()}${path}`, {
       ...options,
+      signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`,
@@ -511,27 +515,32 @@
   // DELETING A SAVED PROMPT
   // ═══════════════════════════════════════════════════════════════
 
+  const promptKey = (item) => `${item.title}||${item.text}`;
+  const deletingPrompts = new Set(); // kept here because a merge redraws the list
+
   /** The ids the account no longer has, or null when it could not be reached or refused. */
   async function deleteFromAccount(item) {
-    let ids = [item.id];
-    // A prompt keeps its local id until a later merge, so find the account's copy by its words
-    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.id)) {
-      const data = await fetchCloudData();
-      if (!data?.success) return null;
-      ids = (data.library || []).filter((l) => l.title === item.title && l.text === item.text).map((l) => l.id);
-    }
+    const data = await fetchCloudData();
+    if (!data?.success) return null;
+    // By its words too: the popup may hold a local id, or one that is now a context note's
+    const ids = new Set((data.library || []).filter((l) => promptKey(l) === promptKey(item)).map((l) => l.id));
+    if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.id)) ids.add(item.id);
     for (const id of ids) {
       if ((await cloudWrite('deleteLibrary', { id }))?.success !== true) return null;
     }
-    return ids;
+    return [...ids];
   }
 
   /** The account goes first: a prompt removed only here would come back with the next merge. */
   function deleteSavedPrompt(item) {
+    // An expired session still has an account behind it. Signed out has none. Read now: a session
+    // that ends while we wait must fail the deletion, not leave it on the device only.
+    const signedIn = !!authSession?.token;
+    deletingPrompts.add(promptKey(item));
+    renderTabContent('library');
     // A merge in progress has read the account already and would put the prompt back
     const run = Promise.allSettled([mergeInFlight, libraryDelete]).then(async () => {
-      // An expired session still has an account behind it. Signed out has none.
-      const ids = authSession?.token ? await deleteFromAccount(item) : [];
+      const ids = signedIn ? await deleteFromAccount(item) : [];
       if (!ids) {
         showPopupToast(authExpired ? "Couldn't delete. Sign in again and try again." : "Couldn't delete. Check your connection and try again.", 'error');
         return;
@@ -539,8 +548,10 @@
       // The merge may have replaced the local id with the account's
       const library = (promptDb.library || []).filter((l) => l.id !== item.id && !ids.includes(l.id));
       await saveHistoryAndLibrary(undefined, library);
-      renderTabContent('library');
       showPopupToast('Prompt Deleted', 'info');
+    }).finally(() => {
+      deletingPrompts.delete(promptKey(item));
+      renderTabContent('library');
     });
     libraryDelete = run.catch(() => {});
     return run;
@@ -568,6 +579,7 @@
     // ── Step 1: Flush all local data to Supabase BEFORE clearing ──
     // This ensures the user's data is safely stored and restored on next sign-in.
     updateSyncStatus('syncing', 'Saving your data…');
+    await libraryDelete; // without the session it would remove only the copy on this device
     const savedAll = await Promise.all([
       flushLocalToCloud().catch(() => false),
       sendBackground('CONTEXT_FLUSH').then((res) => res.ok, () => false)
@@ -2057,6 +2069,10 @@
         delBtn.className = 'popup__context-del-btn';
         delBtn.textContent = '✕';
         delBtn.title = 'Delete saved prompt';
+        if (deletingPrompts.has(promptKey(item))) {
+          delBtn.disabled = true;
+          delBtn.textContent = 'Deleting…';
+        }
         delBtn.addEventListener('click', async (e) => {
           e.stopPropagation();
           const ok = await showConfirmDrawer({

@@ -260,7 +260,8 @@ export async function POST(request: NextRequest) {
     }
 
     if (actionData.action === "deleteLibrary") {
-      const { error } = await supabase.from("snippets").delete().eq("id", actionData.id).eq("user_id", userId);
+      // A prompt made into a context note keeps its id, and an old popup copy still holds it
+      const { error } = await supabase.from("snippets").delete().eq("id", actionData.id).eq("user_id", userId).eq("type", "snippet");
       if (error) throw error;
       return NextResponse.json({ success: true }, { headers: corsHeaders });
     }
