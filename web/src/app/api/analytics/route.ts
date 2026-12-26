@@ -70,34 +70,38 @@ export async function GET(request: Request) {
 
   const supabase = getAdminClient();
 
-  // Check admin role
-  let isAdmin = false;
-  try {
-    const user = await currentUser();
-    isAdmin = getRole(user) === "admin";
-  } catch (e) {}
+  // Logs covering both current and previous comparison window (or full 365d for heatmap)
+  const fullHistoryStart = new Date(Math.min(prevStart.getTime(), Date.now() - 365 * 24 * 60 * 60 * 1000));
 
-  // Fetch profile for tier & live credits
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("plan_tier, credits_balance, credits_reset_at, plan_status")
-    .eq("clerk_id", userId)
-    .maybeSingle();
+  // Together, so that none of them waits for another
+  const [user, { data: profile }, { data: rawLogs, error: logsErr }, { data: rawLedger }] = await Promise.all([
+    // Admin role
+    currentUser().catch(() => null),
+    // Tier & live credits
+    supabase
+      .from("profiles")
+      .select("plan_tier, credits_balance, credits_reset_at, plan_status")
+      .eq("clerk_id", userId)
+      .maybeSingle(),
+    supabase
+      .from("optimization_logs")
+      .select("id, created_at, score_before, score_after, site, strategy")
+      .eq("user_id", userId)
+      .gte("created_at", fullHistoryStart.toISOString())
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("credit_ledger")
+      .select("id, created_at, amount, reason, balance_after")
+      .eq("profile_clerk_id", userId)
+      .gte("created_at", prevStart.toISOString())
+      .order("created_at", { ascending: true }),
+  ]);
+  const isAdmin = getRole(user) === "admin";
 
   const tier: PlanTier = (profile?.plan_tier as PlanTier) ?? "free";
   const config = isAdmin ? PLAN_CONFIG.max : (PLAN_CONFIG[tier] || PLAN_CONFIG.free);
   const monthlyAllowance = isAdmin ? 999999 : config.monthlyCredits;
   const creditsRemaining = isAdmin ? 999999 : (profile?.credits_balance ?? 50);
-
-  // Fetch logs covering both current and previous comparison window (or full 365d for heatmap)
-  const fullHistoryStart = new Date(Math.min(prevStart.getTime(), Date.now() - 365 * 24 * 60 * 60 * 1000));
-  
-  const { data: rawLogs, error: logsErr } = await supabase
-    .from("optimization_logs")
-    .select("id, created_at, score_before, score_after, site, strategy")
-    .eq("user_id", userId)
-    .gte("created_at", fullHistoryStart.toISOString())
-    .order("created_at", { ascending: true });
 
   if (logsErr) {
     console.error("[/api/analytics] Error querying optimization_logs:", logsErr);
@@ -108,14 +112,6 @@ export async function GET(request: Request) {
     credits_spent: l.strategy === "cot" || l.strategy === "role" || l.strategy === "advanced" ? 5 : (l.strategy === "max" ? 10 : 1),
     mode: l.strategy === "max" ? "max" : (l.strategy === "cot" || l.strategy === "role" || l.strategy === "advanced" ? "advanced" : "quick")
   }));
-
-  // Fetch credit ledger records
-  const { data: rawLedger } = await supabase
-    .from("credit_ledger")
-    .select("id, created_at, amount, reason, balance_after")
-    .eq("profile_clerk_id", userId)
-    .gte("created_at", prevStart.toISOString())
-    .order("created_at", { ascending: true });
 
   const ledger: CreditLedgerRow[] = (rawLedger || []).filter((r: any) => r.amount > 0);
 

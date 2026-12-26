@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { OptimizationClient } from "./optimization-client"
 import { auth } from "@clerk/nextjs/server"
+import { getSupabaseToken } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
 
 export const metadata: Metadata = {
@@ -14,13 +15,13 @@ export const metadata: Metadata = {
 }
 
 export default async function OptimizationPage() {
-  const { userId, getToken } = await auth()
+  const { userId } = await auth()
 
   if (!userId) {
     redirect("/login")
   }
 
-  const token = await getToken({ template: 'supabase' })
+  const token = await getSupabaseToken()
 
   return (
     <div className="flex flex-1 flex-col h-full min-h-0">

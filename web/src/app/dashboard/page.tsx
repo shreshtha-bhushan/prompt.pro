@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server"
-import { auth, currentUser } from "@clerk/nextjs/server"
+import { getCurrentUser } from "@/lib/current-user"
+import { auth } from "@clerk/nextjs/server"
 import { redirect } from "next/navigation"
 import { DashboardLink } from "@/components/shared/DashboardLink"
 import { DayCard } from "@/components/home/DayCard"
@@ -18,29 +19,32 @@ export default async function DashboardHome() {
     redirect("/login")
   }
 
-  const user = await currentUser()
-  const supabase = await createClient()
+  // Together, so that none of them waits for another
+  const [user, { data: history }, { data: snippets }] = await Promise.all([
+    getCurrentUser(),
+    createClient().then((supabase) =>
+      supabase
+        .from("optimization_logs")
+        .select("*")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(100)
+    ),
+    createClient().then((supabase) =>
+      supabase
+        .from("snippets")
+        .select("id, title")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(10)
+    ),
+  ])
 
   const displayName =
     user?.username ||
     user?.firstName ||
     user?.primaryEmailAddress?.emailAddress?.split("@")[0] ||
     "Bhushan"
-
-  // Fetch optimization logs and snippets
-  const { data: history } = await supabase
-    .from("optimization_logs")
-    .select("*")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(100)
-
-  const { data: snippets } = await supabase
-    .from("snippets")
-    .select("id, title")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(10)
 
   const upgrades = history || []
   const libraryItems = snippets || []

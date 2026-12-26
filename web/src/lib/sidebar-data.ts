@@ -37,30 +37,31 @@ function countStreak(createdAt: (string | null)[]): number {
   return streak
 }
 
-export async function getSidebarData(userId: string | null): Promise<SidebarData> {
-  let historyCount = 0
-  let libraryCount = 0
-  let streakCount = 0
+async function getCounts(userId: string | null) {
+  if (!userId) return { historyCount: 0, libraryCount: 0, streakCount: 0 }
 
-  if (userId) {
-    const supabase = await createClient()
-    const [{ count: hc }, { count: lc }, { data: streakLogs }] = await Promise.all([
-      supabase.from('optimization_logs').select('*', { count: 'exact', head: true }).eq('user_id', userId),
-      supabase.from('snippets').select('*', { count: 'exact', head: true }).eq('user_id', userId),
-      supabase.from('optimization_logs').select('created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(365)
-    ])
-    historyCount = hc || 0
-    libraryCount = lc || 0
-    streakCount = countStreak((streakLogs ?? []).map((log) => log.created_at))
+  const supabase = await createClient()
+  const [{ count: hc }, { count: lc }, { data: streakLogs }] = await Promise.all([
+    supabase.from('optimization_logs').select('*', { count: 'exact', head: true }).eq('user_id', userId),
+    supabase.from('snippets').select('*', { count: 'exact', head: true }).eq('user_id', userId),
+    supabase.from('optimization_logs').select('created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(365)
+  ])
+  return {
+    historyCount: hc || 0,
+    libraryCount: lc || 0,
+    streakCount: countStreak((streakLogs ?? []).map((log) => log.created_at)),
   }
+}
 
-  // Errors are swallowed so a Supabase hiccup never breaks the entire dashboard layout.
-  const entitlement = await getEntitlement().catch(() => null)
+export async function getSidebarData(userId: string | null): Promise<SidebarData> {
+  const [counts, entitlement] = await Promise.all([
+    getCounts(userId),
+    // Errors are swallowed so a Supabase hiccup never breaks the entire dashboard layout.
+    getEntitlement().catch(() => null),
+  ])
 
   return {
-    historyCount,
-    libraryCount,
-    streakCount,
+    ...counts,
     creditsBalance: entitlement?.creditsBalance,
     monthlyCredits: entitlement?.limits?.monthlyCredits,
     planTier: entitlement?.tier,

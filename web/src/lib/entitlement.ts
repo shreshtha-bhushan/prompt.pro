@@ -8,7 +8,8 @@
  * because it only exposes data for the currently authenticated Clerk user.
  */
 
-import { auth, currentUser, clerkClient } from "@clerk/nextjs/server";
+import { auth, clerkClient } from "@clerk/nextjs/server";
+import { getCurrentUser } from "./current-user";
 import { getAdminClient } from "./supabase/admin";
 import { PLAN_LIMITS, type PlanTier, type OptimizationMode } from "./plans";
 import { getRole } from "./roles";
@@ -38,19 +39,14 @@ export async function getEntitlement(): Promise<EntitlementSnapshot | null> {
   const { userId } = await auth();
   if (!userId) return null;
 
-  const user = await currentUser().catch(() => null);
+  const [user, profile] = await Promise.all([
+    getCurrentUser().catch(() => null),
+    ensureProfile(userId),
+  ]);
   const isAdmin = getRole(user) === "admin";
 
-  await ensureProfile(userId).catch(() => {});
-
-  // Service-role client — bypasses RLS, safe for server-only use
-  const supabase = getAdminClient();
-
-  const { data } = await supabase
-    .from("profiles")
-    .select("plan_tier, credits_balance, credits_reset_at, plan_status, whop_customer_id")
-    .eq("clerk_id", userId)
-    .single();
+  // ensureProfile returns the row. Read again only if it could not.
+  const data = profile ?? (await readProfile(userId));
 
   const tier = (data?.plan_tier ?? "free") as PlanTier;
   const limits = PLAN_LIMITS[tier] || PLAN_LIMITS.free;
@@ -66,6 +62,16 @@ export async function getEntitlement(): Promise<EntitlementSnapshot | null> {
     limits,
     checkedAt: new Date().toISOString(),
   };
+}
+
+async function readProfile(userId: string) {
+  // Service-role client — bypasses RLS, safe for server-only use
+  const { data } = await getAdminClient()
+    .from("profiles")
+    .select("plan_tier, credits_balance, credits_reset_at, plan_status, whop_customer_id")
+    .eq("clerk_id", userId)
+    .single();
+  return data;
 }
 
 /**
