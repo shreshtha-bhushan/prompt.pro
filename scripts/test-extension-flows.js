@@ -25,23 +25,29 @@ function bootPopup({ session, tokens, statuses }) {
   return { ...ctx, sent, stored, asked };
 }
 
-/** The popup's cloud merge. `cloud` is what the server returns; `onPush` runs while local items are being sent. */
-function bootMerge({ local, cloud, lastUserId = 'user_1', onPush = () => {} }) {
+/** The popup's cloud merge and sign-out. `saves` says whether each upload works; `answers` are the user's clicks. */
+function bootMerge({ local, cloud = {}, lastUserId = 'user_1', saves = { sync: true, context: true }, answers = [] }) {
   const popup = fs.readFileSync(path.join(__dirname, '..', 'popup/popup.js'), 'utf8').replace(/\r\n/g, '\n');
-  const start = popup.indexOf('  // DATA MERGE'); const end = popup.indexOf('  // AUTH FLOW');
+  const start = popup.indexOf('  /** Upgrades made on the dashboard'); const end = popup.indexOf('  // CONFIRM DRAWER');
   assert(start > 0 && end > start, 'merge functions not found');
-  const store = { lastUserId };
+  const store = { lastUserId, authSession: {} }; const pushed = []; const sent = []; const asked = [];
   const ctx = {
-    chrome: { storage: { local: { get: (_k, cb) => cb({ lastUserId: store.lastUserId }), set: (v, cb) => { Object.assign(store, structuredClone(v)); cb?.(); } } } },
+    chrome: {
+      storage: { local: { get: (_k, cb) => cb({ lastUserId: store.lastUserId }), set: (v, cb) => { Object.assign(store, structuredClone(v)); cb?.(); }, remove: (keys, cb) => { for (const k of keys) delete store[k]; sent.push('signed out'); cb?.(); } } },
+      tabs: { query() {} }
+    },
     fetchCloudData: async () => ({ success: true, history: [], library: [], ...cloud }),
-    cloudWrite: async () => { onPush(ctx); return { success: true }; },
-    toCloudHistory: (h) => h, isAuthenticated: () => true, updateSyncStatus() {}, renderTabContent() {}
+    cloudWrite: async (_action, data) => { pushed.push(structuredClone(data)); return { success: saves.sync }; },
+    sendBackground: async (type, payload) => { sent.push(type); return type === 'CONTEXT_FLUSH' ? { ok: saves.context } : { ok: true, promptDb: { ...payload } }; },
+    contextAction: async (type) => { sent.push(type); return true; }, loadContext() {},
+    showConfirmDrawer: async (o) => { asked.push(o.title); return answers.shift(); },
+    isAuthenticated: () => true, updateSyncStatus() {}, renderTabContent() {}, updateHeaderForAuth() {}, showAuthScreen() {}
   };
-  vm.runInNewContext(`let promptDb = ${JSON.stringify(local)}; const authSession = { user: { id: 'user_1' } };
+  vm.runInNewContext(`let promptDb = ${JSON.stringify(local)}; let authSession = { user: { id: 'user_1' } }, authExpired = false;
+    const mergeDb = (db) => { promptDb = db; };
     ${popup.slice(start, end)}
-    this.merge = mergeCloudAndLocal;
-    this.toggle = (id, active) => { promptDb = { ...promptDb, contextBlocks: promptDb.contextBlocks.map((c) => c.id === id ? { ...c, active } : c) }; };`, ctx);
-  return { merge: ctx.merge, states: () => Object.fromEntries(store.promptDb.contextBlocks.map((c) => [c.title, c.active])) };
+    this.merge = mergeCloudAndLocal; this.signOut = signOut; this.db = () => promptDb;`, ctx);
+  return { merge: ctx.merge, signOut: ctx.signOut, db: ctx.db, store, pushed, sent, asked };
 }
 
 /** The content script's preview and refinement functions, with a stand-in page. */
@@ -233,42 +239,34 @@ const tests = {
     const fits = await run([block(1, 100)]);
     assert.strictEqual(fits.res.contextNotice, undefined);
   },
-  async 'opening the popup keeps context blocks switched on'() {
-    const cloud = { contextBlocks: [
-      { id: 'c1', title: 'Brand', content: 'warm', active: false },
-      { id: 'c2', title: 'Stack', content: 'react', active: false },
-      { id: 'c3', title: 'Other device', content: 'new', active: false }
-    ] };
-    const local = { history: [], library: [], contextBlocks: [
-      { id: 'c1', title: 'Brand', content: 'warm', active: true },
-      { id: 'ctx_9', title: 'Stack', content: 'react', active: true } // added here, not yet known by its cloud id
-    ] };
-    const p = bootMerge({ local, cloud });
+  async 'the popup merge sends no context blocks'() {
+    const context = [{ id: 'c1', title: 'Brand', content: 'warm' }];
+    const p = bootMerge({ local: { history: [{ text: 'h' }], library: [], contextBlocks: context }, cloud: { library: [{ id: 'l1', title: 'L', text: 't' }], contextBlocks: context } });
     await p.merge();
-    assert.deepStrictEqual(p.states(), { Brand: true, Stack: true, 'Other device': false });
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(p.pushed.map((x) => x.contextBlocks))), [[]]);
+    assert.deepStrictEqual(p.sent, ['SAVE_HISTORY_LIBRARY']);
+    assert.strictEqual(p.db().library[0].id, 'l1');
+    assert.strictEqual(p.store.promptDb, undefined); // only the service worker writes it
   },
-  async 'a context block switched during a sync keeps the new setting'() {
-    const block = { id: 'c1', title: 'Brand', content: 'warm' };
-    for (const active of [true, false]) {
-      const p = bootMerge({
-        local: { history: [{ text: 'h' }], library: [], contextBlocks: [{ ...block, active: !active }] },
-        cloud: { contextBlocks: [{ ...block, active: false }] },
-        onPush: (ctx) => ctx.toggle('c1', active)
-      });
-      await p.merge();
-      assert.deepStrictEqual(p.states(), { Brand: active });
-    }
-  },
-  async 'another account does not inherit switched-on context'() {
-    const block = { id: 'c1', title: 'Brand', content: 'warm' };
-    const p = bootMerge({
-      lastUserId: 'user_0',
-      local: { history: [], library: [], contextBlocks: [{ ...block, active: true }] },
-      cloud: { contextBlocks: [{ ...block, id: 'c7', active: false }] }
-    });
+  async 'another account does not inherit history'() {
+    const p = bootMerge({ lastUserId: 'user_0', local: { history: [{ text: 'secret' }], library: [] } });
     await p.merge();
-    assert.deepStrictEqual(p.states(), { Brand: false });
+    assert.strictEqual(p.pushed.length, 0);
+    assert.strictEqual(p.db().history.length, 0);
   },
+  async 'sign-out asks before discarding blocks that could not upload'() {
+    const local = { history: [], library: [] };
+    const stays = bootMerge({ local, saves: { sync: true, context: false }, answers: [true, false] });
+    await stays.signOut();
+    assert.deepStrictEqual(stays.asked, ['Sign Out?', 'Your data could not be saved']);
+    assert.deepStrictEqual(stays.sent, ['CONTEXT_FLUSH']);
+    const leaves = bootMerge({ local, saves: { sync: true, context: false }, answers: [true, true] });
+    await leaves.signOut();
+    assert.deepStrictEqual(leaves.sent, ['CONTEXT_FLUSH', 'signed out', 'SAVE_HISTORY_LIBRARY', 'CONTEXT_CLEAR']);
+    const saved = bootMerge({ local, answers: [true] });
+    await saved.signOut();
+    assert.deepStrictEqual(saved.asked, ['Sign Out?']);
+  }
 };
 
 (async () => {

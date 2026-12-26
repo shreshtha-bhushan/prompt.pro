@@ -196,6 +196,7 @@
   if (typeof initAnalytics === 'function') { initAnalytics(); }
 
   let promptDb = null;
+  let contextState = null; // from the service worker: { projects, currentProjectId, blocks, signedIn, refreshFailed }
   let authSession = null; // { token, apiBase, user: { id, email, name, picture }, linkedAt }
   let authExpired = false;
 
@@ -387,24 +388,25 @@
     };
   }
 
-  /** Returns false when there is local data that did not reach the cloud. */
+  /** Returns false when there is local data that did not reach the cloud. The service worker sends context itself. */
   async function flushLocalToCloud() {
-    const db = promptDb || { history: [], library: [], contextBlocks: [] };
+    const db = promptDb || { history: [], library: [] };
     const history = (db.history || []).map(toCloudHistory);
     const library = (db.library || []).map(l => ({ title: l.title, text: l.text }));
-    const contextBlocks = (db.contextBlocks || []).map(c => ({
-      title: c.title,
-      content: c.content,
-      active: c.active
-    }));
-    if (history.length === 0 && library.length === 0 && contextBlocks.length === 0) return true;
-    const saved = await cloudWrite('bulkMerge', { history, library, contextBlocks });
+    if (history.length === 0 && library.length === 0) return true;
+    const saved = await cloudWrite('bulkMerge', { history, library, contextBlocks: [] });
     return saved?.success === true;
   }
 
   // ═══════════════════════════════════════════════════════════════
   // DATA MERGE — Cloud + Local
   // ═══════════════════════════════════════════════════════════════
+
+  /** The service worker writes promptDb, because it also holds the context blocks. */
+  async function saveHistoryAndLibrary(history, library) {
+    const res = await sendBackground('SAVE_HISTORY_LIBRARY', { history, library });
+    mergeDb(res.promptDb);
+  }
 
   let mergeInFlight = null;
 
@@ -418,6 +420,7 @@
     if (!isAuthenticated()) return;
 
     updateSyncStatus('syncing', 'Syncing…');
+    loadContext('always');
 
     const cloudData = await fetchCloudData();
     if (!cloudData || !cloudData.success) {
@@ -434,10 +437,7 @@
 
     if (currentUserId && lastUserId && lastUserId !== currentUserId) {
       // Different user — discard all previous local data
-      promptDb = { history: [], library: [], contextBlocks: [], historyLimit: 50 };
-      await new Promise((resolve) =>
-        chrome.storage.local.set({ promptDb }, resolve)
-      );
+      await saveHistoryAndLibrary([], []);
     }
 
     // Record the current user so we can detect future switches
@@ -448,7 +448,7 @@
     }
 
     // Get current local data
-    const localDb = promptDb || { history: [], library: [], contextBlocks: [] };
+    const localDb = promptDb || { history: [], library: [] };
 
     // Find local-only items to push to cloud
     const cloudHistoryTexts = new Set((cloudData.history || []).map(h => h.text));
@@ -457,19 +457,16 @@
     const cloudLibraryKeys = new Set((cloudData.library || []).map(l => `${l.title}||${l.text}`));
     const localOnlyLibrary = (localDb.library || []).filter(l => !cloudLibraryKeys.has(`${l.title}||${l.text}`));
 
-    const cloudContextKeys = new Set((cloudData.contextBlocks || []).map(c => `${c.title}||${c.content}`));
-    const localOnlyContext = (localDb.contextBlocks || []).filter(c => !cloudContextKeys.has(`${c.title}||${c.content}`));
-
     // Push items to cloud (bulk merge) — send ALL local history so the server
     // can update stale records (e.g. site='extension') with correct site names
     const allLocalHistory = (localDb.history || []);
-    const hasDataToSync = allLocalHistory.length > 0 || localOnlyLibrary.length > 0 || localOnlyContext.length > 0;
+    const hasDataToSync = allLocalHistory.length > 0 || localOnlyLibrary.length > 0;
     let pushed = true;
     if (hasDataToSync) {
       const saved = await cloudWrite('bulkMerge', {
         history: allLocalHistory.map(toCloudHistory),
         library: localOnlyLibrary.map(l => ({ title: l.title, text: l.text })),
-        contextBlocks: localOnlyContext.map(c => ({ title: c.title, content: c.content, active: c.active }))
+        contextBlocks: []
       });
       pushed = saved?.success === true;
     }
@@ -499,37 +496,10 @@
       ...localOnlyLibrary
     ];
 
-    // The cloud does not store whether a block is on, so this device's setting wins.
-    // Read it from promptDb, not localDb: the user may have switched one during the push.
-    const contextNow = promptDb?.contextBlocks || [];
-    const isActiveHere = (c) =>
-      (contextNow.find(l => l.id === c.id)
-        || contextNow.find(l => l.title === c.title && l.content === c.content))?.active;
-
-    const mergedContext = [
-      ...(cloudData.contextBlocks || []).map(c => ({
-        id: c.id,
-        title: c.title,
-        content: c.content,
-        active: isActiveHere(c) ?? c.active
-      })),
-      ...localOnlyContext
-    ];
-
-    // Update local DB with merged data
-    promptDb = {
-      ...localDb,
-      history: mergedHistory,
-      library: mergedLibrary,
-      contextBlocks: mergedContext,
-      historyLimit: localDb.historyLimit || 50
-    };
-
-    await new Promise((resolve) => chrome.storage.local.set({ promptDb }, resolve));
+    await saveHistoryAndLibrary(mergedHistory, mergedLibrary);
 
     renderTabContent('history');
     renderTabContent('library');
-    renderTabContent('context');
 
     if (pushed) updateSyncStatus('synced', 'Synced');
     else updateSyncStatus('error', 'Sync failed', 'Some items are only on this device');
@@ -557,7 +527,11 @@
     // ── Step 1: Flush all local data to Supabase BEFORE clearing ──
     // This ensures the user's data is safely stored and restored on next sign-in.
     updateSyncStatus('syncing', 'Saving your data…');
-    const saved = await flushLocalToCloud().catch(() => false);
+    const savedAll = await Promise.all([
+      flushLocalToCloud().catch(() => false),
+      sendBackground('CONTEXT_FLUSH').then((res) => res.ok, () => false)
+    ]);
+    const saved = savedAll.every(Boolean);
     if (!saved) {
       updateSyncStatus('error', 'Sync failed', 'Some items are only on this device');
       const discard = await showConfirmDrawer({
@@ -575,21 +549,19 @@
     authSession = null;
 
     // ── Step 3: Clear local data so the next user starts fresh ──
-    promptDb = { history: [], library: [], contextBlocks: [], historyLimit: 50 };
     await new Promise((resolve) =>
-      chrome.storage.local.set(
-        { ignoreSyncUntil: Date.now() + 5000, promptDb },
-        resolve
-      )
+      chrome.storage.local.set({ ignoreSyncUntil: Date.now() + 5000 }, resolve)
     );
     await new Promise((resolve) =>
       chrome.storage.local.remove(['authSession', 'skipLogin', 'lastUserId', 'entitlementSnapshot', 'authExpired'], resolve)
     );
     authExpired = false;
+    // Last, so a refresh that was still running can't bring anything back
+    await saveHistoryAndLibrary([], []);
+    await contextAction('CONTEXT_CLEAR');
 
     renderTabContent('history');
     renderTabContent('library');
-    renderTabContent('context');
 
     // Sign out from the dashboard: redirect existing tab if open, otherwise use a temporary background tab
     chrome.tabs.query({ url: ['*://prompt-pro-liart.vercel.app/*', '*://localhost/*'] }, (tabs) => {
@@ -736,7 +708,10 @@
       mergeDb(changes.promptDb.newValue);
       renderTabContent('history');
       renderTabContent('library');
-      renderTabContent('context');
+    }
+
+    if (['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'authSession', 'authExpired'].some((key) => changes[key])) {
+      loadContext();
     }
   });
 
@@ -823,7 +798,8 @@
 
   chrome.storage.local.get(['settings', 'promptDb', 'authSession', 'authExpired', 'skipLogin', 'pp_analytics_opt_out'], (result) => {
     const settings = { ...DEFAULT_SETTINGS, ...result.settings };
-    promptDb = result.promptDb || { history: [], library: [], contextBlocks: [], historyLimit: 50 };
+    promptDb = result.promptDb || { history: [], library: [], historyLimit: 50 };
+    loadContext();
     authSession = result.authSession || null;
     authExpired = result.authExpired === true;
     const skipLogin = result.skipLogin || false;
@@ -1337,38 +1313,279 @@
     }
   });
 
+  // ═══════════════════════════════════════════════════════════════
+  // CONTEXT TAB — the service worker owns the data, this only shows it and asks for changes
+  // ═══════════════════════════════════════════════════════════════
+
+  const { visibleBlocks } = globalThis.PromptProContext;
+  const NEW_PROJECT = 'new';
+  const contextEls = Object.fromEntries(
+    ['project-bar', 'project', 'project-rename', 'project-delete', 'project-form', 'project-name', 'project-cancel',
+      'note', 'error', 'add-open', 'composer', 'title', 'body', 'block-project', 'edit-cancel']
+      .map((name) => [name, document.getElementById(`context-${name}`)])
+  );
+  let editingBlockId = null;
+  let editingProjectId = null; // null while the name form is for a new project
+
+  /** Shows the saved copy. With `refresh`, newer data follows through chrome.storage. */
+  async function loadContext(refresh) {
+    const res = await sendBackground('GET_CONTEXT', { refresh }).catch(() => null);
+    if (!res?.ok) return;
+    contextState = res.state;
+    renderTabContent('context');
+  }
+
+  /** Asks for a change. Returns whether it was made, and shows why not. */
+  async function contextAction(type, payload) {
+    const res = await sendBackground(type, payload).catch(() => null);
+    if (res?.ok) contextState = res.state;
+    showContextError(res?.ok ? '' : res?.message || "Couldn't save. Check your connection and try again.");
+    renderTabContent('context');
+    return !!res?.ok;
+  }
+
+  function showContextError(message) {
+    contextEls.error.textContent = message;
+    contextEls.error.hidden = !message;
+  }
+
+  const currentProject = () => contextState?.projects.find((p) => p.id === contextState.currentProjectId) || null;
+
+  function fillProjectSelect(select, value, extra) {
+    const options = [...contextState.projects.map((p) => [p.id, p.name])];
+    select.replaceChildren(...[extra[0], ...options, ...extra.slice(1)].map(([id, name]) => new Option(name, id)));
+    select.value = value;
+    if (select.selectedIndex < 0) select.value = '';
+  }
+
+  function openProjectForm(project) {
+    editingProjectId = project?.id || null;
+    contextEls['project-name'].value = project?.name || '';
+    contextEls['project-form'].hidden = false;
+    contextEls['project-name'].focus();
+  }
+
+  function closeProjectForm() {
+    contextEls['project-form'].hidden = true;
+    showContextError('');
+  }
+
+  function openBlockForm(block) {
+    editingBlockId = block?.id || null;
+    contextEls.title.value = block?.title || '';
+    contextEls.body.value = block?.content || '';
+    contextEls['block-project'].value = (block ? block.projectId : contextState?.currentProjectId) || '';
+    contextAddBtn.textContent = block ? 'Save changes' : 'Add block';
+    contextEls.composer.hidden = false;
+    contextEls['add-open'].hidden = true;
+    showContextError('');
+    (block ? contextEls.body : contextEls.title).focus();
+  }
+
+  function closeBlockForm() {
+    editingBlockId = null;
+    contextEls.title.value = '';
+    contextEls.body.value = '';
+    contextEls.composer.hidden = true;
+    contextEls['add-open'].hidden = false;
+    showContextError('');
+  }
+
+  contextEls.project.addEventListener('change', async () => {
+    const id = contextEls.project.value;
+    if (id === NEW_PROJECT) {
+      contextEls.project.value = contextState.currentProjectId || '';
+      openProjectForm(null);
+      return;
+    }
+    closeProjectForm();
+    if (await contextAction('CONTEXT_SET_PROJECT', { id: id || null, site: 'popup' }) && !editingBlockId) {
+      contextEls['block-project'].value = id;
+    }
+  });
+
+  contextEls['project-rename'].addEventListener('click', () => openProjectForm(currentProject()));
+  contextEls['project-cancel'].addEventListener('click', closeProjectForm);
+
+  contextEls['project-form'].addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const payload = { name: contextEls['project-name'].value, ...(editingProjectId ? { id: editingProjectId } : {}) };
+    if (!(await contextAction('CONTEXT_SAVE_PROJECT', payload))) return;
+    closeProjectForm();
+    if (!editingBlockId) contextEls['block-project'].value = contextState.currentProjectId || '';
+  });
+
+  contextEls['project-delete'].addEventListener('click', async () => {
+    const project = currentProject();
+    if (!project) return;
+    const count = contextState.blocks.filter((b) => b.projectId === project.id).length;
+    const ok = await showConfirmDrawer({
+      title: `Delete ${project.name}${count ? ` and its ${count} block${count === 1 ? '' : 's'}` : ''}?`,
+      description: `This can't be undone.${count === 1 ? ' Move it first to keep it.' : count ? ' Move blocks first to keep them.' : ''}`,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      destructive: true
+    });
+    if (ok && await contextAction('CONTEXT_DELETE_PROJECT', { id: project.id })) closeProjectForm();
+  });
+
+  contextEls['add-open'].addEventListener('click', () => openBlockForm(null));
+  contextEls['edit-cancel'].addEventListener('click', closeBlockForm);
+
   contextAddBtn?.addEventListener('click', async () => {
-    const title = (document.getElementById('context-title')?.value || '').trim();
-    const content = (document.getElementById('context-body')?.value || '').trim();
+    const title = contextEls.title.value.trim();
+    const content = contextEls.body.value.trim();
     if (!content) return;
 
     // Enforce tier limit for context blocks
-    const currentCount = (promptDb.contextBlocks || []).length;
     const limit = window.__promptProEntitlementSnapshot?.limits?.contextBlocks ?? 5;
-    if (typeof limit === 'number' && currentCount >= limit) {
-      if (typeof showUpgradeMessage === 'function') {
-        showUpgradeMessage(`Limit reached (${limit} context blocks on ${window.__promptProEntitlementSnapshot?.tier || 'free'} tier). Upgrade for more!`, API_BASE + '/upgrade');
-      }
+    if (!editingBlockId && typeof limit === 'number' && (contextState?.blocks.length || 0) >= limit) {
+      showUpgradeMessage(`Limit reached (${limit} context blocks on ${window.__promptProEntitlementSnapshot?.tier || 'free'} tier). Upgrade for more!`, API_BASE + '/upgrade');
       return;
     }
 
-    try {
-      const res = await sendBackground('ADD_CONTEXT_BLOCK', { title, content });
-      if (res.promptDb) mergeDb(res.promptDb);
-      const ti = document.getElementById('context-title');
-      const tb = document.getElementById('context-body');
-      if (ti) ti.value = '';
-      if (tb) tb.value = '';
-      renderTabContent('context');
-      showPopupToast('Context Block Saved', 'success');
-      // Also save to cloud
-      if (isAuthenticated()) {
-        cloudWrite('addContext', { title: title || 'Context', content }).catch(() => {});
-      }
-    } catch (err) {
-      console.warn('[PromptPro]', err);
-    }
+    contextAddBtn.disabled = true; // a second click would add the block twice
+    const saved = await contextAction('CONTEXT_SAVE_BLOCK', {
+      ...(editingBlockId ? { id: editingBlockId } : {}),
+      title,
+      content,
+      projectId: contextEls['block-project'].value || null
+    });
+    contextAddBtn.disabled = false;
+    if (!saved) return;
+    closeBlockForm();
+    showPopupToast('Context Block Saved', 'success');
   });
+
+  function renderContext() {
+    if (!contextState) return;
+    const { projects, currentProjectId, blocks, signedIn, refreshFailed } = contextState;
+    const project = currentProject();
+
+    contextEls['project-bar'].hidden = !signedIn && projects.length === 0;
+    fillProjectSelect(contextEls.project, currentProjectId || '', [['', 'No project'], [NEW_PROJECT, 'New project…']]);
+    contextEls['project-rename'].hidden = !project;
+    contextEls['project-delete'].hidden = !project;
+    if (!signedIn) contextEls['project-form'].hidden = true;
+
+    // Redrawing must not change what the person picked in the form
+    const picked = contextEls['block-project'].options.length ? contextEls['block-project'].value : currentProjectId || '';
+    fillProjectSelect(contextEls['block-project'], picked, [['', 'All projects']]);
+    contextEls['block-project'].hidden = projects.length === 0;
+
+    contextEls.note.textContent = !signedIn ? 'Sign in to use projects.' : refreshFailed ? "Couldn't refresh" : '';
+    contextEls.note.hidden = !contextEls.note.textContent;
+
+    const focused = document.activeElement?.id;
+    const shown = visibleBlocks(blocks, currentProjectId);
+    const own = shown.filter((b) => b.projectId);
+    const shared = shown.filter((b) => !b.projectId);
+    const children = [];
+    if (project) {
+      children.push(contextGroup(project.name));
+      children.push(...(own.length ? own.map(contextRow) : [contextEmpty(`No context in ${project.name} yet.`)]));
+    }
+    if (shared.length) {
+      if (projects.length) children.push(contextGroup('All projects', 'Playbooks and notes for any client'));
+      children.push(...shared.map(contextRow));
+    } else if (!project) {
+      children.push(contextEmpty(blocks.length
+        ? 'Choose a project to see its context.'
+        : 'Save your brand voice, rules or decisions once, then add them to any chat.'));
+    }
+    contextList.replaceChildren(...children);
+    if (focused?.startsWith('context-tick-')) document.getElementById(focused)?.focus();
+  }
+
+  function contextGroup(name, hint = '') {
+    const el = document.createElement('div');
+    el.className = 'popup__context-group';
+    const strong = document.createElement('strong');
+    strong.textContent = name;
+    el.append(strong, hint);
+    return el;
+  }
+
+  function contextEmpty(message) {
+    const el = document.createElement('p');
+    el.className = 'popup__context-note';
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.className = 'popup__context-link';
+    link.textContent = 'Add context';
+    link.addEventListener('click', () => openBlockForm(null));
+    el.append(message, ' ', link);
+    return el;
+  }
+
+  function contextRow(block) {
+    const el = document.createElement('div');
+    el.className = `popup__context-row ${block.active ? 'popup__context-row--active' : ''}`;
+
+    const header = document.createElement('div');
+    header.className = 'popup__context-header';
+    const label = document.createElement('label');
+    const tick = document.createElement('input');
+    tick.type = 'checkbox';
+    tick.id = `context-tick-${block.id}`;
+    tick.checked = !!block.active;
+    tick.addEventListener('change', () => contextAction('CONTEXT_SET_ACTIVE', { id: block.id, active: tick.checked }));
+    const title = document.createElement('span');
+    title.className = 'popup__context-title';
+    title.textContent = block.title || 'Context';
+    label.append(tick, title);
+    header.append(label);
+
+    const previewBox = document.createElement('div');
+    previewBox.className = 'popup__context-preview';
+    previewBox.textContent = block.content || '';
+
+    const button = (className, text, onClick) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = className;
+      btn.textContent = text;
+      btn.addEventListener('click', onClick);
+      return btn;
+    };
+
+    const editBtn = button('popup__context-use-btn', 'Edit', () => openBlockForm(block));
+
+    const copyBtn = button('popup__context-use-btn', '', () => {
+      navigator.clipboard.writeText(block.content || '').then(() => {
+        setCopyIcon(copyBtn, true);
+        showPopupToast('Copied to Clipboard', 'success');
+        setTimeout(() => setCopyIcon(copyBtn, false), 2000);
+      }).catch(() => {});
+    });
+    copyBtn.setAttribute('aria-label', 'Copy');
+    copyBtn.style.cssText = 'display:inline-flex;align-items:center;gap:4px';
+    setCopyIcon(copyBtn, false);
+
+    const delBtn = button('popup__context-del-btn', '✕', async () => {
+      const ok = await showConfirmDrawer({
+        title: 'Delete context block?',
+        description: `“${block.title || 'Context'}” will be deleted from your account.`,
+        confirmLabel: 'Delete',
+        cancelLabel: 'Cancel',
+        destructive: true
+      });
+      if (!ok || !(await contextAction('CONTEXT_DELETE_BLOCK', { id: block.id }))) return;
+      if (editingBlockId === block.id) closeBlockForm();
+      showPopupToast('Context Block Deleted', 'info');
+    });
+    delBtn.setAttribute('aria-label', 'Delete');
+
+    const left = document.createElement('div');
+    left.style.cssText = 'display:flex;align-items:center;gap:6px';
+    left.append(editBtn, copyBtn);
+    const actions = document.createElement('div');
+    actions.className = 'popup__context-actions';
+    actions.append(left, delBtn);
+
+    el.append(header, previewBox, actions);
+    return el;
+  }
 
   // ═══════════════════════════════════════════════════════════════
   // TAB CONTENT RENDERING (unchanged logic)
@@ -1588,7 +1805,7 @@
             disarmDelete();
             if (typeof historyIndex === 'number' && promptDb.history) {
               promptDb.history.splice(historyIndex, 1);
-              chrome.storage.local.set({ promptDb });
+              saveHistoryAndLibrary(promptDb.history).catch(() => {});
               if (isAuthenticated() && historyItem && historyItem.id) {
                 cloudWrite('deleteHistory', { id: historyItem.id }).catch(() => {});
               }
@@ -1806,8 +2023,7 @@
           if (!ok) return;
           promptDb.library.splice(index, 1);
           try {
-            const res = await sendBackground('SAVE_PROMPTS', promptDb);
-            if (res && res.promptDb) mergeDb(res.promptDb);
+            await saveHistoryAndLibrary(undefined, promptDb.library);
             renderTabContent('library');
             showPopupToast('Prompt Deleted', 'info');
             if (isAuthenticated() && item.id) {
@@ -1826,124 +2042,7 @@
       });
       libraryContent.appendChild(libFrag);
     } else if (tabId === 'context' && contextList) {
-      contextList.innerHTML = '';
-      const blocks = promptDb.contextBlocks || [];
-      if (blocks.length === 0) {
-        contextList.innerHTML = `
-          <div class="popup__empty-state">
-            <div class="popup__empty-icon">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-            </div>
-            <div class="popup__empty-title">No context blocks</div>
-            <div class="popup__empty-subtext">Create reusable context blocks above to automatically merge into upgrades</div>
-          </div>
-        `;
-        return;
-      }
-      blocks.forEach((block) => {
-        const el = document.createElement('div');
-        el.className = `popup__context-row ${block.active ? 'popup__context-row--active' : ''}`;
-
-        const header = document.createElement('div');
-        header.className = 'popup__context-header';
-
-        const title = document.createElement('span');
-        title.className = 'popup__context-title';
-        title.textContent = block.title || 'Context';
-
-        const statusChip = document.createElement('span');
-        statusChip.className = `popup__context-status ${block.active ? 'popup__context-status--active' : ''}`;
-        statusChip.textContent = block.active ? '[ Active ]' : 'Disabled';
-
-        header.appendChild(title);
-        header.appendChild(statusChip);
-
-        const previewBox = document.createElement('div');
-        previewBox.className = 'popup__context-preview';
-        previewBox.textContent = block.content || '';
-
-        const actions = document.createElement('div');
-        actions.className = 'popup__context-actions';
-
-        const useBtn = document.createElement('button');
-        useBtn.type = 'button';
-        useBtn.className = 'popup__context-use-btn';
-        useBtn.textContent = block.active ? 'Enabled' : 'Enable';
-        useBtn.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          try {
-            const res = await sendBackground('TOGGLE_CONTEXT_BLOCK', {
-              id: block.id,
-              active: !block.active
-            });
-            if (res.promptDb) mergeDb(res.promptDb);
-            renderTabContent('context');
-            if (isAuthenticated()) {
-              cloudWrite('toggleContext', { id: block.id, active: !block.active }).catch(() => {});
-            }
-          } catch (err) {}
-        });
-
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'popup__context-del-btn';
-        delBtn.textContent = '✕';
-        delBtn.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          const ok = await showConfirmDrawer({
-            title: 'Delete context block?',
-            description: 'It will no longer be merged into upgrades.',
-            confirmLabel: 'Delete',
-            cancelLabel: 'Cancel',
-            destructive: true
-          });
-          if (!ok) return;
-          try {
-            const res = await sendBackground('DELETE_CONTEXT_BLOCK', { id: block.id });
-            if (res.promptDb) mergeDb(res.promptDb);
-            renderTabContent('context');
-            showPopupToast('Context Block Deleted', 'info');
-            if (isAuthenticated()) {
-              cloudWrite('deleteContext', { id: block.id }).catch(() => {});
-            }
-          } catch (err) {}
-        });
-
-        const leftActions = document.createElement('div');
-        leftActions.style.display = 'flex';
-        leftActions.style.alignItems = 'center';
-        leftActions.style.gap = '6px';
-
-        const copyBtn = document.createElement('button');
-        copyBtn.type = 'button';
-        copyBtn.className = 'popup__context-use-btn';
-        copyBtn.style.display = 'inline-flex';
-        copyBtn.style.alignItems = 'center';
-        copyBtn.style.gap = '4px';
-        setCopyIcon(copyBtn, false);
-        copyBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          navigator.clipboard.writeText(block.content || '').then(() => {
-            setCopyIcon(copyBtn, true);
-            showPopupToast('Copied to Clipboard', 'success');
-            setTimeout(() => {
-              setCopyIcon(copyBtn, false);
-            }, 2000);
-          }).catch(() => {});
-        });
-
-        leftActions.appendChild(useBtn);
-        leftActions.appendChild(copyBtn);
-
-        actions.appendChild(leftActions);
-        actions.appendChild(delBtn);
-
-        el.appendChild(header);
-        el.appendChild(previewBox);
-        el.appendChild(actions);
-
-        contextList.appendChild(el);
-      });
+      renderContext();
     }
   }
 

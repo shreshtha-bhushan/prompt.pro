@@ -1,0 +1,47 @@
+/**
+ * Rules for projects and context blocks, shared by the popup and the content script.
+ * A block without a project belongs to "All projects".
+ */
+(() => {
+  const withoutSpaces = (text) => String(text || '').replace(/\s+/g, '');
+
+  /** The current project's blocks, then the "All projects" ones, each in the order given. */
+  function visibleBlocks(blocks, currentProjectId) {
+    const list = Array.isArray(blocks) ? blocks : [];
+    return [
+      ...(currentProjectId ? list.filter((b) => b.projectId === currentProjectId) : []),
+      ...list.filter((b) => !b.projectId)
+    ];
+  }
+
+  function blocksInUse(blocks, currentProjectId) {
+    return visibleBlocks(blocks, currentProjectId).filter((b) => b.active);
+  }
+
+  function formatAttachment(projectName, blocks) {
+    const heading = projectName ? `Context: ${projectName}` : 'Context';
+    return [heading, ...blocks.map((b) => `${b.title}\n${b.content}`), '---', ''].join('\n\n');
+  }
+
+  /**
+   * Finds attached context at the start of a message. Each site's editor changes spaces and
+   * line breaks, so only the other characters are compared.
+   */
+  function splitAttached(text, attachedText) {
+    const wanted = withoutSpaces(attachedText);
+    if (!wanted || !withoutSpaces(text).startsWith(wanted)) return { present: false, userText: text };
+    let end = 0;
+    for (let seen = 0; seen < wanted.length; end++) {
+      if (!/\s/.test(text[end])) seen++;
+    }
+    return { present: true, userText: text.slice(end).trimStart() };
+  }
+
+  /** Blocks the text does not already contain in full. */
+  function blocksNotInText(blocks, text) {
+    const haystack = withoutSpaces(text);
+    return blocks.filter((b) => !haystack.includes(withoutSpaces(b.content)));
+  }
+
+  globalThis.PromptProContext = { visibleBlocks, blocksInUse, formatAttachment, splitAttached, blocksNotInText };
+})();

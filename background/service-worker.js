@@ -854,14 +854,6 @@ const PromptDatabase = {
     });
   },
 
-  toggleContextBlock(id, activeState) {
-    return this.update((db) => {
-      const block = db.contextBlocks.find(b => b.id === id);
-      if (!block) return false;
-      block.active = activeState;
-    });
-  },
-
   saveToLibrary(title, text, tags = []) {
     return this.update((db) => {
       db.library = [
@@ -885,21 +877,6 @@ const PromptDatabase = {
       if (Array.isArray(history)) db.history = history;
       if (Array.isArray(library)) db.library = library;
     });
-  },
-
-  addContextBlock(title, content) {
-    return this.update((db) => {
-      db.contextBlocks = [...(db.contextBlocks || []), {
-        id: `ctx_${Date.now()}`,
-        title: String(title || '').trim() || 'Context',
-        content: String(content || ''),
-        active: false
-      }];
-    });
-  },
-
-  deleteContextBlock(id) {
-    return this.update((db) => { db.contextBlocks = (db.contextBlocks || []).filter((b) => b.id !== id); });
   }
 };
 
@@ -2280,30 +2257,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'DELETE_LIBRARY_ENTRY') {
     const { id } = message.payload || {};
     PromptDatabase.deleteLibraryEntry(id)
-      .then((db) => sendResponse({ ok: true, promptDb: db }))
-      .catch((e) => sendResponse({ error: e.message }));
-    return true;
-  }
-
-  if (message.type === 'ADD_CONTEXT_BLOCK') {
-    const { title, content } = message.payload || {};
-    PromptDatabase.addContextBlock(title, content)
-      .then((db) => sendResponse({ ok: true, promptDb: db }))
-      .catch((e) => sendResponse({ error: e.message }));
-    return true;
-  }
-
-  if (message.type === 'DELETE_CONTEXT_BLOCK') {
-    const { id } = message.payload || {};
-    PromptDatabase.deleteContextBlock(id)
-      .then((db) => sendResponse({ ok: true, promptDb: db }))
-      .catch((e) => sendResponse({ error: e.message }));
-    return true;
-  }
-
-  if (message.type === 'TOGGLE_CONTEXT_BLOCK') {
-    const { id, active } = message.payload || {};
-    PromptDatabase.toggleContextBlock(id, !!active)
       .then((db) => sendResponse({ ok: true, promptDb: db }))
       .catch((e) => sendResponse({ error: e.message }));
     return true;

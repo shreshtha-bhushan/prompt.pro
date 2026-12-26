@@ -78,7 +78,7 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true })
   const send = (type, payload, sender = {}) => new Promise((resolve) => {
     messageListeners[0]({ type, payload }, { id: 'ext', ...sender }, resolve);
   });
-  return { send, store, db, calls, local };
+  return { send, store, db, calls, local, onStorage: (l) => storageListeners.push(l) };
 }
 
 module.exports = { boot, jwt, expired, tick, PROD };
