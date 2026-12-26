@@ -29,7 +29,7 @@ import {
 } from "./types.ts";
 import { protectPrompt } from "./protect.ts";
 import { buildOptimizationPlan, type OptimizationPlan } from "./plan.ts";
-import { buildQuickMessages, isPersonaAllowed, parseJsonObject } from "./prompts.ts";
+import { QUICK_FORMAT, buildQuickMessages, isPersonaAllowed, parseJsonObject } from "./prompts.ts";
 import { isDeliverable, validateOutput, validateTaskSpec } from "./validate.ts";
 import { remainingBudgetMs, runRepairStep } from "./advanced.ts";
 
@@ -124,6 +124,7 @@ export async function runQuickV4(
       ],
       temperature: 0.2,
       max_tokens: maxTokens,
+      response_format: QUICK_FORMAT,
     },
     input.requestId,
     // Do not retry 429s (handled in openrouter.ts); keep Quick fast within deadline
@@ -207,31 +208,22 @@ export async function runQuickV4(
     );
   }
 
-  // 4. Validate TaskSpec (schema + sourceQuote exact substring of protected or original input)
-  // Allow quotes to match either raw original input or protectedText (since placeholders replaced spans)
-  const specCheck = validateTaskSpec(envelope.data.taskSpec, input.prompt, contextBlocks);
-  let validatedSpec: TaskSpec;
+  // 4. Validate TaskSpec (quotes may come from the prompt as written or with placeholders)
+  const specCheck = validateTaskSpec(
+    envelope.data.taskSpec,
+    input.prompt,
+    contextBlocks,
+    protectedPrompt.protectedText
+  );
   if (!specCheck.ok) {
-    const altCheck =
-      specCheck.failures[0]?.rule === "INVALID_SOURCE_QUOTE"
-        ? validateTaskSpec(
-            envelope.data.taskSpec,
-            protectedPrompt.protectedText,
-            contextBlocks
-          )
-        : specCheck;
-    if (!altCheck.ok) {
-      return buildFailure(
-        502,
-        "OPT_VALIDATION_FAILED",
-        "AI provider output failed validation checks.",
-        altCheck.failures
-      );
-    }
-    validatedSpec = altCheck.spec;
-  } else {
-    validatedSpec = specCheck.spec;
+    return buildFailure(
+      502,
+      "OPT_VALIDATION_FAILED",
+      "AI provider output failed validation checks.",
+      specCheck.failures
+    );
   }
+  const validatedSpec = specCheck.spec;
 
   // 5. Deterministic Plan (no model call)
   const plan = buildOptimizationPlan({

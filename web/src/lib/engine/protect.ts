@@ -391,6 +391,18 @@ export function protectPrompt(input: string): ProtectedPrompt {
 }
 
 /**
+ * Models sometimes shorten a token to `[[PP_1]]`. The number alone says which text it
+ * stands for, so write the full token back. Unknown numbers are left for the validator.
+ */
+export function completeShortTokens(text: string, protectedPrompt: ProtectedPrompt): string {
+  const { entries, prefix } = protectedPrompt;
+  return text.replace(
+    new RegExp(`\\[\\[\\s*${prefix}(\\d+)\\s*(?:\\|[^\\]]*)?\\]\\]`, "g"),
+    (match, id) => entries.find((e) => e.id === Number(id))?.token ?? match
+  );
+}
+
+/**
  * Restore all placeholders byte-for-byte using callback replacement
  * (immune to `$&`, `$1`, `$$` special replacement sequences in code blocks).
  */

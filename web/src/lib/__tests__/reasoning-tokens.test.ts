@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { callOpenRouter } from "../openrouter.ts";
+import { callOpenRouter, jsonFormat } from "../openrouter.ts";
 
 const realFetch = globalThis.fetch;
 const realKey = process.env.OPENROUTER_API_KEY;
-let sent: Array<{ model: string; max_tokens: number; reasoning?: unknown }> = [];
+let sent: Array<{ model: string; max_tokens: number; reasoning?: unknown; response_format?: unknown }> = [];
 let statuses: number[] = [];
 
 const call = (model: string, fallbackModel?: string) =>
@@ -53,6 +53,18 @@ describe("reasoning does not eat the answer's tokens", () => {
       ["meta/muse-ember", 1536, { effort: "minimal" }],
       ["openai/gpt-6-luna", 1536, { effort: "none" }],
     ]);
+  });
+
+  it("asks for strict JSON only from models known to support it", async () => {
+    const response_format = jsonFormat("reply", { type: "object" });
+    for (const model of ["meta/muse-ember", "openai/gpt-6-luna", "nvidia/nemotron-3.5-lightning:free"]) {
+      await callOpenRouter({ model, messages: [], response_format }, "req-json", { maxRetries: 0 });
+    }
+    assert.deepEqual(sent.map((s) => s.response_format), [response_format, response_format, undefined]);
+    assert.deepEqual(response_format, {
+      type: "json_schema",
+      json_schema: { name: "reply", strict: true, schema: { type: "object" } },
+    });
   });
 
   it("turns reasoning off for the eval judge", async () => {
