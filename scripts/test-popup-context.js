@@ -19,7 +19,7 @@ const BETA = { id: uuid(101), name: 'Beta', createdAt: '2026-01-02T00:00:00Z' };
 const B = (n, title, projectId = null) => ({ id: uuid(n), title, content: `${title} text`, projectId, createdAt: `2026-01-0${n}T00:00:00Z` });
 const three = () => ({ projects: [ACME, BETA], blocks: [B(1, 'Voice', ACME.id), B(2, 'Beta notes', BETA.id), B(3, 'Playbook')] });
 
-async function openPopup(browser, { account = { projects: [], blocks: [] }, signedIn = true, store = {}, tier = 'plus', limit = 50 } = {}) {
+async function openPopup(browser, { account = { projects: [], blocks: [] }, signedIn = true, store = {}, tier = 'plus', limit = 50, library = [], holdMerge = false } = {}) {
   const server = cloud({ user_1: account });
   const plan = { tier, limits: { contextBlocks: limit } };
   const worker = boot({ server: (call) => (call.url.endsWith('/api/entitlement') ? { status: 200, body: plan } : server.server(call)), store: {
@@ -27,7 +27,10 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
     ...(signedIn ? { authSession: session('user_1'), lastUserId: 'user_1' } : {}), ...store
   } });
   const context = await browser.newContext({ viewport: { width: 400, height: 600 } });
-  const synced = []; const sync = { ok: true };
+  // The account's saved prompts. `ok` false is no answer at all, `refuse` turns down deletions.
+  const synced = []; const sync = { ok: true, refuse: false, library: structuredClone(library) };
+  let release; const held = new Promise((r) => { release = r; }); let holding = holdMerge;
+  const add = ({ title, text }) => sync.library.push({ id: uuid(900 + synced.length + sync.library.length), title, text });
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.hostname === 'ext.test') {
@@ -39,9 +42,18 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     const body = route.request().postDataJSON();
     if (body) synced.push(body);
+    let status = sync.ok ? 200 : 500;
+    if (body && status === 200) {
+      if (body.action === 'bulkMerge') (body.library || []).filter((l) => !sync.library.some((m) => m.title === l.title && m.text === l.text)).forEach(add);
+      else if (body.action === 'deleteLibrary') {
+        if (sync.refuse) status = 500;
+        else sync.library = sync.library.filter((l) => l.id !== body.id);
+      } else if (!['saveLibrary', 'clearHistory', 'deleteHistory'].includes(body.action)) status = 400; // as the real route does
+    }
     // What the old route still returns: context blocks among the rest
-    return route.fulfill({ status: sync.ok ? 200 : 500, headers, contentType: 'application/json',
-      body: JSON.stringify({ success: true, history: [], library: [], contextBlocks: [{ id: 'old', title: 'From old sync', content: 'x' }] }) });
+    const answer = JSON.stringify({ success: true, history: [], library: sync.library, contextBlocks: [{ id: 'old', title: 'From old sync', content: 'x' }] });
+    if (!body && holding) { holding = false; await held; } // an answer read before what happens meanwhile
+    return route.fulfill({ status, headers, contentType: 'application/json', body: answer });
   });
   const page = await context.newPage();
   page.setDefaultTimeout(20000); // a busy computer can take seconds to draw the page
@@ -64,7 +76,14 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
   await page.locator('.bottom-nav__item[data-tab="context"]').click();
   await page.waitForTimeout(500);
   return {
-    page, worker, server, synced, sync, errors,
+    page, worker, server, synced, sync, errors, release,
+    saved: () => worker.store.promptDb.library.map((l) => l.title),
+    prompts: () => page.getByTitle('Delete saved prompt').evaluateAll((buttons) => buttons.map((b) => b.closest('#library-content > *').querySelector('[class*=title]')?.textContent)),
+    deletePrompt: async () => {
+      await page.locator('.bottom-nav__item[data-tab="library"]').click();
+      await page.getByTitle('Delete saved prompt').first().click();
+      await page.locator('.confirm-drawer--open #confirm-drawer-ok').click(); await page.waitForTimeout(500);
+    },
     rows: () => page.locator('#context-list .popup__context-title').allTextContents(),
     row: (title) => page.locator('#context-list .popup__context-row', { hasText: title }),
     fill: async (title, body) => { await page.click('#context-add-open'); await page.fill('#context-title', title); await page.fill('#context-body', body); },
@@ -77,7 +96,50 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
   };
 }
 
+const PROMPT = { title: 'Greeting', text: 'hi', tags: [] };
+const local = (id = 'lib_1') => ({ store: { promptDb: { historyLimit: 50, history: [], library: [{ ...PROMPT, id }], contextBlocks: [] } } });
+// Without a database of its own the popup seeds an example prompt
+const empty = { store: { promptDb: { historyLimit: 50, history: [], library: [], contextBlocks: [] } } };
+const inAccount = { id: uuid(7), title: 'Greeting', text: 'hi' };
+const deletions = (p) => p.synced.filter((b) => /^delete/.test(b.action));
+/** The prompt stays, here and in the account, and the user is told */
+const kept = async (p, message = /Couldn't delete\. Check your connection and try again\./) => {
+  assert.match(await p.text('.popup-toast'), message);
+  assert.deepStrictEqual([p.saved(), await p.prompts(), p.sync.library.length], [['Greeting'], ['Greeting'], 1]);
+};
+
 const tests = {
+  'deleting a saved prompt with the account\'s id removes it from the account': [{ ...empty, library: [inAccount] }, async (p) => {
+    await p.deletePrompt();
+    assert.deepStrictEqual(deletions(p), [{ action: 'deleteLibrary', id: inAccount.id }]);
+    assert.deepStrictEqual([p.saved(), p.sync.library], [[], []]);
+  }],
+  'deleting a prompt still under its local id removes the account\'s copy': [local(), async (p) => {
+    assert.strictEqual(p.sync.library.length, 1); // the merge sent it, and the popup kept its own id
+    assert.strictEqual(p.worker.store.promptDb.library[0].id, 'lib_1');
+    await p.deletePrompt();
+    assert.deepStrictEqual([p.saved(), p.sync.library], [[], []]);
+  }],
+  'a deletion the account refuses keeps the prompt and says so': [{ ...empty, library: [inAccount] }, async (p) => {
+    p.sync.refuse = true; await p.deletePrompt(); await kept(p);
+  }],
+  'a prompt under its local id is kept when the account cannot be reached': [local(), async (p) => {
+    p.sync.ok = false; await p.deletePrompt(); await kept(p);
+  }],
+  'with an expired session the prompt is kept': [{ ...empty, library: [inAccount] }, async (p) => {
+    await p.worker.local.set({ authExpired: true }); await p.page.waitForTimeout(400);
+    await p.deletePrompt(); await kept(p, /Couldn't delete\. Sign in again and try again\./);
+  }],
+  'a prompt that never reached the account is deleted on the device': [empty, async (p) => {
+    await p.worker.local.set({ promptDb: local().store.promptDb }); await p.page.waitForTimeout(400);
+    await p.deletePrompt();
+    assert.deepStrictEqual([p.saved(), deletions(p)], [[], []]);
+  }],
+  'a prompt deleted while a merge is running does not come back': [{ ...local(), library: [inAccount], holdMerge: true }, async (p) => {
+    await p.deletePrompt();
+    p.release(); await p.page.waitForTimeout(800);
+    assert.deepStrictEqual([p.saved(), await p.prompts(), p.sync.library], [[], [], []]);
+  }],
   'the project menu shows that project, then All projects': [{ account: three() }, async (p) => {
     assert.deepStrictEqual(await p.rows(), ['Playbook']);
     await p.page.selectOption('#context-project', { label: 'Acme Co' }); await p.page.waitForTimeout(300);

@@ -62,6 +62,8 @@ export async function GET(request: NextRequest) {
     if (logsError || snippetsError) {
       console.error("[Sync GET DB Error]", logsError || snippetsError);
     }
+    // An empty list would read as "not in your account" to the popup's deletion
+    if (snippetsError) throw snippetsError;
 
     const history = (logs || []).map((log) => ({
       id: log.id,
@@ -258,7 +260,8 @@ export async function POST(request: NextRequest) {
     }
 
     if (actionData.action === "deleteLibrary") {
-      await supabase.from("snippets").delete().eq("id", actionData.id).eq("user_id", userId);
+      const { error } = await supabase.from("snippets").delete().eq("id", actionData.id).eq("user_id", userId);
+      if (error) throw error;
       return NextResponse.json({ success: true }, { headers: corsHeaders });
     }
 

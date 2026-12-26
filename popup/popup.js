@@ -410,9 +410,11 @@
 
   let mergeInFlight = null;
 
+  let libraryDelete = Promise.resolve();
+
   /** One merge at a time: two would each add the same local items to the cloud. */
   function mergeCloudAndLocal() {
-    mergeInFlight ??= runMerge().finally(() => { mergeInFlight = null; });
+    mergeInFlight ??= libraryDelete.then(runMerge).finally(() => { mergeInFlight = null; });
     return mergeInFlight;
   }
 
@@ -503,6 +505,45 @@
 
     if (pushed) updateSyncStatus('synced', 'Synced');
     else updateSyncStatus('error', 'Sync failed', 'Some items are only on this device');
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // DELETING A SAVED PROMPT
+  // ═══════════════════════════════════════════════════════════════
+
+  /** The ids the account no longer has, or null when it could not be reached or refused. */
+  async function deleteFromAccount(item) {
+    let ids = [item.id];
+    // A prompt keeps its local id until a later merge, so find the account's copy by its words
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.id)) {
+      const data = await fetchCloudData();
+      if (!data?.success) return null;
+      ids = (data.library || []).filter((l) => l.title === item.title && l.text === item.text).map((l) => l.id);
+    }
+    for (const id of ids) {
+      if ((await cloudWrite('deleteLibrary', { id }))?.success !== true) return null;
+    }
+    return ids;
+  }
+
+  /** The account goes first: a prompt removed only here would come back with the next merge. */
+  function deleteSavedPrompt(item) {
+    // A merge in progress has read the account already and would put the prompt back
+    const run = Promise.allSettled([mergeInFlight, libraryDelete]).then(async () => {
+      // An expired session still has an account behind it. Signed out has none.
+      const ids = authSession?.token ? await deleteFromAccount(item) : [];
+      if (!ids) {
+        showPopupToast(authExpired ? "Couldn't delete. Sign in again and try again." : "Couldn't delete. Check your connection and try again.", 'error');
+        return;
+      }
+      // The merge may have replaced the local id with the account's
+      const library = (promptDb.library || []).filter((l) => l.id !== item.id && !ids.includes(l.id));
+      await saveHistoryAndLibrary(undefined, library);
+      renderTabContent('library');
+      showPopupToast('Prompt Deleted', 'info');
+    });
+    libraryDelete = run.catch(() => {});
+    return run;
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -1938,7 +1979,7 @@
         return;
       }
       const libFrag = document.createDocumentFragment();
-      library.forEach((item, index) => {
+      library.forEach((item) => {
         const el = document.createElement('div');
         el.className = 'popup__library-row';
 
@@ -2026,15 +2067,11 @@
             destructive: true
           });
           if (!ok) return;
-          promptDb.library.splice(index, 1);
           try {
-            await saveHistoryAndLibrary(undefined, promptDb.library);
-            renderTabContent('library');
-            showPopupToast('Prompt Deleted', 'info');
-            if (isAuthenticated() && item.id) {
-              cloudWrite('deleteSnippet', { id: item.id }).catch(() => {});
-            }
-          } catch (err) {}
+            await deleteSavedPrompt(item);
+          } catch (err) {
+            console.warn('[PromptPro]', err);
+          }
         });
 
         actions.appendChild(leftActions);

@@ -120,7 +120,7 @@ export const saveLibrarySchema = z.object({
 
 export const deleteLibrarySchema = z.object({
   action: z.literal("deleteLibrary"),
-  id: z.string().min(1, "id is required"),
+  id: z.string().uuid("id must be a saved prompt's id"),
 });
 
 export const addContextSchema = z.object({
