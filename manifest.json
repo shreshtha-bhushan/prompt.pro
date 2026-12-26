@@ -17,7 +17,7 @@
         "https://gemini.google.com/*",
         "https://*.perplexity.ai/*"
       ],
-      "js": ["shared/context-rules.js", "content/main.js"],
+      "js": ["shared/context-rules.js", "content/context-picker.js", "content/main.js"],
       "css": ["styles/injected.css"],
       "run_at": "document_idle"
     },

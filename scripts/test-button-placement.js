@@ -13,7 +13,9 @@ const path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
 const MAIN = process.argv[2] || path.join(__dirname, '..', 'content', 'main.js');
-const source = fs.readFileSync(MAIN, 'utf8');
+const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const source = [read('shared/context-rules.js'), read('content/context-picker.js'), fs.readFileSync(MAIN, 'utf8')].join('\n');
+const styles = read('styles/injected.css');
 
 const css = `<style>body{margin:0;font:14px sans-serif}.row{display:flex;gap:8px;align-items:center}
 .box{border:1px solid #999;border-radius:20px;padding:10px;width:640px;margin:20px auto}
@@ -85,6 +87,7 @@ const state = () => {
       const ev = { addListener() {}, removeListener() {} };
       window.chrome = { runtime: { id: 'x', getURL: (p) => 'https://ext.invalid/' + p, onMessage: ev, sendMessage: (m, cb) => { cb?.({}); return Promise.resolve({}); }, getManifest: () => ({}) }, storage: { local: area, sync: area, onChanged: ev } };
     });
+    await page.addStyleTag({ content: styles });
     await page.addScriptTag({ content: source });
     return { page, context, errors };
   }

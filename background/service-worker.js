@@ -2170,6 +2170,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             isLlmApi,
             path: resultPath,
             applied: true,
+            contextUsed: safeContextBlocks.map((b) => b.title),
             ...(contextNotice ? { contextNotice } : {})
           };
           console.log(`[PromptPro] Optimization completed via path=${resultPath} mode=${selectedMode}`);
@@ -2220,6 +2221,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       swTrack(eventName, properties || {});
     }
     sendResponse({ success: true });
+    return true;
+  }
+
+  if (message.type === 'OPEN_LIBRARY') {
+    chrome.storage.local.get(['authSession'], ({ authSession }) => {
+      chrome.tabs.create({ url: `${safeApiBase(authSession?.apiBase)}/library` });
+      sendResponse({ success: true });
+    });
     return true;
   }
 

@@ -631,6 +631,31 @@
       input.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
+    /** Runs write() while the site can't send the message. Same guard as setPromptText. */
+    async whileSendBlocked(write) {
+      const input = this.getInputField();
+      const block = (e) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      document.addEventListener('submit', block, true);
+      const sendBtn = this.getSendButton();
+      const wasEnabled = !!sendBtn && !sendBtn.disabled;
+      if (sendBtn) {
+        sendBtn.disabled = true;
+        sendBtn.style.pointerEvents = 'none';
+      }
+      try {
+        return await write(input);
+      } finally {
+        setTimeout(() => {
+          document.removeEventListener('submit', block, true);
+          if (wasEnabled) sendBtn.disabled = false;
+          if (sendBtn) sendBtn.style.pointerEvents = '';
+        }, 32);
+      }
+    }
+
     _query(selectorChain) {
       return shadowQueryChain(selectorChain);
     }
@@ -1816,6 +1841,54 @@
   // UI Generation
   // ═══════════════════════════════════════════════════════════
 
+  let picker = null;
+
+  /** The project button. One for the page: the site redraws its message box, and what was attached must be remembered. */
+  function getPicker(adapter) {
+    picker ??= globalThis.PromptProPicker?.create({
+      siteId: adapter.siteId,
+      getInput: () => adapter.getInputField(),
+      getText: getCurrentPrompt,
+      whileBlocked: (write) => adapter.whileSendBlocked(write),
+      panelRoot: () => ensurePromptProHost() || document.body,
+      openLibrary: () => chrome.runtime.sendMessage({ type: 'OPEN_LIBRARY' }),
+      toast: showToast,
+      isDark: isDarkPage,
+      onOpen: () => { if (STATE.isOpen) closePopover(); },
+      onChange: () => {
+        if (STATE.isOpen && blocksKey(blocksForUpgrade()) !== STATE.blocksSent) scheduleRefreshPreview(adapter);
+      }
+    }) || null;
+    return picker;
+  }
+
+  /** Attached context goes with the user's text as blocks; otherwise the blocks in use that the text does not hold. */
+  function blocksForUpgrade() {
+    if (STATE.attached) return STATE.attached.blocks;
+    const blocks = picker?.inUse().blocks || [];
+    return blocks.length ? PromptProContext.blocksNotInText(blocks, STATE.originalText) : blocks;
+  }
+
+  const blocksKey = (blocks) => JSON.stringify(blocks.map((b) => [b.title, b.content]));
+
+  /** "Using Acme Co: Brand voice, Decisions so far", from what was really sent. */
+  function showContextUsed(titles, projectName) {
+    const line = document.getElementById('promptpro-context-used');
+    if (!line) return;
+    line.hidden = !titles?.length;
+    line.textContent = titles?.length ? `Using${projectName ? ` ${projectName}` : ''}: ${titles.join(', ')}` : '';
+  }
+
+  /** Light text means a dark page. Read from a pixel, since sites also use oklch() and lab(). */
+  function isDarkPage(input) {
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx || !input) return true;
+    ctx.fillStyle = getComputedStyle(input).color;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    return r * 0.299 + g * 0.587 + b * 0.114 > 128;
+  }
+
   function createUIElements(adapter) {
     // 1. Anchor Button (Greyish Circular Outline Button with Monotone Sparkle SVG)
     const btn = document.createElement('button');
@@ -2184,6 +2257,11 @@
     actions.appendChild(retryBtn);
 
     popover.appendChild(header);
+    const contextUsed = document.createElement('div');
+    contextUsed.id = 'promptpro-context-used';
+    contextUsed.className = 'promptpro-context-used';
+    contextUsed.hidden = true;
+    popover.appendChild(contextUsed);
     popover.appendChild(preview);
     popover.appendChild(changeSummary);
     popover.appendChild(suggestionsContainer);
@@ -2200,6 +2278,8 @@
     container.style.verticalAlign = 'middle';
     container.style.zIndex = '3';
     container.style.margin = '0 4px';
+    const projects = getPicker(adapter);
+    if (projects) container.appendChild(projects.button);
     container.appendChild(btn);
 
     // Keep popover attached directly to Shadow DOM root (hidden), NOT inside container/<form>
@@ -2283,16 +2363,22 @@
           registerAction('strategy_accept', appliedStrategy);
         };
 
-        if (variables.length > 0) {
-          openVariablesModal("Upgraded Preview", textToInject, variables, (compiledText) => {
-            adapter.setPromptText(compiledText);
-            recordHistoryAndToast(compiledText);
-            closePopover();
-          });
-        } else {
-          adapter.setPromptText(textToInject);
-          recordHistoryAndToast(textToInject);
+        const applyRewrite = async (finalText) => {
+          if (!STATE.attached) {
+            adapter.setPromptText(finalText);
+          } else if (!(await picker.replaceUserText(finalText))) {
+            // Writing the whole box would delete context the user has edited since
+            showToast('Your message changed. Upgrade it again.', 'error');
+            return;
+          }
+          recordHistoryAndToast(finalText);
           closePopover();
+        };
+
+        if (variables.length > 0) {
+          openVariablesModal("Upgraded Preview", textToInject, variables, applyRewrite);
+        } else {
+          applyRewrite(textToInject);
         }
       }
     });
@@ -2362,6 +2448,9 @@
       }
     }
 
+    const attached = picker?.attachment(text) || null;
+    if (attached) text = PromptProContext.splitAttached(text, attached.text).userText;
+
     if (!text) {
       showToast('Type a prompt first before upgrading', 'error');
       return;
@@ -2369,7 +2458,8 @@
 
     STATE.isOpen = true;
     STATE.isPreviewActive = true; // Fix 4: guard
-    STATE.originalText = text;
+    STATE.originalText = text; // the user's own words, without attached context
+    STATE.attached = attached;
     STATE.lastAdapter = adapter;
     STATE.toneIsExplicit = false; // V3: reset explicit flag on each open
 
@@ -2463,6 +2553,7 @@
     const chips = document.getElementById(IDS.SUGGESTIONS);
     if (chips) chips.innerHTML = '';
     document.getElementById(IDS.PREVIEW)?.setAttribute('contenteditable', 'false');
+    showContextUsed([]);
     const popover = document.getElementById(IDS.POPOVER);
     popover?.classList.add('promptpro-popover--empty');
     popover?.classList.remove('promptpro-popover--error');
@@ -2500,11 +2591,10 @@
     try {
       // V3: Use resolveEffectiveStyle() as canonical source — fixes Academic-vs-Professional mismatch
       const { tone: finalToneText, strategy: finalStrategy } = resolveEffectiveStyle(adapter);
-      const activeBlocks = (STATE.db && Array.isArray(STATE.db.contextBlocks))
-        ? STATE.db.contextBlocks
-            .filter(b => b && b.active && typeof b.content === 'string' && b.content.trim().length > 0)
-            .map(b => ({ title: b.title || 'Context', content: b.content }))
-        : [];
+      const usedBlocks = blocksForUpgrade();
+      const usedProject = usedBlocks.some(b => b.projectId) ? (STATE.attached || picker.inUse()).projectName : null;
+      STATE.blocksSent = blocksKey(usedBlocks);
+      const activeBlocks = usedBlocks.map(b => ({ title: b.title || 'Context', content: b.content }));
 
       // Send contextBlocks separately (V4 uses them as structured context; legacy appends server-side)
       let result = await requestRewrite(
@@ -2546,7 +2636,8 @@
           original: STATE.originalText,
           score: { before: bScore, after: aScore },
           isLlmApi: false,
-          path: 'fallback'
+          path: 'fallback',
+          contextUsed: activeBlocks.map(b => b.title)
         };
       }
       applyBtn.disabled = false;
@@ -2589,6 +2680,7 @@
         }
       }
 
+      showContextUsed(result.contextUsed, usedProject);
       if (result.contextNotice) showToast(result.contextNotice, 'info');
 
       // Render main editable preview or diff view
@@ -2812,6 +2904,7 @@
       if (adapter.siteId === 'claude')  container.classList.add('promptpro-container--claude');
       if (adapter.siteId === 'gemini')  container.classList.add('promptpro-container--gemini');
     }
+    picker?.update(); // its width depends on the box it is in
     return placed;
   }
 
@@ -3122,24 +3215,8 @@
         
         if (changes.promptDb) {
           const next = changes.promptDb.newValue;
-          const prev = changes.promptDb.oldValue;
           if (next) {
-            STATE.db = next;
-            
-            // If the inline preview is currently open, verify if active context blocks changed
-            if (STATE.isOpen) {
-              const getActiveBlocksHash = (db) => {
-                if (!db || !db.contextBlocks) return '';
-                return db.contextBlocks
-                  .filter(b => b.active)
-                  .map(b => `${b.id}:${b.title}:${b.content}`)
-                  .join('\0');
-              };
-
-              if (getActiveBlocksHash(prev) !== getActiveBlocksHash(next)) {
-                scheduleRefreshPreview(adapter);
-              }
-            }
+            STATE.db = next; // the picker refreshes an open preview when the blocks in use change
           }
         }
         
@@ -3639,13 +3716,15 @@
           if (!q) return words.reduce((n, w) => n + (title.includes(w) ? 2 : 0) + (body.includes(w) ? 1 : 0), 0);
           return title.startsWith(q) ? 3 : title.includes(q) ? 2 : body.includes(q) ? 1 : -1;
         };
+        const context = picker?.state();
+        const contextBlocks = context ? PromptProContext.visibleBlocks(context.blocks, context.currentProjectId) : STATE.db?.contextBlocks;
         const best = (items) => items.map((item) => ({ item, score: rank(item) }))
           .filter((r) => r.score >= 0)
           .sort((a, b) => b.score - a.score)
           .slice(0, 50)
           .map((r) => r.item);
         return [
-          ...best(toItems(STATE.db?.contextBlocks, 'context', 'content')),
+          ...best(toItems(contextBlocks, 'context', 'content')),
           ...best(toItems(STATE.db?.library, 'library', 'text'))
         ];
       }
@@ -3693,16 +3772,6 @@
           if (parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 12) return el.getBoundingClientRect();
         }
         return (input.closest('form') || input).getBoundingClientRect();
-      }
-
-      /** Light text means a dark page. Read from a pixel, since sites also use oklch() and lab(). */
-      function isDarkPage(input) {
-        const ctx = document.createElement('canvas').getContext('2d');
-        if (!ctx) return true;
-        ctx.fillStyle = getComputedStyle(input).color;
-        ctx.fillRect(0, 0, 1, 1);
-        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-        return r * 0.299 + g * 0.587 + b * 0.114 > 128;
       }
 
       function positionSlashMenu(input) {

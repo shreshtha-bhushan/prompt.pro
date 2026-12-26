@@ -69,7 +69,7 @@ function bootPreview(replies) {
     showToast: (m) => toasts.push(m), resolveEffectiveStyle: () => ({ tone: null, strategy: 'enhance' }),
     renderPreviewContent: () => { el('preview').textContent = STATE.currentRewrite; },
     renderContextualRefinements: () => { el('chips').innerHTML = 'chip'; },
-    updateWordCountDisplay() {}, updateScoreViz() {}, deriveChangeSummary: () => [], usePopoverPortal: () => false,
+    updateWordCountDisplay() {}, updateScoreViz() {}, blocksForUpgrade: () => [], blocksKey: () => '', showContextUsed() {}, deriveChangeSummary: () => [], usePopoverPortal: () => false,
     console: { log() {}, warn() {}, error() {} }
   };
   vm.runInNewContext(`let previewRequestId = 0;

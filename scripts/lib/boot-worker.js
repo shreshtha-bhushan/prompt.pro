@@ -41,7 +41,7 @@ function fakeIndexedDB(data) {
 /** server(url, init) returns { status, body }, or throws for a network error. */
 function boot({ store = {}, refresh, cookie = null, server, storeBuild = true }) {
   const db = new Map(refresh ? [['current', refresh]] : []);
-  const calls = []; const messageListeners = []; const storageListeners = [];
+  const calls = []; const opened = []; const messageListeners = []; const storageListeners = [];
   const notify = (changes) => storageListeners.forEach((l) => l(changes, 'local'));
   const local = {
     get(keys, cb) {
@@ -63,7 +63,7 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true })
   const chrome = {
     runtime: { id: 'ext', getManifest: () => ({ version: '1', ...(storeBuild ? { update_url: 'x' } : {}) }), onMessage: event(messageListeners), onInstalled: event([]) },
     storage: { local, onChanged: event(storageListeners) },
-    tabs: { onUpdated: event([]) },
+    tabs: { onUpdated: event([]), create: ({ url }) => { opened.push(url); } },
     cookies: { get: (_q, cb) => cb(cookie && { value: cookie }), getAll: (_q, cb) => cb([]) }
   };
   const fetch = async (url, init = {}) => {
@@ -78,7 +78,7 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true })
   const send = (type, payload, sender = {}) => new Promise((resolve) => {
     messageListeners[0]({ type, payload }, { id: 'ext', ...sender }, resolve);
   });
-  return { send, store, db, calls, local, onStorage: (l) => storageListeners.push(l) };
+  return { send, store, db, calls, opened, local, onStorage: (l) => storageListeners.push(l) };
 }
 
 module.exports = { boot, jwt, expired, tick, PROD };
