@@ -3,7 +3,7 @@
 import * as React from "react"
 import { UsageMeter } from "@/components/shared/UsageMeter"
 import type { EntitlementSnapshot } from "@/lib/entitlement"
-import { PLAN_CONFIG, type PlanTier } from "@/lib/plans"
+import { PLAN_CONFIG, planLabel, type PlanTier } from "@/lib/plans"
 import { Check, Sparkles, Zap, Rocket, Crown, ExternalLink, ShieldCheck, Lock } from "lucide-react"
 
 interface BillingClientProps {
@@ -81,7 +81,7 @@ export function BillingClient({ entitlement }: BillingClientProps) {
               </span>
             ) : (
               <span className="px-2 py-0.5 rounded-[4px] bg-white text-black text-[10px] font-bold tracking-wider uppercase font-mono">
-                {currentTier}
+                {planLabel(currentTier)}
               </span>
             )}
           </div>
@@ -216,7 +216,7 @@ export function BillingClient({ entitlement }: BillingClientProps) {
                               ) : (
                                 <span className="inline-flex items-center gap-0.5 font-mono text-[9px] text-white/30 tracking-tight">
                                   <Lock className="w-2.5 h-2.5 shrink-0" />
-                                  <span>{m.requiredTier === 'max' ? 'Max' : 'Plus'}</span>
+                                  <span>{planLabel(m.requiredTier)}</span>
                                 </span>
                               )}
                             </div>

@@ -58,8 +58,11 @@ export function verifyWhopSignature(
 
 export type WhopEventKind = "activate" | "deactivate" | "payment_failed" | "ignore";
 
-/** Whop has used dots and underscores for the same events across API versions. */
-export function classifyWhopEvent(type: string): WhopEventKind {
+/**
+ * Whop has used dots and underscores for the same events across API versions.
+ * Its current API reports the end of a membership as membership.updated.
+ */
+export function classifyWhopEvent(type: string, data: Record<string, unknown> = {}): WhopEventKind {
   switch (type.toLowerCase().replace(/[._]/g, "_")) {
     case "membership_activated":
     case "membership_went_valid":
@@ -68,8 +71,12 @@ export function classifyWhopEvent(type: string): WhopEventKind {
     case "membership_deactivated":
     case "membership_went_invalid":
       return "deactivate";
+    case "membership_updated":
+      // "active" is ignored: it also covers a cancellation that is only scheduled
+      return data.status === "canceled" || data.status === "expired" ? "deactivate" : "ignore";
     case "payment_failed":
-      return "payment_failed";
+      // A declined first payment belongs to no membership, so it cannot end one
+      return webhookMembershipId(data) ? "payment_failed" : "ignore";
     default:
       return "ignore";
   }
@@ -80,6 +87,7 @@ export function candidatePlanIds(data: Record<string, unknown>): string[] {
   const plan = data.plan as Record<string, unknown> | string | undefined;
   const product = data.product as Record<string, unknown> | string | undefined;
   return [
+    data.variant_id,
     data.plan_id,
     typeof plan === "string" ? plan : plan?.id,
     data.product_id,

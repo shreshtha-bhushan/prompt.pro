@@ -18,13 +18,16 @@ import type { Metadata } from "next";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { CheckoutEmbed } from "@/components/CheckoutEmbed";
+import { getEntitlement } from "@/lib/entitlement";
+import { PLAN_CONFIG } from "@/lib/plans";
+import { checkoutPlanId } from "@/lib/whop-plans";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Upgrade Plan — PromptPro Plus & Max",
+  title: "Upgrade Plan — PromptPro Plus & Ultra",
   description:
-    "Upgrade your PromptPro workspace with Plus or Max plans to unlock deep reasoning prompt modes and expanded monthly credit limits.",
+    "Upgrade your PromptPro workspace with Plus or Ultra plans to unlock deep reasoning prompt modes and expanded monthly credit limits.",
 };
 
 export default async function UpgradePage({
@@ -39,14 +42,14 @@ export default async function UpgradePage({
 
   const { tier = "plus", period = "monthly" } = await searchParams;
 
-  const planIdMap: Record<string, string | undefined> = {
-    "plus:monthly": process.env.WHOP_PLUS_PLAN_ID_MONTHLY || process.env.WHOP_PLUS_PRODUCT_ID,
-    "plus:annual": process.env.WHOP_PLUS_PLAN_ID_ANNUAL || process.env.WHOP_PLUS_PRODUCT_ID,
-    "max:monthly": process.env.WHOP_MAX_PLAN_ID_MONTHLY || process.env.WHOP_MAX_PRODUCT_ID,
-    "max:annual": process.env.WHOP_MAX_PLAN_ID_ANNUAL || process.env.WHOP_MAX_PRODUCT_ID,
-  };
-
-  const planId = planIdMap[`${tier}:${period}`];
+  const planId = checkoutPlanId(process.env, tier, period);
+  const planName = tier === "plus" || tier === "max" ? PLAN_CONFIG[tier].name : tier;
+  const entitlement = await getEntitlement();
+  // A plan granted by hand has no Whop subscription to end
+  const currentPlan =
+    entitlement?.whopCustomerId && entitlement.tier !== "free"
+      ? PLAN_CONFIG[entitlement.tier].name
+      : null;
 
   return (
     <div className="min-h-screen flex items-center justify-center p-6" style={{ background: "#111111" }}>
@@ -76,7 +79,7 @@ export default async function UpgradePage({
               Upgrade Plan
             </div>
             <div className="text-[20px] font-semibold text-white capitalize">
-              {tier} · {period === "annual" ? "Annual" : "Monthly"}
+              {planName} · {period === "annual" ? "Annual" : "Monthly"}
             </div>
           </div>
 
@@ -84,10 +87,17 @@ export default async function UpgradePage({
 
           {/* Checkout embed */}
           <div className="p-4">
+            {planId && currentPlan && (
+              <p className="mb-4 px-2 text-[13px] text-white/60">
+                You already have {currentPlan}. When this payment goes through, your current
+                subscription ends right away, and unused time isn&apos;t refunded.
+              </p>
+            )}
             {planId ? (
               <CheckoutEmbed
                 planId={planId}
-                metadata={{ clerk_user_id: userId }}
+                userId={userId}
+                sandbox={process.env.WHOP_SANDBOX === "true"}
               />
             ) : (
               <div className="py-8 text-center">

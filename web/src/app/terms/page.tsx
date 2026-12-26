@@ -62,7 +62,7 @@ export default function TermsPage() {
               4. Subscriptions, Credits & Billing
             </h2>
             <p className="text-[14px] text-white/60 leading-relaxed font-sans">
-              Paid plans (Plus, Max) and recurring billing are processed through our merchant partner, Whop. Optimization modes consume account credits on a transactional basis (Quick: 1 credit, Advanced: 5 credits, Max: 10 credits).
+              Paid plans (Plus, Ultra) and recurring billing are processed through our merchant partner, Whop. Optimization modes consume account credits on a transactional basis (Quick: 1 credit, Advanced: 5 credits, Max: 10 credits).
             </p>
             <div className="p-3.5 rounded-lg bg-white/[0.03] border border-white/[0.06] text-[13px] text-white/50 font-mono">
               [PLACEHOLDER: Insert specific refund window, billing disputes procedure, and cancellation grace period policy — consult legal counsel]

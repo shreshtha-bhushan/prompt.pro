@@ -499,12 +499,19 @@
       ...localOnlyLibrary
     ];
 
+    // The cloud does not store whether a block is on, so this device's setting wins.
+    // Read it from promptDb, not localDb: the user may have switched one during the push.
+    const contextNow = promptDb?.contextBlocks || [];
+    const isActiveHere = (c) =>
+      (contextNow.find(l => l.id === c.id)
+        || contextNow.find(l => l.title === c.title && l.content === c.content))?.active;
+
     const mergedContext = [
       ...(cloudData.contextBlocks || []).map(c => ({
         id: c.id,
         title: c.title,
         content: c.content,
-        active: c.active
+        active: isActiveHere(c) ?? c.active
       })),
       ...localOnlyContext
     ];
@@ -1960,9 +1967,9 @@
 
   /**
    * Render entitlement state into the popup UI:
-   * - Update Header plan badge (FREE, PLUS, MAX, ADMIN)
+   * - Update Header plan badge (FREE, PLUS, ULTRA, ADMIN)
    * - Lock/unlock mode tabs based on allowedModes
-   * - Update credit meter (Free: 50cr, Plus: 500cr, Max: 2000cr with dynamic countdown & refresh)
+   * - Update credit meter (Free: 50cr, Plus: 500cr, Ultra: 2000cr with dynamic countdown & refresh)
    * - Keep selectedOptimizeMode valid for current tier
    */
   function renderEntitlement(snapshot) {
@@ -1978,13 +1985,13 @@
     const monthlyCredits = isAdmin ? 999999 : (snapshot.monthlyCredits || (tier === 'max' ? 2000 : tier === 'plus' ? 500 : 50));
     const creditsResetAt = snapshot.creditsResetAt || null;
 
-    // ── 1. Header Plan Badge (FREE, PLUS, MAX, ADMIN) ──
+    // ── 1. Header Plan Badge (FREE, PLUS, ULTRA, ADMIN) ──
     const planBadge = document.getElementById('header-plan-badge');
     if (planBadge) {
       if (isAdmin) {
         planBadge.textContent = 'ADMIN';
       } else if (tier === 'max') {
-        planBadge.textContent = 'MAX';
+        planBadge.textContent = 'ULTRA';
       } else if (tier === 'plus') {
         planBadge.textContent = 'PLUS';
       } else {
@@ -2036,7 +2043,7 @@
       }
     });
 
-    // ── 3. Usage Meter (Unified for Free 50cr, Plus 500cr, Max 2000cr) ──
+    // ── 3. Usage Meter (Unified for Free 50cr, Plus 500cr, Ultra 2000cr) ──
     const meter = document.getElementById('credit-meter');
     const meterFill = document.getElementById('credit-meter-fill');
     const labelGroup = document.getElementById('credit-meter-label-group');
@@ -2149,7 +2156,7 @@
         if (typeof track === 'function') track('locked_mode_clicked', { mode_attempted: mode });
 
         showUpgradeMessage(
-          `This mode requires ${requiredTier.charAt(0).toUpperCase() + requiredTier.slice(1)} — upgrade to unlock it.`,
+          `This mode requires ${requiredTier === 'max' ? 'Ultra' : 'Plus'} — upgrade to unlock it.`,
           `${getActiveApiBase()}/upgrade?tier=${requiredTier}`
         );
         return;

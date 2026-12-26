@@ -61,6 +61,25 @@ function bootPopup({ session, tokens, statuses }) {
   return { ...ctx, sent, stored, asked };
 }
 
+/** The popup's cloud merge. `cloud` is what the server returns; `onPush` runs while local items are being sent. */
+function bootMerge({ local, cloud, lastUserId = 'user_1', onPush = () => {} }) {
+  const popup = fs.readFileSync(path.join(__dirname, '..', 'popup/popup.js'), 'utf8').replace(/\r\n/g, '\n');
+  const start = popup.indexOf('  // DATA MERGE'); const end = popup.indexOf('  // AUTH FLOW');
+  assert(start > 0 && end > start, 'merge functions not found');
+  const store = { lastUserId };
+  const ctx = {
+    chrome: { storage: { local: { get: (_k, cb) => cb({ lastUserId: store.lastUserId }), set: (v, cb) => { Object.assign(store, structuredClone(v)); cb?.(); } } } },
+    fetchCloudData: async () => ({ success: true, history: [], library: [], ...cloud }),
+    cloudWrite: async () => { onPush(ctx); return { success: true }; },
+    toCloudHistory: (h) => h, isAuthenticated: () => true, updateSyncStatus() {}, renderTabContent() {}
+  };
+  vm.runInNewContext(`let promptDb = ${JSON.stringify(local)}; const authSession = { user: { id: 'user_1' } };
+    ${popup.slice(start, end)}
+    this.merge = mergeCloudAndLocal;
+    this.toggle = (id, active) => { promptDb = { ...promptDb, contextBlocks: promptDb.contextBlocks.map((c) => c.id === id ? { ...c, active } : c) }; };`, ctx);
+  return { merge: ctx.merge, states: () => Object.fromEntries(store.promptDb.contextBlocks.map((c) => [c.title, c.active])) };
+}
+
 /** The content script's preview and refinement functions, with a stand-in page. */
 function bootPreview(replies) {
   const main = fs.readFileSync(path.join(__dirname, '..', 'content/main.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -166,6 +185,14 @@ const tests = {
     const res = await b.send('UPGRADE_PROMPT', PROMPT);
     assert.strictEqual(res.rewritten, 'better');
     assert.strictEqual(b.store.authSession.token, fresh);
+  },
+  async 'a locked mode names the plan, not its internal code'() {
+    const ask = async (requiredTier) => {
+      const server = () => ({ status: 403, body: { requiredTier } });
+      return (await boot({ store: session(jwt()), server }).send('OPTIMIZE_GATED', { ...PROMPT, mode: requiredTier === 'max' ? 'max' : 'advanced' })).message;
+    };
+    assert.match(await ask('max'), /requires Ultra/);
+    assert.match(await ask('plus'), /requires Plus/);
   },
   async 'simultaneous requests renew once'() {
     const b = boot({ store: session(expired()), refresh: held, server: realServer(jwt()) });
@@ -284,6 +311,42 @@ const tests = {
     assert.match(long.res.contextNotice, /1 shortened/);
     const fits = await run([block(1, 100)]);
     assert.strictEqual(fits.res.contextNotice, undefined);
+  },
+  async 'opening the popup keeps context blocks switched on'() {
+    const cloud = { contextBlocks: [
+      { id: 'c1', title: 'Brand', content: 'warm', active: false },
+      { id: 'c2', title: 'Stack', content: 'react', active: false },
+      { id: 'c3', title: 'Other device', content: 'new', active: false }
+    ] };
+    const local = { history: [], library: [], contextBlocks: [
+      { id: 'c1', title: 'Brand', content: 'warm', active: true },
+      { id: 'ctx_9', title: 'Stack', content: 'react', active: true } // added here, not yet known by its cloud id
+    ] };
+    const p = bootMerge({ local, cloud });
+    await p.merge();
+    assert.deepStrictEqual(p.states(), { Brand: true, Stack: true, 'Other device': false });
+  },
+  async 'a context block switched during a sync keeps the new setting'() {
+    const block = { id: 'c1', title: 'Brand', content: 'warm' };
+    for (const active of [true, false]) {
+      const p = bootMerge({
+        local: { history: [{ text: 'h' }], library: [], contextBlocks: [{ ...block, active: !active }] },
+        cloud: { contextBlocks: [{ ...block, active: false }] },
+        onPush: (ctx) => ctx.toggle('c1', active)
+      });
+      await p.merge();
+      assert.deepStrictEqual(p.states(), { Brand: active });
+    }
+  },
+  async 'another account does not inherit switched-on context'() {
+    const block = { id: 'c1', title: 'Brand', content: 'warm' };
+    const p = bootMerge({
+      lastUserId: 'user_0',
+      local: { history: [], library: [], contextBlocks: [{ ...block, active: true }] },
+      cloud: { contextBlocks: [{ ...block, id: 'c7', active: false }] }
+    });
+    await p.merge();
+    assert.deepStrictEqual(p.states(), { Brand: false });
   },
 };
 
