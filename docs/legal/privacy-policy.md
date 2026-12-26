@@ -1,0 +1,174 @@
+# PromptPro Privacy Policy
+
+**Last updated:** December 25, 2026
+
+This policy explains what PromptPro collects, why, who receives it, and the choices you have. It covers our website (promptpro.one), our web app (app.promptpro.one) and our Chrome extension. Together we call these the "Service".
+
+PromptPro is operated by **[LEGAL NAME]**, based in **[COUNTRY]** ("PromptPro", "we", "us"). We are responsible for the personal data described here. Contact us at **shreshthabhushan19@gmail.com**.
+
+## The short version
+
+- We use your prompts to improve them for you. We don't sell them, use them for advertising, or train AI models on them ourselves.
+- To rewrite a prompt, we send its text to AI providers. Please don't put passwords, health records, or other people's private information in your prompts.
+- **Autocomplete sends your draft while you type.** It is on by default, and the free AI models it uses may keep that text and train on it. You can turn it off at any time.
+- We delete prompt history after 180 days. You can delete it sooner.
+
+## 1. What we collect
+
+### Information you give us
+
+| Data | Details |
+|---|---|
+| **Account** | Your name, email address, profile picture and sign-in details. If you sign in with Google, Google shares your name, email address and profile picture with us. We never see your Google password. |
+| **Prompts** | The text you ask us to improve, the improved version, the style options you chose, a quality score, and the name of the site you used (for example, ChatGPT). |
+| **Saved items** | Prompts in your library and the context notes you create. Context notes you switch on are sent along with your prompt. |
+| **Messages** | Anything you send us when you contact support. |
+
+### Information created when you use the Service
+
+| Data | Details |
+|---|---|
+| **Plan and credits** | Your plan, credit balance, and a record of credits added and used. |
+| **Billing records** | Subscription and payment notices from Whop, our payment partner. These can include your Whop user ID, membership ID and contact details. We never receive your full card number. |
+| **Usage** | Actions such as running an upgrade, copying a result or opening a screen, plus error codes. We design these events to leave out your prompts, with the exceptions described in section 6. |
+| **Technical data** | IP address, browser type, device type and server logs. |
+
+## 2. How the Chrome extension works
+
+The extension runs only on ChatGPT, Claude, Gemini, Perplexity and PromptPro's own site. It doesn't read your browsing on other websites.
+
+- **When you upgrade a prompt,** the extension sends us the text in the message box, any context notes you switched on, and your settings. If you aren't signed in, or our AI is unavailable, it can use simple rules on your device to improve the prompt instead.
+- **While you type,** if Autocomplete is on, the extension sends us the draft in the message box to suggest the next few words. We don't save these drafts to your history.
+- **Other parts of the page:** we don't collect the AI's replies or your past conversations on those sites.
+- **Sign-in:** the extension reads PromptPro's own sign-in cookie, so you don't have to log in twice.
+- **On your device:** the extension stores your settings, sign-in session, history, library and context notes in your browser. When you're signed in, your history, library and context notes also sync to your PromptPro account.
+
+**To turn off Autocomplete,** open the extension and switch off **Autocomplete** under Preferences.
+
+## 3. How we use your information
+
+We use it to:
+
+- improve your prompts and show your history and saved items;
+- create and secure your account;
+- manage plans, credits and payments;
+- fix problems, prevent abuse and enforce usage limits;
+- understand which features are useful;
+- answer your messages; and
+- meet our legal obligations.
+
+If the law where you live requires a legal basis, we rely on these:
+
+| Purpose | Legal basis |
+|---|---|
+| Providing the Service, your account and billing | Our contract with you |
+| Security, preventing abuse, fixing errors and understanding usage | Our legitimate interest in running a safe, useful product |
+| Analytics cookies and session recordings in the web app | Your consent |
+| Tax, accounting and legal requests | Legal obligation |
+
+We don't make decisions about you by automated means that have legal or similarly serious effects.
+
+## 4. AI providers and your prompts
+
+We send prompts to AI models through a service called **OpenRouter**. We send the text and instructions, not your name, email address or account ID. If your prompt itself contains personal details, the provider will receive them.
+
+- **Prompt upgrades** currently use models from Anthropic and OpenAI. They handle your text under their own terms and may keep it for a limited time, for example to detect abuse.
+- **Autocomplete** currently uses free models chosen by OpenRouter. The companies behind free models **may keep your text and use it to train their models**. If you don't want this, turn Autocomplete off.
+
+The models we use can change. We'll update this policy if a change affects how your data is handled.
+
+## 5. Who receives your information
+
+We share data only with companies that help us run the Service, and only what they need:
+
+| Company | What they do |
+|---|---|
+| Clerk | Accounts and sign-in |
+| Google | Sign-in, if you choose it |
+| Supabase | Database (hosted in the United States) |
+| Vercel | Hosting, server logs, and visitor statistics on our website |
+| Upstash | Usage limits, using your account ID |
+| OpenRouter, and the AI companies it connects to | Processing prompts |
+| PostHog | Product analytics (hosted in the United States) |
+| Whop | Payments and subscriptions |
+
+We may also share information if the law requires it, to protect people's safety or our rights, or as part of a merger or sale of PromptPro. If a sale happens, we'll tell you before your data falls under a different privacy policy.
+
+**We don't sell your personal information, and we don't share it for targeted advertising.**
+
+## 6. Cookies and analytics
+
+| Type | What it does | Your choice |
+|---|---|---|
+| **Essential** | Keeps you signed in and remembers your settings | Needed for the Service to work |
+| **Web app analytics (PostHog)** | Shows which pages and features people use. May include session recordings. When you're signed in, this is linked to your name, email address and plan. | Off until you press **Accept** in the cookie banner |
+| **Extension analytics (PostHog)** | Records actions such as upgrades and copies. When you're signed in, this is linked to your account and email address. | On by default. Switch off **Usage Analytics** in the extension. |
+| **Service events (PostHog)** | Our servers record events such as a completed upgrade or a plan change, linked to your account ID | Part of running the Service. Email us to object. |
+| **Website statistics (Vercel)** | Counts visits to promptpro.one without analytics cookies | Contact us with any concerns |
+
+Session recordings hide what you type into form fields. However, recordings and automatic click tracking in the web app may capture other text on the screen, such as a prompt in your history. Both stay off unless you accept analytics cookies.
+
+To change your cookie choice in the web app, clear PromptPro's site data in your browser and the banner will appear again.
+
+## 7. How long we keep data
+
+| Data | How long |
+|---|---|
+| Prompt history | Up to 180 days, then deleted automatically. You can delete it sooner. |
+| Library and context notes | Until you delete them or ask us to delete your account |
+| Account, plan and credit records | While your account is open |
+| Billing records | As long as tax, accounting and dispute rules require |
+| Data stored by the extension | Until you clear it or remove the extension |
+
+After you ask us to delete your account, we delete or anonymize your personal data within 30 days, except records the law requires us to keep. Backup copies may take a little longer to expire.
+
+## 8. Your choices and rights
+
+**You can do these yourself:**
+
+- delete one history item, or clear your whole history, from the dashboard;
+- delete library items and context notes;
+- turn off Autocomplete and Usage Analytics in the extension; and
+- remove PromptPro's access in your Google Account settings.
+
+**You can ask us to:**
+
+- give you a copy of your data;
+- correct it;
+- delete it, along with your account;
+- limit how we use it, or stop a particular use; or
+- withdraw a consent you gave earlier.
+
+Email **shreshthabhushan19@gmail.com** from the address on your account. We may need to confirm it's you. We'll reply within 30 days, and we won't treat you differently for asking.
+
+**To delete your account and everything linked to it, email us.** Removing the extension or disconnecting Google doesn't delete data already in your account.
+
+These rights apply to everyone who uses PromptPro. Depending on where you live, including the EU, the UK, India and California, the law may give you more. You can also complain to your local data protection authority, though we'd like the chance to put things right first.
+
+## 9. Google user data
+
+If you sign in with Google, we use your name, email address and profile picture only to create your account, sign you in and show your profile. We don't request access to your Gmail, Drive, Calendar or contacts.
+
+PromptPro's use of information received from Google APIs follows the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+
+The use of information received from Google APIs will adhere to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use), including the Limited Use requirements.
+
+## 10. Where data is processed
+
+Our database is in the United States, and our providers may process data there and in other countries. Those countries may have different privacy laws from yours. Where the law requires it, we rely on approved safeguards for these transfers, such as standard contractual clauses.
+
+## 11. Security
+
+We encrypt data in transit, limit each account to its own data, and restrict who can access our systems. No service can promise perfect security. If a breach puts your data at risk, we'll notify you and the authorities as the law requires.
+
+## 12. Age limit
+
+PromptPro is for people aged 18 and over. We don't knowingly collect data from anyone younger. If you think someone under 18 has given us data, email us and we'll delete it.
+
+## 13. Changes to this policy
+
+We may update this policy. We'll change the date at the top, and if the change is significant, we'll tell you by email or in the app before it takes effect.
+
+## 14. Contact
+
+Questions, requests or complaints: **shreshthabhushan19@gmail.com**
