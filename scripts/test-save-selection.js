@@ -1,0 +1,475 @@
+/**
+ * The "Save to project" button by selected chat text, and its form: the real content scripts in
+ * real Chrome, connected to the real service worker code. Only the server and the sites' pages
+ * are stand-ins.
+ *
+ *   npm i --no-save playwright-core
+ *   node scripts/test-save-selection.js [part of a test's name]
+ *
+ * Set CHROME_PATH if Chrome is not in a standard location.
+ */
+const assert = require('assert');
+const { boot } = require('./lib/boot-worker');
+const { cloud, session, uuid, UUID } = require('./lib/fake-cloud');
+const { sites, launch, openSite, connectWorker } = require('./lib/open-site');
+
+const ACME = { id: uuid(100), name: 'Acme Co', createdAt: '2026-01-01T00:00:00Z' };
+const BETA = { id: uuid(101), name: 'Beta', createdAt: '2026-01-02T00:00:00Z' };
+const block = (n, projectId = null) => ({ id: uuid(n), title: `Note ${n}`, content: `Text ${n}`, projectId, active: true, createdAt: `2026-01-0${n}T00:00:00Z` });
+const UNLIMITED = { tier: 'max', limits: { savedPrompts: 'unlimited', contextBlocks: 'unlimited' } };
+const FREE = { tier: 'free', limits: { savedPrompts: 25, contextBlocks: 5 } };
+
+const LINES = ['Launch is in March.', 'No discounts before then.'];
+const REPLY = LINES.join('\n\n');
+const CHAT = {
+  ChatGPT: ['chatgpt', '/c/abc?model=x', 'https://chatgpt.com/c/abc'],
+  Claude: ['claude', '/chat/abc', 'https://claude.ai/chat/abc'],
+  Gemini: ['gemini', '/app/abc', 'https://gemini.google.com/app/abc'],
+  'Gemini (older page)': ['gemini', '/app/abc', 'https://gemini.google.com/app/abc'],
+  Grok: ['grok', '/c/abc?rid=1', 'https://grok.com/c/abc'],
+};
+const OFFLINE = "Couldn't save. Check your connection and try again.";
+const SWITCHED = "You've switched accounts. Select the text again to save it.";
+
+/** A reply above the message box, with links around it, an edit box and a line of nine characters */
+const chatPage = (at) => (html) => html.replace('<main>', `<main><div style="position:absolute;top:80px;${at};line-height:24px">
+  <a href="#before" id="before">Before</a>
+  <article id="reply"><p style="margin:0 0 16px">${LINES[0]}</p><p style="margin:0">${LINES[1]}</p></article>
+  <a href="#after" id="after">After</a>
+  <p id="nine">123456789</p><textarea id="edit" style="width:300px;height:40px">An older message of the user</textarea></div>`);
+
+async function open(browser, site, { projects = [ACME, BETA], blocks = [], current = ACME.id, signedIn = true, plan = UNLIMITED, library = [], at = 'left:320px;width:640px', ...options } = {}) {
+  const server = cloud({ user_1: { projects, blocks: blocks.map(({ active, ...b }) => b) } });
+  const worker = boot({
+    server: (call) => server.server(call),
+    store: {
+      projects: signedIn ? projects : [], currentProjectId: signedIn ? current : null,
+      promptDb: { history: [], library, historyLimit: 50, contextBlocks: blocks },
+      contextMeta: { ownerId: signedIn ? 'user_1' : null, checkedAt: Date.now(), failed: false },
+      ...(plan ? { entitlementSnapshot: plan } : {}),
+      ...(signedIn ? { authSession: session('user_1'), lastUserId: 'user_1' } : {}),
+    },
+  });
+  const sent = [];
+  const { send } = worker;
+  worker.send = (type, payload, sender) => { sent.push({ type, payload }); return send(type, payload, sender); };
+  const ui = await openSite(browser, site, { change: chatPage(at), ...options, connect: connectWorker(worker) });
+  const { page } = ui;
+  await page.evaluate((path) => history.pushState({}, '', path), CHAT[site][1]);
+  await page.waitForTimeout(500); // our buttons are placed again on the new address
+  const button = page.locator('.promptpro-save__button');
+  const form = page.locator('.promptpro-save__form');
+  const field = (name) => form.locator(`[data-key="${name}"]`);
+  const p = {
+    ...ui, worker, server, sent, button, form, field,
+    saves: () => sent.filter((m) => ['CONTEXT_SAVE_BLOCK', 'SAVE_LIBRARY_ENTRY'].includes(m.type)),
+    /** Drags the mouse over the text of an element, as a user does */
+    select: async (selector = '#reply') => {
+      await page.evaluate(() => getSelection().removeAllRanges()); // pressing on selected text would drag it
+      const [from, to] = await page.locator(selector).evaluate((el) => {
+        const range = document.createRange(); range.selectNodeContents(el);
+        const rects = [...range.getClientRects()].filter((r) => r.width);
+        const first = rects[0]; const last = rects[rects.length - 1];
+        return [[first.left + 1, first.top + first.height / 2], [last.right - 1, last.top + last.height / 2]];
+      });
+      await page.mouse.move(...from); await page.mouse.down();
+      await page.mouse.move((from[0] + to[0]) / 2, to[1], { steps: 3 }); await page.mouse.move(to[0] + 6, to[1]); await page.mouse.up();
+      await page.waitForTimeout(150);
+    },
+    openForm: async (selector) => {
+      await p.select(selector);
+      await ui.click('.promptpro-save__button');
+      await form.waitFor({ state: 'visible' });
+    },
+    save: async () => { await ui.click('.promptpro-save__form [data-key="save"]'); },
+    pick: (label) => field('project').selectOption({ label }),
+    chosen: () => field('project').evaluate((s) => s.selectedOptions[0].textContent),
+    focused: () => page.evaluate(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a?.dataset?.key || a?.id || a?.className || a?.tagName; }),
+    toast: () => page.locator('.promptpro-toast__text').last().innerText(),
+  };
+  return p;
+}
+
+const closed = (p) => p.form.waitFor({ state: 'hidden' });
+const inside = async (p, locator) => {
+  const b = await locator.boundingBox(); const { width, height } = p.page.viewportSize();
+  assert(b.x >= 8 && b.y >= 8 && b.x + b.width <= width - 8 && b.y + b.height <= height - 8, JSON.stringify(b));
+};
+
+/** On every layout */
+const everywhere = {
+  'selecting a reply shows the button, and clicking it opens the form with that text': [{}, async (p) => {
+    assert.strictEqual(await p.button.isVisible(), false);
+    await p.select();
+    assert.strictEqual(await p.button.innerText(), 'Save to project');
+    const end = await p.page.locator('#reply p').last().boundingBox(); const b = await p.button.boundingBox();
+    assert(b.y >= end.y + end.height, 'the button is below the selection');
+    assert.strictEqual(await p.page.evaluate(() => getSelection().toString()), REPLY);
+    await p.click('.promptpro-save__button');
+    await p.form.waitFor({ state: 'visible' });
+    assert.strictEqual(await p.field('text').inputValue(), REPLY);
+    assert.strictEqual(await p.field('title').inputValue(), LINES[0]);
+    assert.strictEqual(await p.chosen(), 'Acme Co');
+    assert.strictEqual(await p.button.isVisible(), false);
+    assert.match(await p.form.innerText(), /46 characters/);
+  }],
+  'no button for the message box, an edit box on the page, our own panels, or 9 characters': [{}, async (p) => {
+    const none = async (why) => { await p.page.waitForTimeout(150); assert.strictEqual(await p.button.isVisible(), false, why); };
+    await p.type('This text is in the message box');
+    await p.page.keyboard.press('Control+A'); await none('Ctrl+A in the message box');
+    await p.editor.dblclick(); await none('a double click in the message box');
+    await p.page.locator('#edit').click(); await p.page.keyboard.press('Control+A'); await none('an edit box');
+    await p.select('#nine'); await none('nine characters');
+    await p.click('.promptpro-picker-btn');
+    await p.page.locator('.promptpro-picker').getByText('Once per chat is enough.').click({ clickCount: 3 }); await none('the picker');
+    await p.page.keyboard.press('Escape');
+    await p.page.locator('#reply').click(); await p.page.keyboard.press('Control+A'); await none('the whole page');
+  }],
+  'the button goes when the selection does, and copying still works': [{}, async (p) => {
+    await p.select();
+    await p.page.evaluate(() => document.addEventListener('copy', (e) => { window.__copied = [getSelection().toString(), e.defaultPrevented]; }));
+    await p.page.keyboard.press('Control+C');
+    assert.deepStrictEqual(await p.page.evaluate(() => window.__copied), [REPLY, false]);
+    assert.strictEqual(await p.button.isVisible(), true);
+    await p.page.mouse.click(200, 400); await p.page.waitForTimeout(150);
+    assert.strictEqual(await p.button.isVisible(), false);
+  }],
+  'saving sends the text, title, project, tick, site and chat link, and nothing was sent before Save': [{}, async (p, site) => {
+    await p.openForm();
+    await p.field('title').fill('Launch plan'); await p.field('text').fill(`${LINES[0]} Really.`);
+    assert.deepStrictEqual(p.saves(), []);
+    assert(!JSON.stringify([p.sent, p.worker.calls]).includes('Launch is'), 'text left the page before Save');
+    await p.save(); await closed(p);
+    const [siteId, , url] = CHAT[site];
+    const [{ payload }, more] = p.saves();
+    assert.strictEqual(more, undefined);
+    assert.match(payload.id, UUID);
+    assert.deepStrictEqual({ ...payload, id: 0 }, { id: 0, title: 'Launch plan', content: `${LINES[0]} Really.`, projectId: ACME.id, active: true, source: { site: siteId, url }, forAccount: 'user_1' });
+    assert.deepStrictEqual(p.server.of('user_1').blocks.map((b) => [b.title, b.projectId, b.source]), [['Launch plan', ACME.id, { site: siteId, url }]]);
+    assert.strictEqual(await p.toast(), 'Saved to Acme Co');
+    assert.strictEqual(await p.text(), '');
+  }],
+  'typing in the form stays there when the page moves every key press to its message box': [{}, async (p) => {
+    await p.openForm();
+    await p.page.evaluate(() => {
+      const box = document.querySelector('#c [contenteditable="true"]');
+      window.addEventListener('keydown', () => box.focus(), true);
+      document.addEventListener('keyup', () => setTimeout(() => box.focus(), 0), true); // and once more, late
+      for (const type of ['keydown', 'keypress', 'input', 'paste', 'copy', 'cut']) document.addEventListener(type, () => { (window.__leaked ||= []).push(type); });
+    });
+    await p.field('title').click(); await p.page.keyboard.press('Control+A');
+    await p.page.keyboard.type('Big \\ news'); await p.page.waitForTimeout(100);
+    await p.page.keyboard.press('Control+A'); await p.page.keyboard.press('Control+C');
+    await p.field('text').click(); await p.page.keyboard.press('Control+End');
+    await p.page.keyboard.press('Enter'); await p.page.keyboard.press('Control+V');
+    await p.page.waitForTimeout(100);
+    assert.strictEqual(await p.field('title').inputValue(), 'Big \\ news');
+    assert.strictEqual(await p.field('text').inputValue(), `${REPLY}\nBig \\ news`);
+    assert.strictEqual(await p.text(), '');
+    assert.strictEqual(await p.page.evaluate(() => window.__leaked), undefined);
+    assert.strictEqual(await p.page.locator('.promptpro-slash-menu').count(), 0);
+  }],
+};
+
+/** On ChatGPT */
+const chatgpt = {
+  'the form keeps its text when the reply it came from is redrawn': [{}, async (p) => {
+    await p.openForm();
+    await p.field('text').press('Control+End'); await p.page.keyboard.type(' Noted.');
+    await p.page.evaluate(() => { document.getElementById('reply').innerHTML = '<p>Another answer that streams in</p>'; });
+    await p.page.waitForTimeout(300);
+    assert.strictEqual(await p.field('text').inputValue(), `${REPLY} Noted.`);
+    await p.save(); await closed(p);
+    assert.strictEqual(p.saves()[0].payload.content, `${REPLY} Noted.`);
+  }],
+  'the checkbox is on for a project, off for "All projects", and stays put once changed': [{}, async (p) => {
+    await p.openForm();
+    const tick = p.field('active');
+    assert.strictEqual(await tick.isChecked(), true);
+    assert.match(await p.form.innerText(), /Included next time you attach this project\./);
+    await p.pick('All projects');
+    assert.strictEqual(await tick.isChecked(), false);
+    assert.match(await p.form.innerText(), /Included in every project you attach\./);
+    await p.pick('Beta'); assert.strictEqual(await tick.isChecked(), true);
+    await tick.click();
+    await p.pick('All projects'); await p.pick('Acme Co'); assert.strictEqual(await tick.isChecked(), false);
+    await p.save(); await closed(p);
+    assert.strictEqual(p.saves()[0].payload.active, false);
+    assert.strictEqual(p.worker.store.promptDb.contextBlocks[0].active, false);
+  }],
+  'with no current project it starts as "All projects"': [{ current: null }, async (p) => {
+    await p.openForm();
+    assert.strictEqual(await p.chosen(), 'All projects');
+    await p.save(); await closed(p);
+    const { projectId, active } = p.saves()[0].payload;
+    assert.deepStrictEqual([projectId, active], [null, false]);
+    assert.strictEqual(await p.toast(), 'Saved to All projects');
+  }],
+  'choosing another project sends no CONTEXT_SET_PROJECT': [{}, async (p) => {
+    await p.openForm(); await p.pick('Beta'); await p.save(); await closed(p);
+    assert.strictEqual(p.saves()[0].payload.projectId, BETA.id);
+    assert.strictEqual(p.sent.some((m) => m.type === 'CONTEXT_SET_PROJECT'), false);
+    assert.strictEqual(p.worker.store.currentProjectId, ACME.id);
+    assert.strictEqual(await p.toast(), 'Saved to Beta');
+  }],
+  'Prompt hides project and checkbox, and sends SAVE_LIBRARY_ENTRY': [{}, async (p) => {
+    await p.openForm(); await p.field('prompt').click();
+    assert.deepStrictEqual([await p.field('project').isVisible(), await p.field('active').isVisible()], [false, false]);
+    await p.save(); await closed(p);
+    assert.deepStrictEqual(p.saves(), [{ type: 'SAVE_LIBRARY_ENTRY', payload: { title: LINES[0], text: REPLY, tags: [] } }]);
+    assert.strictEqual(p.worker.store.promptDb.library[0].text, REPLY);
+    assert.strictEqual(await p.toast(), 'Saved to your prompts');
+  }],
+  'a prompt that could not be saved keeps the text': [{}, async (p) => {
+    await p.openForm(); await p.field('prompt').click();
+    const { set } = p.worker.local;
+    p.worker.local.set = () => Promise.reject(new Error('disk full'));
+    await p.save();
+    p.worker.local.set = set;
+    assert.match(await p.form.innerText(), new RegExp(OFFLINE.replace(/\./g, '\\.')));
+    assert.strictEqual(await p.field('text').inputValue(), REPLY);
+  }],
+  'OFFLINE keeps the text, and the second try sends the same id': [{}, async (p) => {
+    await p.openForm();
+    await p.field('title').fill('Launch plan');
+    let lost = true; // the server saves it, and the answer never arrives
+    p.server.hook = async (call) => {
+      if (call.body?.action !== 'saveBlock' || !lost) return null;
+      lost = false; p.server.of('user_1').blocks.push({ ...call.body, action: undefined }); throw new Error('offline');
+    };
+    await p.save();
+    assert((await p.form.innerText()).includes(OFFLINE));
+    assert.deepStrictEqual([await p.field('title').inputValue(), await p.field('text').inputValue()], ['Launch plan', REPLY]);
+    await p.save(); await closed(p);
+    const [a, b] = p.saves().map((m) => m.payload.id);
+    assert.strictEqual(a, b);
+    assert.strictEqual(p.server.of('user_1').blocks.length, 1);
+  }],
+  'PROJECT_GONE keeps the text, clears the project, and Save waits for a new choice': [{}, async (p) => {
+    await p.openForm();
+    p.server.of('user_1').projects.shift(); // deleted on another device
+    await p.save();
+    assert.match(await p.form.innerText(), /That project no longer exists\. Choose another\./);
+    assert.strictEqual(await p.chosen(), 'Choose a project');
+    assert.strictEqual(await p.field('text').inputValue(), REPLY);
+    assert.strictEqual(await p.field('save').isDisabled(), true);
+    assert.deepStrictEqual(p.server.of('user_1').blocks, []);
+    assert(!(await p.field('project').innerText()).includes('Acme Co'));
+    await p.pick('Beta'); await p.save(); await closed(p);
+    assert.deepStrictEqual(p.server.of('user_1').blocks.map((b) => b.projectId), [BETA.id]);
+  }],
+  'a project deleted while the form is open is not replaced by "All projects"': [{}, async (p) => {
+    await p.openForm();
+    await p.worker.local.set({ projects: [BETA] }); await p.page.waitForTimeout(300);
+    assert.strictEqual(await p.chosen(), 'Choose a project');
+    assert.match(await p.form.innerText(), /That project no longer exists\. Choose another\./);
+    assert.strictEqual(await p.field('save').isDisabled(), true);
+  }],
+  'a double click on Save sends one message': [{}, async (p) => {
+    await p.openForm();
+    p.server.hook = async () => { await new Promise((r) => setTimeout(r, 300)); return null; };
+    const b = await p.field('save').boundingBox();
+    await p.page.mouse.dblclick(b.x + 20, b.y + 16);
+    await closed(p);
+    assert.strictEqual(p.saves().length, 1);
+  }],
+  'the form closes with a message when the account changes while it is open': [{}, async (p) => {
+    await p.openForm();
+    await p.worker.local.set({ authSession: session('user_2'), lastUserId: 'user_2' });
+    await closed(p);
+    assert.strictEqual(await p.toast(), SWITCHED);
+    assert.deepStrictEqual(p.saves(), []);
+  }],
+  'an account change during a save closes the form with the same message': [{}, async (p) => {
+    await p.openForm();
+    p.server.hook = async (call) => {
+      if (call.body?.action !== 'saveBlock') return null;
+      await p.worker.local.set({ authSession: session('user_2'), lastUserId: 'user_2' });
+      await new Promise((r) => setTimeout(r, 200)); return null;
+    };
+    await p.save(); await closed(p); await p.page.waitForTimeout(400);
+    assert.strictEqual(await p.toast(), SWITCHED);
+    assert(!JSON.stringify(p.worker.store.promptDb).includes('Launch'));
+    assert.deepStrictEqual(p.server.of('user_2').blocks, []);
+  }],
+  'a prompt is not saved after the account changed unseen': [{}, async (p) => {
+    await p.openForm(); await p.field('prompt').click();
+    p.worker.store.authSession = session('user_2'); // no storage event reaches the page
+    await p.save(); await closed(p);
+    assert.strictEqual(await p.toast(), SWITCHED);
+    assert.deepStrictEqual(p.saves(), []);
+  }],
+  'at the limit, the plan message and upgrade link show, and nothing is sent': [{ plan: { tier: 'max', limits: { savedPrompts: 25, contextBlocks: 5 } }, blocks: [1, 2, 3, 4, 5].map((n) => block(n)) }, async (p) => {
+    await p.openForm();
+    assert.match(await p.form.innerText(), /You've used all 5 context blocks on Ultra\./);
+    assert.strictEqual(await p.field('save').isDisabled(), true);
+    await p.save();
+    assert.deepStrictEqual(p.saves(), []);
+    assert.strictEqual(await p.field('text').inputValue(), REPLY);
+    await p.click('.promptpro-save__form [data-key="upgrade"]');
+    assert.deepStrictEqual(p.worker.opened, ['https://prompt-pro-liart.vercel.app/upgrade']);
+    await p.field('prompt').click(); // prompts have their own limit
+    assert.strictEqual(await p.field('save').isDisabled(), false);
+  }],
+  'no plan data means Free, for prompts too': [{ plan: null, library: Array.from({ length: 25 }, (_, i) => ({ id: `lib_${i}`, title: 'x', text: 'x', tags: [] })) }, async (p) => {
+    await p.openForm(); await p.field('prompt').click();
+    assert.match(await p.form.innerText(), /You've used all 25 saved prompts on Free\./);
+    assert.strictEqual(await p.field('save').isDisabled(), true);
+  }],
+  'a limit reached while the form is open is seen before saving': [{ plan: FREE, blocks: [1, 2, 3, 4].map((n) => block(n)) }, async (p) => {
+    await p.openForm();
+    assert.strictEqual(await p.field('save').isDisabled(), false);
+    p.worker.store.promptDb.contextBlocks.push(block(5));
+    await p.save();
+    assert.match(await p.form.innerText(), /You've used all 5 context blocks on Free\./);
+    assert.deepStrictEqual(p.saves(), []);
+  }],
+  '4,001 characters shows the Upgrade note; 20,001 disables Save': [{}, async (p) => {
+    await p.openForm();
+    const NOTE = 'Upgrade can use only the first 4,000.';
+    const size = async (n) => { await p.field('text').fill('x'.repeat(n)); return [(await p.form.innerText()).includes(NOTE), await p.field('save').isDisabled()]; };
+    assert.deepStrictEqual(await size(4000), [false, false]);
+    assert.deepStrictEqual(await size(4001), [true, false]);
+    assert.match(await p.form.innerText(), /4,001 characters/);
+    assert.deepStrictEqual(await size(20000), [true, false]);
+    assert.strictEqual((await size(20001))[1], true);
+    await p.field('text').fill('   '); assert.strictEqual(await p.field('save').isDisabled(), true);
+  }],
+  'signed out: no project field, and the save still works': [{ signedIn: false }, async (p) => {
+    await p.openForm();
+    assert.strictEqual(await p.field('project').isVisible(), false);
+    assert.match(await p.form.innerText(), /Sign in to use projects\./);
+    await p.save(); await closed(p);
+    assert.strictEqual(p.saves()[0].payload.forAccount, null);
+    assert.strictEqual(p.saves()[0].payload.projectId, null);
+    const [saved] = p.worker.store.promptDb.contextBlocks;
+    assert.deepStrictEqual([saved.content, saved.pending, saved.source], [REPLY, true, { site: 'chatgpt', url: 'https://chatgpt.com/c/abc' }]);
+    assert.strictEqual(await p.toast(), 'Saved on this device');
+  }],
+  'Tab reaches every field in order; Escape closes and returns focus': [{}, async (p) => {
+    await p.openForm();
+    await p.field('project').focus();
+    const order = [await p.focused()];
+    for (let i = 0; i < 6; i++) { await p.page.keyboard.press('Tab'); order.push(await p.focused()); }
+    assert.deepStrictEqual(order, ['project', 'context', 'title', 'text', 'active', 'cancel', 'save']);
+    await p.page.keyboard.press('Escape');
+    assert.strictEqual(await p.form.isVisible(), false);
+    assert.strictEqual(await p.page.evaluate(() => getSelection().toString()), REPLY); // as it was before the form
+    assert.strictEqual(await p.focused(), 'open');
+    await p.page.keyboard.press('Enter'); await p.form.waitFor({ state: 'visible' });
+    assert.strictEqual(await p.field('text').inputValue(), REPLY);
+    assert.strictEqual(await p.focused(), 'project');
+    await p.page.evaluate(() => { document.getElementById('reply').innerHTML = ''; });
+    await p.page.keyboard.press('Escape');
+    assert.strictEqual(await p.focused(), 'prompt-textarea'); // the selection is gone
+  }],
+  'after selecting with the keyboard, Tab goes to the button and then on from the text': [{}, async (p) => {
+    const first = await p.page.locator('#reply p').first().boundingBox();
+    const select = async () => {
+      await p.page.mouse.click(100, 300);
+      await p.page.mouse.dblclick(first.x + 10, first.y + 12); // one word, too short
+      await p.page.waitForTimeout(150);
+      assert.strictEqual(await p.button.isVisible(), false);
+      await p.page.keyboard.press('Shift+End'); await p.page.waitForTimeout(150);
+      assert.strictEqual(await p.button.isVisible(), true);
+    };
+    await select();
+    await p.page.keyboard.press('Tab'); assert.strictEqual(await p.focused(), 'open');
+    await p.page.keyboard.press('Tab'); assert.strictEqual(await p.focused(), 'after');
+    await select();
+    await p.page.keyboard.press('Tab'); await p.page.keyboard.press('Shift+Tab'); assert.strictEqual(await p.focused(), 'before');
+    assert.strictEqual(await p.page.locator('#reply [tabindex]').count(), 0);
+    await p.select(); // with the mouse, Tab is the page's own
+    await p.page.keyboard.press('Tab'); assert.strictEqual(await p.focused(), 'after');
+  }],
+  'one of our panels at a time': [{}, async (p) => {
+    const picker = p.page.locator('.promptpro-picker');
+    await p.click('.promptpro-picker-btn'); await p.openForm();
+    assert.strictEqual(await picker.isVisible(), false);
+    await p.click('.promptpro-picker-btn');
+    assert.deepStrictEqual([await picker.isVisible(), await p.form.isVisible(), await p.button.isVisible()], [true, false, false]);
+    await p.page.keyboard.press('Escape');
+    await p.openForm(); await p.editor.click(); await p.page.keyboard.type('Hello \\');
+    await p.page.locator('.promptpro-slash-menu').waitFor();
+    assert.strictEqual(await p.form.isVisible(), false);
+    await p.page.keyboard.press('Escape'); await p.page.keyboard.press('Backspace');
+    await p.openForm(); await p.click('#promptpro-upgrade-btn');
+    assert.deepStrictEqual([await p.isOpen(), await p.form.isVisible()], [true, false]);
+    await p.openForm();
+    assert.strictEqual(await p.isOpen(), false);
+  }],
+  'a click beside the form keeps it, and Cancel closes it': [{}, async (p) => {
+    await p.openForm(); await p.field('text').fill('Edited by hand');
+    await p.page.mouse.click(100, 300);
+    assert.strictEqual(await p.field('text').inputValue(), 'Edited by hand');
+    await p.click('.promptpro-save__form [data-key="cancel"]');
+    assert.strictEqual(await p.form.isVisible(), false);
+    assert.deepStrictEqual(p.saves(), []);
+  }],
+  'an extension that was updated under the page is a failed save': [{}, async (p) => {
+    await p.openForm();
+    await p.page.evaluate(() => { chrome.runtime.sendMessage = () => { throw new Error('Extension context invalidated.'); }; });
+    await p.save();
+    assert((await p.form.innerText()).includes(OFFLINE));
+    assert.strictEqual(await p.field('text').inputValue(), REPLY);
+    await p.page.keyboard.press('Escape'); await p.openForm(); // and from the start
+    await p.save(); assert((await p.form.innerText()).includes(OFFLINE));
+  }],
+  'a new chat keeps only the site': [{}, async (p) => {
+    await p.page.evaluate(() => history.pushState({}, '', '/')); await p.page.waitForTimeout(500);
+    await p.openForm(); await p.save(); await closed(p);
+    assert.deepStrictEqual(p.saves()[0].payload.source, { site: 'chatgpt', url: null });
+  }],
+  'names are shown as text, never as HTML': [{ projects: [{ ...ACME, name: '<img src=x onerror=window.__x=1>' }] }, async (p) => {
+    await p.openForm(); await p.save(); await closed(p);
+    assert.strictEqual(await p.page.evaluate(() => window.__x), undefined);
+  }],
+  'the button and form stay inside a 400-pixel-wide window': [{ viewport: { width: 400, height: 800 }, at: 'left:16px;width:368px' }, async (p) => {
+    await p.select(); await inside(p, p.button);
+    await p.click('.promptpro-save__button'); await p.page.waitForTimeout(300); await inside(p, p.form);
+    await p.page.setViewportSize({ width: 400, height: 320 });
+    await p.page.waitForFunction(() => document.getElementById('promptpro-host').shadowRoot.querySelector('.promptpro-save__form').offsetHeight <= 304);
+    await inside(p, p.form); await inside(p, p.field('save'));
+  }],
+  'the button follows the text when the page scrolls, and never covers the message box': [{ change: (h) => chatPage('left:320px;width:640px')(h).replace('<main>', '<main style="height:2000px">').replace('id="c"', 'id="c" style="position:fixed;bottom:20px;left:300px;margin:0"') }, async (p) => {
+    await p.select();
+    const gap = async () => (await p.button.boundingBox()).y - (await p.page.locator('#reply p').last().boundingBox()).y;
+    const before = await gap();
+    await p.page.mouse.wheel(0, 60); await p.page.waitForTimeout(300);
+    assert(Math.abs(await gap() - before) < 1);
+    await p.page.mouse.wheel(0, 600); await p.page.waitForTimeout(300);
+    assert.strictEqual(await p.button.isVisible(), false);
+    await p.page.mouse.wheel(0, -900); await p.page.waitForTimeout(300);
+    assert.strictEqual(await p.button.isVisible(), true);
+    const top = (await p.page.locator('#c').boundingBox()).y;
+    await p.page.locator('#reply').evaluate((el, y) => { el.style.cssText = `position:absolute;width:640px;top:${y}px`; }, top - 80 - 72); // its last line ends 8 pixels above the box
+    await p.select();
+    const b = await p.button.boundingBox();
+    assert(b.y + b.height <= top, `${JSON.stringify(b)} covers the message box at ${top}`);
+  }],
+};
+
+(async () => {
+  const browser = await launch();
+  const queue = [
+    ...Object.keys(sites).flatMap((site) => Object.entries(everywhere).map(([name, t]) => [`${site}: ${name}`, site, ...t])),
+    ...Object.entries(chatgpt).map(([name, t]) => [name, 'ChatGPT', ...t]),
+  ].filter(([name]) => name.includes(process.argv[2] || ''));
+  let passed = 0; let failed = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (queue.length) {
+      const [name, site, options, run] = queue.shift();
+      let p;
+      try {
+        p = await open(browser, site, options);
+        await run(p, site);
+        assert.deepStrictEqual(p.errors, []);
+        passed++; console.log(`PASS  ${name}`);
+      } catch (e) { failed++; console.log(`FAIL  ${name}\n      ${String(process.env.STACK ? e.stack : e.message).split('\n').slice(0, process.env.STACK ? 30 : 8).join('\n      ')}`); }
+      await p?.close();
+    }
+  }));
+  await browser.close();
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})();

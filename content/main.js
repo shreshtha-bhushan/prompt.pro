@@ -1716,12 +1716,26 @@
       openLibrary: () => chrome.runtime.sendMessage({ type: 'OPEN_LIBRARY' }),
       toast: showToast,
       isDark: isDarkPage,
-      onOpen: () => { if (STATE.isOpen) closePopover(); },
+      onOpen: () => { saver?.close(); if (STATE.isOpen) closePopover(); },
       onChange: () => {
         if (STATE.isOpen && blocksKey(blocksForUpgrade()) !== STATE.blocksSent) scheduleRefreshPreview(adapter);
       }
     }) || null;
     return picker;
+  }
+
+  let saver = null;
+
+  /** The "Save to project" button by selected chat text, and its form. One for the page. */
+  function startSaving(adapter) {
+    saver ??= globalThis.PromptProSaveSelection?.start({
+      siteId: adapter.siteId,
+      getInput: () => cachedQuery(adapter, 'input'),
+      panelRoot: () => ensurePromptProHost() || document.body,
+      toast: showToast,
+      isDark: isDarkPage,
+      onOpen: () => { picker?.close(); if (STATE.isOpen) closePopover(); }
+    }) || null;
   }
 
   /** Attached context goes with the user's text as blocks; otherwise the blocks in use that the text does not hold. */
@@ -2142,6 +2156,7 @@
     container.style.margin = '0 4px';
     const projects = getPicker(adapter);
     if (projects) container.appendChild(projects.button);
+    startSaving(adapter);
     container.appendChild(btn);
 
     // Keep popover attached directly to Shadow DOM root (hidden), NOT inside container/<form>
@@ -2266,6 +2281,7 @@
   }
 
   function openPopover(adapter) {
+    saver?.close();
     // Clear any inline autocomplete ghost text before reading the prompt.
     document.getElementById('promptpro-ghost-overlay')?.remove();
 
@@ -3618,6 +3634,7 @@
 
       function renderSlashMenu(input, trigger) {
         if (!slashMenu) {
+          saver?.close();
           slashMenu = document.createElement('div');
           slashMenu.id = 'promptpro-slash-menu';
           slashMenu.className = 'promptpro-slash-menu';
@@ -4114,6 +4131,7 @@
   let activeVariablesModal = null;
 
   function openVariablesModal(title, templateText, variables, onComplete) {
+    saver?.close();
     if (activeVariablesModal) activeVariablesModal.remove();
 
     const backdrop = document.createElement('div');

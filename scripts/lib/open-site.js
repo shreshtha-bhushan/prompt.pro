@@ -150,4 +150,21 @@ async function openSite(browser, site, { connect, editor: behaviour = sites[site
   };
 }
 
-module.exports = { sites, launch, openSite };
+/** A `connect` that gives the page a `chrome` object answered by the real service worker code. */
+const connectWorker = (worker) => async (page) => {
+  await page.exposeFunction('__send', (m) => worker.send(m.type, m.payload));
+  await page.exposeFunction('__storage', (op, arg) => worker.local[op](arg));
+  await page.evaluate(() => {
+    const listeners = []; window.__changed = (c) => listeners.forEach((l) => l(c, 'local'));
+    const call = (op) => (arg, cb) => { const p = window.__storage(op, arg); if (cb) p.then(cb); return p; };
+    const event = { addListener() {}, removeListener() {} };
+    window.chrome = {
+      runtime: { id: 'ext', getManifest: () => ({ version: '1' }), onMessage: event, getURL: (p) => `https://ext.invalid/${p}`,
+        sendMessage: (m, cb) => { const p = window.__send(m); if (cb) p.then(cb); return p; } },
+      storage: { local: { get: call('get'), set: call('set'), remove: call('remove') }, onChanged: { addListener: (l) => listeners.push(l) } },
+    };
+  });
+  worker.onStorage((changes) => { page.evaluate((c) => window.__changed?.(c), JSON.parse(JSON.stringify(changes))).catch(() => {}); });
+};
+
+module.exports = { sites, launch, openSite, connectWorker };
