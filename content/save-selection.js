@@ -15,7 +15,9 @@
   const OTHER_PANELS = '.promptpro-picker:not([hidden]), .promptpro-popover--visible, .promptpro-slash-menu, .promptpro-vars-modal';
   const PLANS = { free: 'Free', plus: 'Plus', max: 'Ultra' };
   const FAILED = "Couldn't save. Check your connection and try again.";
+  const UPDATED = 'PromptPro was updated. Copy your text, then reload this page.';
   const GONE = 'That project no longer exists. Choose another.';
+  const FIRST_GONE = 'The project you chose first no longer exists. Save again to use this one.';
   const SWITCHED = "You've switched accounts. Select the text again to save it.";
   const ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10.5v5M9.5 13h5"/></svg>';
   const FORM = `
@@ -100,14 +102,15 @@
         toast(SWITCHED, 'error');
         return;
       }
-      if (form.projectId && !state.projects.some((p) => p.id === form.projectId)) projectGone();
+      if (form.projectId && !state.projects.some((p) => p.id === form.projectId)) projectGone(form.projectId);
       update();
     }
 
-    /** Never on to "All projects" by itself: the user chooses again. */
-    function projectGone() {
-      form.gone = form.projectId;
-      form.projectId = undefined;
+    /** Never on to "All projects" by itself: the user chooses again, or did while the save was out. */
+    function projectGone(id) {
+      form.gone = id;
+      if (form.projectId === id) form.projectId = undefined;
+      else form.problem = FIRST_GONE;
     }
 
     function startWith({ accountId, signedIn, currentProjectId }) {
@@ -245,11 +248,12 @@
       const focused = focusedHere();
       const prompt = isPrompt();
       const size = text().length;
-      const limit = limitProblem();
+      const updated = !chrome.runtime?.id; // this page is left without an extension
+      const limit = updated ? '' : limitProblem();
       checkPlan(limit);
       const tooLong = size > MAX_TEXT ? `${prompt ? 'Prompts' : 'Context'} can be up to 20,000 characters.` : '';
       const chosen = form.projectId;
-      const problem = limit || tooLong || (state && !prompt && chosen === undefined ? GONE : form.problem);
+      const problem = (updated && UPDATED) || limit || tooLong || (state && !prompt && chosen === undefined ? GONE : form.problem);
       const projects = [{ id: '', name: 'All projects' }, ...(state?.projects || []).filter((p) => p.id !== form.gone)];
       if (chosen === undefined) projects.unshift({ id: '?', name: 'Choose a project', disabled: true });
       els.project.replaceChildren(...projects.map(({ id, name, disabled = false }) => Object.assign(document.createElement('option'), { value: id, textContent: name, disabled })));
@@ -321,7 +325,7 @@
       if (mine.switched) return;
       const message = answer?.message || FAILED;
       if (form !== mine) { toast(message, 'error'); return; } // cancelled while it was being sent
-      if (answer?.code === 'PROJECT_GONE' && projectId) projectGone();
+      if (answer?.code === 'PROJECT_GONE' && projectId) projectGone(projectId);
       else mine.problem = message;
       update();
     }

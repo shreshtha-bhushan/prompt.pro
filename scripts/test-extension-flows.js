@@ -121,6 +121,11 @@ const tests = {
     assert.match(await ask('max'), /requires Ultra/);
     assert.match(await ask('plus'), /requires Plus/);
   },
+  async 'a request for a token cannot wait for ever'() {
+    const b = boot({ store: session(expired()), refresh: held, server: realServer(jwt()) });
+    await b.send('GET_AUTH_TOKEN');
+    assert.deepStrictEqual(b.calls.map((c) => [c.url.endsWith('/token'), c.canStop]), [[true, true]]);
+  },
   async 'simultaneous requests renew once'() {
     const b = boot({ store: session(expired()), refresh: held, server: realServer(jwt()) });
     await Promise.all([b.send('UPGRADE_PROMPT', PROMPT), b.send('REFRESH_ENTITLEMENT')]);

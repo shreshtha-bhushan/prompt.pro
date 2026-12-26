@@ -408,6 +408,15 @@ const tests = {
     const [block] = (await s.refresh()).blocks;
     assert.deepStrictEqual([block.source, block.active, block.pending], [SOURCE, true, undefined]);
   },
+  async 'a block left pending by an ended session keeps its source and stays unticked after it uploads'() {
+    const s = start({ accounts: { user_1: { projects: [ACME], blocks: [] } }, projects: [ACME], blocks: [], authSession: session('user_1', expired()) });
+    const res = await s.send('CONTEXT_SAVE_BLOCK', { title: 'Later', content: 'x', projectId: ACME.id, source: SOURCE, active: false, forAccount: 'user_1' });
+    assert.deepStrictEqual([res.ok, res.state.blocks[0].pending], [true, true]);
+    await s.signIn('user_1');
+    assert.deepStrictEqual(s.cloud.of('user_1').blocks[0].source, SOURCE);
+    const [block] = (await s.refresh()).blocks;
+    assert.deepStrictEqual([block.source, block.active, block.pending, block.projectId], [SOURCE, false, undefined, ACME.id]);
+  },
   async 'active: false saves an unticked block in a project, and it stays unticked after a refresh'() {
     const s = start({ accounts: { user_1: { projects: [ACME], blocks: [] } }, blocks: [], projects: [ACME] });
     const res = await s.send('CONTEXT_SAVE_BLOCK', { title: 'In', content: 'x', projectId: ACME.id, active: false });
@@ -443,7 +452,7 @@ const tests = {
     s.cloud.hook = (call) => (call.body?.action === 'saveBlock' ? gate : null);
     const saving = s.send('CONTEXT_SAVE_BLOCK', { title: 'Private', content: 'x', projectId: null, source: SOURCE, forAccount: 'user_1' });
     await tick(); await s.signIn('user_2'); release();
-    assert.strictEqual((await saving).ok, false);
+    assert.strictEqual((await saving).code, 'ACCOUNT_CHANGED');
     await s.settle();
     assert.deepStrictEqual([(await s.state()).blocks, s.cloud.of('user_2').blocks], [[], []]);
     assert(!JSON.stringify(s.store).includes('Private'));

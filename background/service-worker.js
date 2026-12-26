@@ -1206,7 +1206,8 @@ async function postExtensionToken(apiBase, { token = null, refreshToken = null }
       'Content-Type': 'application/json',
       ...(token ? { 'Authorization': `Bearer ${token}` } : {})
     },
-    body: JSON.stringify(refreshToken ? { refreshToken } : {})
+    body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+    signal: AbortSignal.timeout(CONTEXT_TIMEOUT_MS) // the popup's merges and sign-out wait for this
   });
 }
 
@@ -1660,7 +1661,7 @@ const ContextStore = {
       else if (!data) return contextError(code);
 
       return withContext((s) => {
-        if (s.contextMeta.ownerId !== userId) return contextError('SIGNED_OUT');
+        if (s.contextMeta.ownerId !== userId) return contextError(forAccount === undefined ? 'SIGNED_OUT' : 'ACCOUNT_CHANGED');
         const blocks = s.promptDb.contextBlocks;
         const index = blocks.findIndex((b) => b.id === block.id);
         const now = blocks[index];

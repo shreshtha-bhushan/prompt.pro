@@ -41,7 +41,7 @@ const chatPage = (at) => (html) => html.replace('<main>', `<main><div style="pos
   <p id="nine">123456789</p><textarea id="edit" style="width:300px;height:40px">An older message of the user</textarea></div>`);
 
 async function open(browser, site, { projects = [ACME, BETA], blocks = [], current = ACME.id, signedIn = true, plan = UNLIMITED, library = [], store = {}, at = 'left:320px;width:640px', ...options } = {}) {
-  const server = cloud({ user_1: { projects, blocks: blocks.map(({ active, ...b }) => b) } });
+  const server = cloud({ user_1: { projects: structuredClone(projects), blocks: blocks.map(({ active, ...b }) => b) } });
   server.plan = plan; // what the account has now; the device may still hold an older one
   const entitlement = () => (server.plan ? { status: 200, body: server.plan } : { status: 500, body: {} });
   const worker = boot({
@@ -286,6 +286,19 @@ const chatgpt = {
     await p.pick('Beta'); await p.save(); await closed(p);
     assert.deepStrictEqual(p.server.of('user_1').blocks.map((b) => b.projectId), [BETA.id]);
   }],
+  'a project chosen while the save is out is not the one marked as gone': [{}, async (p) => {
+    await p.openForm();
+    p.server.of('user_1').projects.shift(); // Acme Co, deleted on another device
+    let release; const gate = new Promise((r) => { release = r; });
+    p.server.hook = async (call) => { if (call.body?.action === 'saveBlock') await gate; return null; };
+    await p.save(); await p.pick('Beta');
+    p.server.hook = null; release();
+    await p.form.getByText('The project you chose first no longer exists. Save again to use this one.').waitFor();
+    assert.strictEqual(await p.chosen(), 'Beta');
+    assert(!(await p.field('project').innerText()).includes('Acme Co'));
+    await p.save(); await closed(p);
+    assert.deepStrictEqual(p.server.of('user_1').blocks.map((b) => b.projectId), [BETA.id]);
+  }],
   'Escape still closes the form after PROJECT_GONE': [{}, async (p) => {
     await p.openForm(); p.server.of('user_1').projects.shift();
     await p.field('save').focus(); await p.page.keyboard.press('Enter');
@@ -515,14 +528,23 @@ const chatgpt = {
     assert.strictEqual(await p.form.isVisible(), false);
     assert.deepStrictEqual(p.saves(), []);
   }],
-  'an extension that was updated under the page is a failed save': [{}, async (p) => {
+  'an extension that was updated under the page says to copy the text and reload': [{}, async (p) => {
+    const UPDATED = 'PromptPro was updated. Copy your text, then reload this page.';
     await p.openForm();
-    await p.page.evaluate(() => { chrome.runtime.sendMessage = () => { throw new Error('Extension context invalidated.'); }; });
+    await p.field('text').press('Control+End'); await p.page.keyboard.type(' Noted.');
+    await p.page.evaluate(() => { // as Chrome leaves an old page
+      delete chrome.runtime.id;
+      chrome.runtime.sendMessage = () => { throw new Error('Extension context invalidated.'); };
+    });
     await p.save();
-    assert((await p.form.innerText()).includes(OFFLINE));
+    assert((await p.form.innerText()).includes(UPDATED));
+    assert(!(await p.form.innerText()).includes(OFFLINE));
+    await p.field('text').click(); await p.page.keyboard.press('Control+A'); await p.page.keyboard.press('Control+C');
+    await p.page.locator('#edit').click(); await p.page.keyboard.press('Control+A'); await p.page.keyboard.press('Control+V');
+    assert.strictEqual(await p.page.locator('#edit').inputValue(), `${REPLY} Noted.`);
+    await p.field('text').click(); await p.page.keyboard.press('Escape'); await p.openForm(); // and from the start
+    assert((await p.form.innerText()).includes(UPDATED));
     assert.strictEqual(await p.field('text').inputValue(), REPLY);
-    await p.page.keyboard.press('Escape'); await p.openForm(); // and from the start
-    await p.save(); assert((await p.form.innerText()).includes(OFFLINE));
   }],
   'a new chat keeps only the site': [{}, async (p) => {
     await p.page.evaluate(() => history.pushState({}, '', '/')); await p.page.waitForTimeout(500);

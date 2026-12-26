@@ -153,10 +153,8 @@ describe("context source", () => {
     assert.ok(!ok({ site: "chatgpt", url: "https://chatgpt.com/c/1?q=x" }));
     assert.ok(!ok({ site: "chatgpt", url: `https://chatgpt.com/${"x".repeat(481)}` }));
     assert.ok(!ok({ site: "perplexity", url: null }));
-    assert.equal(
-      (contextActionSchema.parse({ ...block(1, "x"), source }) as { source?: unknown }).source !== undefined,
-      true,
-    );
+    const parsed = contextActionSchema.parse({ ...block(1, "x"), source }) as { source?: unknown };
+    assert.deepEqual(parsed.source, source);
   });
 });
 
