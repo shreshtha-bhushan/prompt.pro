@@ -1319,7 +1319,9 @@ const OLD_EXAMPLE_BLOCKS = {
 const CONTEXT_ERRORS = {
   PROJECT_GONE: 'That project no longer exists. Choose another.',
   SIGNED_OUT: 'Sign in to use projects.',
-  OFFLINE: "Couldn't save. Check your connection and try again."
+  OFFLINE: "Couldn't save. Check your connection and try again.",
+  REFUSED: "PromptPro couldn't accept this. Shorten it and try again.",
+  BUSY: 'Too many changes at once. Try again in a minute.'
 };
 
 /** Changes that need the server run one at a time, so a refresh never meets a half-finished save. */
@@ -1331,10 +1333,14 @@ function contextError(code, message = CONTEXT_ERRORS[code] || CONTEXT_ERRORS.OFF
   return { ok: false, code, message };
 }
 
+const isLeftover = (block) => OLD_EXAMPLE_BLOCKS[block.id] === block.content || !String(block.content || '').trim();
+/** True for a block that may exist only on this device: an old one may never have been uploaded. */
+const isUnsaved = (block) => !!block.pending || (!isUuid(block.id) && !isLeftover(block));
+
 /** Blocks from before projects have a ctx_ id the server does not know. Here none matched the server's. */
-function adoptOldBlock(block) {
+function adoptOldBlock({ savedAs, ...block }) {
   if (isUuid(block.id)) return block;
-  if (OLD_EXAMPLE_BLOCKS[block.id] === block.content || !String(block.content || '').trim()) return null;
+  if (isLeftover(block)) return null;
   return { ...block, oldId: block.id, id: crypto.randomUUID(), projectId: null, pending: true, createdAt: new Date().toISOString() };
 }
 
@@ -1347,8 +1353,11 @@ function mergeContext(local, server) {
   };
   const merged = server.blocks.map((b) => {
     const mine = take((l) => l.id === b.id)
-      || take((l) => !isUuid(l.id) && l.title === b.title && l.content === b.content);
-    if (mine?.pending) return mine; // an edit that has not reached the server
+      || take((l) => !isUuid(l.id) && (l.savedAs || l).title === b.title && (l.savedAs || l).content === b.content);
+    if (mine?.pending) { // an edit that has not reached the server
+      const { savedAs, ...edit } = mine;
+      return mine.id === b.id ? edit : { ...edit, id: b.id, oldId: mine.id };
+    }
     const moved = !mine || (mine.projectId ?? null) !== b.projectId;
     return {
       ...b,
@@ -1373,7 +1382,7 @@ function applyOwner(s) {
   let blocks = s.promptDb.contextBlocks || [];
 
   if (owner && owner !== userId) {
-    const unsaved = blocks.filter((b) => b.pending);
+    const unsaved = blocks.filter(isUnsaved);
     s.parkedContext = !userId && unsaved.length ? { ownerId: owner, blocks: unsaved } : null;
     s.projects = [];
     s.currentProjectId = null;
@@ -1455,7 +1464,7 @@ async function callContextApi(userId, action = null) {
       resp = await send(renewed);
     }
     if (resp.status === 409) return { code: (await resp.json()).code };
-    if (!resp.ok) return { code: 'OFFLINE' };
+    if (!resp.ok) return { code: { 400: 'REFUSED', 413: 'REFUSED', 429: 'BUSY' }[resp.status] || 'OFFLINE' };
     return { data: await resp.json() };
   } catch (_e) {
     return { code: 'OFFLINE' };
@@ -1483,6 +1492,7 @@ async function uploadPending(userId) {
     }
     if (!result.data) {
       allSaved = false;
+      if (result.code === 'OFFLINE' || result.code === 'BUSY') break; // the next one would wait just as long
       continue;
     }
     await withContext((s) => {
@@ -1521,20 +1531,22 @@ async function ensureNoOldBlocks() {
   if (state.blocks.some((b) => !isUuid(b.id))) await refreshContext();
 }
 
-let queuedRefresh = null;
+const queuedRefreshes = new Map(); // by account
 
 const ContextStore = {
   async get({ refresh } = {}) {
     const { ok, state, userId, checkedAt } = await withContext();
     const wanted = refresh === 'always' || (refresh === 'stale' && Date.now() - checkedAt > CONTEXT_STALE_MS);
-    if (wanted && userId) this.refresh();
+    if (wanted && userId) this.refresh(userId);
     return { ok, state };
   },
 
   /** Not awaited by callers: the result reaches them through storage. */
-  refresh() {
-    queuedRefresh ??= inContextQueue(refreshContext).catch(() => false).finally(() => { queuedRefresh = null; });
-    return queuedRefresh;
+  refresh(userId) {
+    if (!queuedRefreshes.has(userId)) {
+      queuedRefreshes.set(userId, inContextQueue(refreshContext).catch(() => false).finally(() => queuedRefreshes.delete(userId)));
+    }
+    return queuedRefreshes.get(userId);
   },
 
   setProject({ id, site }) {
@@ -1606,7 +1618,11 @@ const ContextStore = {
       };
 
       const { data, code } = await callContextApi(userId, saveBlockAction(block));
-      if (code === 'SIGNED_OUT') block.pending = true;
+      if (code === 'SIGNED_OUT') {
+        block.pending = true;
+        // The next refresh finds the server's copy of an old block by what it said before
+        if (old && !isUuid(old.id)) block.savedAs = old.savedAs || { title: old.title, content: old.content };
+      }
       else if (!data) return contextError(code);
 
       return withContext((s) => {
@@ -1641,7 +1657,6 @@ const ContextStore = {
   async flush() {
     return inContextQueue(async () => {
       const { userId, state } = await withContext();
-      const isUnsaved = (b) => b.pending || !isUuid(b.id);
       if (!state.blocks.some(isUnsaved)) return { ok: true, state };
       if (state.blocks.some((b) => !isUuid(b.id))) await refreshContext();
       else await uploadPending(userId);
@@ -1678,7 +1693,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
   const switched = oldValue?.user?.id !== newValue?.user?.id; // otherwise it is only a new token
   if (switched) withContext(); // hides the last account's blocks at once
   const signedInAgain = changes.authExpired?.oldValue && !changes.authExpired.newValue;
-  if ((switched && newValue) || signedInAgain) ContextStore.refresh();
+  if (switched && newValue) ContextStore.refresh(newValue.user?.id);
+  else if (signedInAgain) ContextStore.get({ refresh: 'always' });
 });
 
 // ═══════════════════════════════════════════════════════════════
@@ -2228,7 +2244,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'OPEN_LIBRARY') {
     chrome.storage.local.get(['authSession'], ({ authSession }) => {
-      chrome.tabs.create({ url: `${safeApiBase(authSession?.apiBase)}/library` });
+      chrome.tabs.create({ url: `${safeApiBase(authSession?.apiBase)}/dashboard/library` });
       sendResponse({ success: true });
     });
     return true;

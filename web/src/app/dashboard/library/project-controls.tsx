@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { FolderPlus, Pencil, Trash2 } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
@@ -33,13 +33,16 @@ export function ProjectControls({
   /** "all", null for blocks shared by all projects, or a project's id */
   selected: string | null
   onSelect: (id: string | null) => void
-  countBlocks: (id: string) => number
+  /** Resolves to null when the server can't be asked */
+  countBlocks: (id: string) => Promise<number | null>
   /** Creates a project, or renames it when an id is given. Resolves to an error message, or null. */
   onSave: (name: string, id?: string) => Promise<string | null>
   onDelete: (id: string) => Promise<string | null>
 }) {
   const [form, setForm] = useState<{ id?: string; name: string } | null>(null)
   const [deleting, setDeleting] = useState<Project | null>(null)
+  const [blockCount, setBlockCount] = useState<number | null>(null) // null until the server has answered
+  const deletingId = useRef<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const current = projects.find((p) => p.id === selected)
@@ -54,14 +57,31 @@ export function ProjectControls({
     if (!problem) setForm(null)
   }
 
+  /** Asks how many blocks go with it before offering to delete. */
+  const openDelete = async (project: Project) => {
+    setError(null)
+    setBlockCount(null)
+    setDeleting(project)
+    deletingId.current = project.id
+    const count = await countBlocks(project.id)
+    if (deletingId.current !== project.id) return // closed, or another project's dialog is open
+    setBlockCount(count)
+    if (count === null) setError("Couldn't check this project's blocks. Check your connection and try again.")
+  }
+
+  const closeDelete = () => {
+    deletingId.current = null
+    setDeleting(null)
+  }
+
   const confirmDelete = async (e: React.MouseEvent) => {
     e.preventDefault() // stay open until the server answers
-    if (!deleting || busy) return
+    if (!deleting || blockCount === null || busy) return
     setBusy(true)
     const problem = await onDelete(deleting.id)
     setBusy(false)
     setError(problem)
-    if (!problem) setDeleting(null)
+    if (!problem) closeDelete()
   }
 
   const open = (next: { id?: string; name: string }) => {
@@ -101,10 +121,7 @@ export function ProjectControls({
             type="button"
             title={`Delete ${current.name}`}
             aria-label={`Delete ${current.name}`}
-            onClick={() => {
-              setError(null)
-              setDeleting(current)
-            }}
+            onClick={() => openDelete(current)}
             className={`${iconButtonClass} hover:text-red-400 hover:border-red-500/40 hover:bg-red-500/10`}
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -159,12 +176,17 @@ export function ProjectControls({
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={!!deleting} onOpenChange={(isOpen) => !isOpen && setDeleting(null)}>
+      <AlertDialog open={!!deleting} onOpenChange={(isOpen) => !isOpen && closeDelete()}>
         <AlertDialogContent className="bg-[#1A1A1C] border border-white/[0.1] text-white rounded-2xl max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle className="text-[18px] font-semibold text-white">Delete project?</AlertDialogTitle>
             <AlertDialogDescription className="text-[13px] text-white/60">
-              {deleting && deleteProjectWarning(deleting.name, countBlocks(deleting.id))}
+              {deleting &&
+                (blockCount !== null
+                  ? deleteProjectWarning(deleting.name, blockCount)
+                  : error
+                    ? `${deleting.name} was not deleted.`
+                    : `Checking what is in ${deleting.name}…`)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {error && <p role="alert" className="text-[12px] text-red-400">{error}</p>}
@@ -174,7 +196,8 @@ export function ProjectControls({
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmDelete}
-              className="rounded-xl bg-red-500/80 hover:bg-red-500 text-white font-medium text-[13px] h-9 px-4"
+              disabled={blockCount === null || busy}
+              className="rounded-xl bg-red-500/80 hover:bg-red-500 text-white font-medium text-[13px] h-9 px-4 disabled:opacity-50"
             >
               Delete project
             </AlertDialogAction>

@@ -1,6 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { deleteProjectWarning, filterNotes, isContextNote, saveErrorMessage } from "../library-notes.ts";
+import { countProjectBlocks, deleteProjectWarning, filterNotes, isContextNote, saveErrorMessage } from "../library-notes.ts";
+import { createContextDb } from "./context-db.ts";
+import { pgliteClient } from "./pglite-client.ts";
 
 describe("library notes", () => {
   it("decides what is a context block by the saved type only", () => {
@@ -13,6 +15,16 @@ describe("library notes", () => {
     assert.equal(deleteProjectWarning("Acme Co", 4), "Delete Acme Co and its 4 blocks? This can't be undone. Move blocks first to keep them.");
     assert.equal(deleteProjectWarning("Acme Co", 1), "Delete Acme Co and its 1 block? This can't be undone. Move it first to keep it.");
     assert.equal(deleteProjectWarning("Acme Co", 0), "Delete Acme Co? This can't be undone.");
+  });
+
+  it("counts a project's blocks on the server, also those the page has not loaded", async () => {
+    const db = await createContextDb();
+    const [{ id }] = (await db.query<{ id: string }>("insert into projects (user_id, name) values ('u1', 'Acme') returning id")).rows;
+    await db.query("insert into snippets (user_id, type, title, content, project_id) select 'u1', 'context', 'b' || n, 'x', $1 from generate_series(1, 3) n", [id]);
+    await db.query("insert into snippets (user_id, type, title, content) values ('u1', 'context', 'shared', 'x')");
+    assert.equal(await countProjectBlocks(pgliteClient(db, { maxRows: 1 }), "u1", id), 3);
+    assert.equal(await countProjectBlocks(pgliteClient(db, { failTable: "snippets" }), "u1", id), null);
+    await db.close();
   });
 
   it("filters by project, category and search", () => {

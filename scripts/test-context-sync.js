@@ -204,6 +204,60 @@ const tests = {
     assert.deepStrictEqual([state.blocks, state.projects], [[], []]);
     assert.strictEqual(s.cloud.of('user_2').blocks.length, 0);
   },
+  async 'an old block saved while signed out before the update comes back with the same account'() {
+    const s = start({ accounts: { user_1: { projects: [], blocks: [B(1, 'Voice')] } }, who: null, lastUserId: 'user_1',
+      blocks: [{ id: 'ctx_1', title: 'Voice', content: 'Voice text', active: true }, { id: 'ctx_2', title: 'Unsent', content: 'u', active: true }, { id: 'ctx_react', title: 'React Stack', content: 'Using React 18, Tailwind, TypeScript.', active: true }] });
+    assert.deepStrictEqual((await s.state()).blocks, []);
+    await s.signIn('user_1');
+    assert.deepStrictEqual((await s.state()).blocks.map((b) => [b.title, b.active]), [['Voice', true], ['Unsent', true]]);
+    assert.deepStrictEqual(s.cloud.of('user_1').blocks.map((b) => b.title), ['Voice', 'Unsent']);
+  },
+  async 'an old block survives a failed refresh and a sign-out'() {
+    const s = start({ lastUserId: 'user_1', blocks: [{ id: 'ctx_2', title: 'Unsent', content: 'u', active: true }] });
+    s.cloud.hook = () => ({ status: 503, body: {} });
+    await s.refresh(); await s.signOut(); await s.state();
+    s.cloud.hook = null; await s.signIn('user_1');
+    assert.deepStrictEqual((await s.state()).blocks.map((b) => b.title), ['Unsent']);
+    assert.deepStrictEqual(s.cloud.of('user_1').blocks.map((b) => b.title), ['Unsent']);
+  },
+  async 'parked old blocks never reach another account'() {
+    const s = start({ who: null, lastUserId: 'user_1', blocks: [{ id: 'ctx_2', title: 'Unsent', content: 'u', active: true }] });
+    await s.state(); await s.signIn('user_2');
+    assert.deepStrictEqual([(await s.state()).blocks, s.cloud.of('user_2').blocks], [[], []]);
+    assert(!JSON.stringify(s.store).includes('Unsent'));
+  },
+  async 'an old block edited with an expired session replaces the server copy later'() {
+    for (const content of ['edited', 'Voice text']) {
+      const s = start({ accounts: { user_1: { projects: [], blocks: [B(1, 'Voice')] } }, authSession: session('user_1', expired()), blocks: [{ id: 'ctx_1', title: 'Voice', content: 'Voice text', active: true }] });
+      await s.send('CONTEXT_SAVE_BLOCK', { id: 'ctx_1', title: 'Voice', content: 'first edit', projectId: null });
+      await s.send('CONTEXT_SAVE_BLOCK', { id: 'ctx_1', title: 'Voice', content, projectId: null });
+      await s.signIn('user_1'); await s.refresh();
+      assert.deepStrictEqual(s.cloud.of('user_1').blocks.map((b) => [b.id, b.content]), [[uuid(1), content]]);
+      assert.deepStrictEqual((await s.state()).blocks.map((b) => [b.id, b.content, b.pending]), [[uuid(1), content, undefined]]);
+    }
+  },
+  async 'after an account switch the new account gets its own refresh'() {
+    const s = start({ accounts: { user_1: { projects: [], blocks: [] }, user_2: { projects: [ACME], blocks: [] } }, blocks: [] });
+    let release; const gate = new Promise((r) => { release = r; });
+    s.cloud.hook = async (call) => { if (JSON.parse(Buffer.from(call.auth.split('.')[1], 'base64url')).sub === 'user_1') await gate; };
+    await s.send('GET_CONTEXT', { refresh: 'always' });
+    await s.signIn('user_2'); release(); await s.settle();
+    assert.deepStrictEqual((await s.state()).projects.map((p) => p.name), ['Acme Co']);
+  },
+  async 'when the server does not answer, only one waiting block is tried'() {
+    const s = start({ blocks: [1, 2, 3].map((n) => ({ ...B(n, `Note ${n}`), pending: true })) });
+    s.cloud.hook = () => { throw new Error('offline'); };
+    await s.refresh();
+    assert.strictEqual(s.writes().length, 1);
+    assert.strictEqual((await s.state()).blocks.filter((b) => b.pending).length, 3);
+  },
+  async 'a refused save says why'() {
+    const s = start({ blocks: [] });
+    s.cloud.hook = () => ({ status: 429, body: {} });
+    assert.strictEqual((await s.send('CONTEXT_SAVE_BLOCK', { title: 'x', content: 'x' })).message, 'Too many changes at once. Try again in a minute.');
+    s.cloud.hook = () => ({ status: 400, body: {} });
+    assert.strictEqual((await s.send('CONTEXT_SAVE_BLOCK', { title: 'x', content: 'x' })).message, "PromptPro couldn't accept this. Shorten it and try again.");
+  },
   async 'blocks left by another account before the update are not adopted'() {
     const s = start({ who: 'user_2', lastUserId: 'user_1', blocks: [{ id: 'ctx_5', title: 'First user', content: 'x', active: true }] });
     assert.strictEqual((await s.refresh()).blocks.length, 0);

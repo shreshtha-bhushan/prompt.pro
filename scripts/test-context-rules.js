@@ -4,7 +4,7 @@
  */
 const assert = require('assert');
 require('../shared/context-rules.js');
-const { blocksInUse, visibleBlocks, formatAttachment, splitAttached, blocksNotInText } = globalThis.PromptProContext;
+const { blocksInUse, visibleBlocks, formatAttachment, splitAttached, blocksNotInText, hasPartOf } = globalThis.PromptProContext;
 
 const block = (title, projectId, active = true, content = `${title} text`) => ({ id: title, title, content, projectId, active });
 const voice = block('Brand voice', 'acme', true, 'Warm, short sentences. Never say "synergy".');
@@ -59,8 +59,19 @@ const tests = {
     assert.deepStrictEqual(splitAttached('hello', null), { present: false, userText: 'hello' });
   },
   'a block whose full content is already in the text is left out'() {
-    const text = 'Remember: Launch is in March. No discounts. Now write.';
+    const text = 'Remember: Decisions so far\nLaunch is in March. No discounts. Now write.';
     assert.deepStrictEqual(titles(blocksNotInText([voice, decisions], text)), ['Brand voice']);
+  },
+  'edited context is recognised by its heading or a longer line, not by a short word'() {
+    const attached = formatAttachment('Acme Co', [block('Language', 'acme', true, 'English\nNever use British spelling.')]);
+    assert.strictEqual(hasPartOf(attached, attached.replace('British', 'American')), true);
+    assert.strictEqual(hasPartOf(attached, 'Never use  British spelling. Hello'), true);
+    assert.strictEqual(hasPartOf(attached, 'Compare English and French. Context: Acme Co'), false);
+    assert.strictEqual(hasPartOf(attached, ''), false);
+  },
+  'words that only happen to be in the text do not count as the block'() {
+    const language = block('Language', 'acme', true, 'English');
+    assert.deepStrictEqual(titles(blocksNotInText([language], 'Compare English and French verbs.')), ['Language']);
   }
 };
 

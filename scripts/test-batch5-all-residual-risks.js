@@ -139,8 +139,8 @@ check(
 );
 
 check(
-  'main.js: GeminiAdapter falls back to toolbar when send button is absent',
-  mainJs.includes('const toolbar = this.getToolbar();\n        if (toolbar) return { parent: toolbar, before: null };')
+  'main.js: GeminiAdapter goes before the microphone, so it needs no send button',
+  mainJs.includes('firstVisible(root, VOICE_SELECTOR) || firstVisible(root, SEND_SELECTOR)')
 );
 
 // ─── 5. Risk R-5: Multi-Lambda Global Rate Limiting ──

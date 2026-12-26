@@ -37,11 +37,18 @@
     return { present: true, userText: text.slice(end).trimStart() };
   }
 
-  /** Blocks the text does not already contain in full. */
+  /** Blocks the text does not already contain in full. The title counts: a short text such as "English" is in many messages. */
   function blocksNotInText(blocks, text) {
     const haystack = withoutSpaces(text);
-    return blocks.filter((b) => !haystack.includes(withoutSpaces(b.content)));
+    return blocks.filter((b) => !haystack.includes(withoutSpaces(b.title + b.content)));
   }
 
-  globalThis.PromptProContext = { visibleBlocks, blocksInUse, formatAttachment, splitAttached, blocksNotInText };
+  /** True when the text still starts like the attached context, or holds one of its longer lines. */
+  function hasPartOf(attachedText, text) {
+    const haystack = withoutSpaces(text);
+    const lines = attachedText.split('\n').map(withoutSpaces).filter(Boolean);
+    return haystack.startsWith(lines[0] + lines[1]) || lines.slice(1).some((line) => line.length >= 12 && haystack.includes(line));
+  }
+
+  globalThis.PromptProContext = { visibleBlocks, blocksInUse, formatAttachment, splitAttached, blocksNotInText, hasPartOf };
 })();

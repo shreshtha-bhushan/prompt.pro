@@ -75,10 +75,11 @@
   }
 
   /**
-   * Lexical (Perplexity) undoes or garbles execCommand text of several lines, so it is sent the
+   * Lexical (Gemini) undoes or garbles execCommand text of several lines, so it is sent the
    * event a browser sends for a replacement. A paste would do too, but sites turn a long paste
    * into a file. It learns of a new selection a moment late.
    */
+  const isLexical = (input) => !!input.closest('[data-lexical-editor="true"]');
   async function insertInLexical(input, text) {
     await wait(30);
     const dataTransfer = new DataTransfer();
@@ -105,7 +106,7 @@
       input.dispatchEvent(new Event('change', { bubbles: true }));
     } else {
       selectPart(input, from, to);
-      if (input.closest('[data-lexical-editor="true"]')) {
+      if (isLexical(input)) {
         await insertInLexical(input, text);
       } else if (text) document.execCommand('insertText', false, text);
       else document.execCommand('delete');
@@ -224,6 +225,17 @@
       write(text, { text, projectName, blocks, key: keyOf(inUse()) });
     }
 
+    /**
+     * The user's own words in a message, or null when attached context can't be told apart from
+     * them: the user edited it, or it was attached before the page was loaded again.
+     */
+    function ownText(text) {
+      const old = attachment(text);
+      if (old) return RULES.splitAttached(text, old.text).userText;
+      const saved = state?.blocks || [];
+      return (attached && RULES.hasPartOf(attached.text, text)) || RULES.blocksNotInText(saved, text).length < saved.length ? null : text;
+    }
+
     /** What Attach would add: everything in use that the user's own text does not contain. */
     function toAttach() {
       const text = getText(getInput());
@@ -314,13 +326,13 @@
       const el = make('div', 'promptpro-picker__footer');
       const note = (words) => el.append(make('div', 'promptpro-picker__note', words));
 
-      const leftOver = !old && attached && RULES.blocksNotInText(attached.blocks, text).length < attached.blocks.length;
+      const leftOver = !old && attached && RULES.hasPartOf(attached.text, text);
       if (old?.projectName && old.projectName !== name) {
         note(`This message has context from ${old.projectName}${name ? `, not ${name}` : ''}.`);
-      } else if (leftOver && attached.projectName && attached.projectName !== name) {
-        note(`This message still has edited context from ${attached.projectName}. Delete it by hand if you don't need it.`);
       } else if (!old && use.blocks.length && !next.blocks.length) {
         note('This context is already in your message.');
+      } else if (leftOver) {
+        note(`This message still has edited context${attached.projectName ? ` from ${attached.projectName}` : ''}. Delete it by hand if you don't need it.`);
       }
 
       const row = make('div', 'promptpro-picker__row');
@@ -428,8 +440,8 @@
     });
 
     load();
-    return { button, close, update: renderButton, attachment, replaceUserText, inUse, state: () => state };
+    return { button, close, update: renderButton, attachment, ownText, replaceUserText, inUse, state: () => state };
   }
 
-  globalThis.PromptProPicker = { create };
+  globalThis.PromptProPicker = { create, replacePart, isLexical, insertInLexical };
 })();

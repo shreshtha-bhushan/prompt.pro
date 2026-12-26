@@ -36,10 +36,10 @@ PromptPro is operated by **[LEGAL NAME]**, based in **[COUNTRY]** ("PromptPro", 
 
 ## 2. How the Chrome extension works
 
-The extension runs only on ChatGPT, Claude, Gemini, Perplexity and PromptPro's own site. It doesn't read your browsing on other websites.
+The extension runs only on ChatGPT, Claude, Gemini, Grok and PromptPro's own site. It doesn't read your browsing on other websites.
 
 - **When you upgrade a prompt,** the extension sends us the text in the message box, any context notes you switched on, and your settings. If you aren't signed in, or our AI is unavailable, it can use simple rules on your device to improve the prompt instead.
-- **When you attach context,** the extension writes the project's name and the notes you ticked into the message box of the site you're on (ChatGPT, Claude, Gemini or Perplexity). Once it's in the message box, that site can read it, and it receives the text when you send the message. Its own privacy policy then applies. You can remove the text before sending.
+- **When you attach context,** the extension writes the project's name and the notes you ticked into the message box of the site you're on (ChatGPT, Claude, Gemini or Grok). Once it's in the message box, that site can read it, and it receives the text when you send the message. Its own privacy policy then applies. You can remove the text before sending.
 - **While you type,** if Autocomplete is on, the extension sends us the draft in the message box to suggest the next few words. We don't save these drafts to your history.
 - **Other parts of the page:** we don't collect the AI's replies or your past conversations on those sites.
 - **Sign-in:** the extension reads PromptPro's own sign-in cookie, so you don't have to log in twice.

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "PromptPro",
   "version": "1.0.0",
-  "description": "Upgrade prompts in ChatGPT, Claude, Gemini and Perplexity. AI features send your text to PromptPro's servers.",
+  "description": "Upgrade prompts in ChatGPT, Claude, Gemini and Grok. AI features send your text to PromptPro's servers.",
   "homepage_url": "https://prompt-pro-liart.vercel.app/privacy",
   "permissions": ["storage", "activeTab", "tabs", "cookies"],
   "background": {
@@ -15,7 +15,7 @@
         "https://chatgpt.com/*",
         "https://claude.ai/*",
         "https://gemini.google.com/*",
-        "https://*.perplexity.ai/*"
+        "https://grok.com/*"
       ],
       "js": ["shared/context-rules.js", "content/context-picker.js", "content/main.js"],
       "css": ["styles/injected.css"],
@@ -44,7 +44,7 @@
     "https://chatgpt.com/*",
     "https://claude.ai/*",
     "https://gemini.google.com/*",
-    "https://*.perplexity.ai/*",
+    "https://grok.com/*",
     "https://prompt-pro-liart.vercel.app/*",
     "http://localhost/*",
     "http://127.0.0.1/*",
@@ -66,7 +66,7 @@
         "https://chatgpt.com/*",
         "https://claude.ai/*",
         "https://gemini.google.com/*",
-        "https://*.perplexity.ai/*"
+        "https://grok.com/*"
       ]
     }
   ]

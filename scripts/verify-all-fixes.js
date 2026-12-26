@@ -15,9 +15,9 @@ console.log('✓ 1. CSS verification passed: No external @import violating CSP, 
 const mainJs = fs.readFileSync('content/main.js', 'utf8');
 assert(mainJs.includes('viewBox="0 0 24 24"'), 'main.js must render SVG sparkle icon');
 assert(!mainJs.includes('<span class="promptpro-btn__icon">✨</span>'), 'main.js must not contain emoji in button');
-assert(mainJs.includes('PerplexityAdapter extends BaseSiteAdapter'), 'Perplexity adapter exists');
-assert(mainJs.includes('findInjectPoint()') && mainJs.includes('setPromptText(text)'), 'Perplexity adapter has injection point and submit guard');
-console.log('✓ 2. Content script verification passed: Monotone SVG icon everywhere, submit guards on all platforms including Perplexity.');
+assert(mainJs.includes('GrokAdapter extends BaseSiteAdapter'), 'Grok adapter exists');
+assert(mainJs.includes('findInjectPoint()') && mainJs.includes('setPromptText(text)'), 'adapters have an injection point and submit guard');
+console.log('✓ 2. Content script verification passed: Monotone SVG icon everywhere, submit guards on all platforms including Grok.');
 
 // 3. Check upgrade/route.ts & optimize/route.ts
 const upgradeRoute = fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8');

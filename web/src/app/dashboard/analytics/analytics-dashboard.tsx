@@ -650,7 +650,7 @@ export function AnalyticsDashboard({ initialRange = "30d" }: { initialRange?: st
             )}
 
             <div className="mt-4 pt-4 border-t border-white/[0.05] text-[11px] font-mono text-white/40">
-              Integrations: ChatGPT, Claude, Gemini, Perplexity &amp; Dashboard
+              Integrations: ChatGPT, Claude, Gemini, Grok &amp; Dashboard
             </div>
           </div>
 

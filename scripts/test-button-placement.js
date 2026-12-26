@@ -32,8 +32,8 @@ const claudeComposer = (id = 'c') => `<div class="box" id="${id}">
 
 const geminiComposer = `<div class="box input-area-container" id="c"><rich-textarea><div class="ql-editor" contenteditable="true" aria-label="Enter a prompt for Gemini"><p></p></div></rich-textarea>
   <div class="row trailing-actions"><button type="button" aria-label="Microphone"></button><div><button type="button" class="send-button" aria-label="Send message"></button></div></div></div>`;
-const perplexityComposer = `<div class="box" id="c"><div contenteditable="true" id="ask-input"><p></p></div>
-  <div class="row flex"><button type="button" aria-label="Attach"></button><button type="button" aria-label="Submit"></button></div></div>`;
+const grokComposer = `<form class="box" id="c"><div contenteditable="true" role="textbox" aria-label="Message Grok" class="tiptap ProseMirror"><p></p></div>
+  <div class="row"><button type="button" data-testid="attach-button" aria-label="Add files, skills, and connectors"></button><div class="row"><button type="submit" data-testid="chat-submit" aria-label="Send"></button></div></div></form>`;
 
 const cases = [
   ['ChatGPT chat with a hidden Send button', 'https://chatgpt.com/', `<main>${chatgptComposer()}</main>`],
@@ -126,7 +126,7 @@ const state = () => {
 
   // The shadow DOM search used to find our own hidden preview and take it for the message box
   await Promise.all([
-    ['Gemini', 'https://gemini.google.com/app', geminiComposer], ['Perplexity', 'https://www.perplexity.ai/', perplexityComposer],
+    ['Gemini', 'https://gemini.google.com/app', geminiComposer], ['Grok', 'https://grok.com/', grokComposer],
   ].map(async ([site, url, composer]) => {
     const { page, context } = await open(url, '<main><div id="log"></div><div id="slot"></div></main>');
     await page.evaluate(() => { setInterval(() => { const s = document.createElement('span'); s.textContent = 'x '; document.getElementById('log').append(s); }, 20); });

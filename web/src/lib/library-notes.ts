@@ -1,4 +1,5 @@
 /** Library page rules that don't need React. */
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type Project = { id: string; name: string };
 export type Note = {
@@ -25,6 +26,16 @@ export function filterNotes<T extends Note>(notes: T[], { category, projectId, q
     if (projectId !== "all" && (!isContext || (note.project_id ?? null) !== projectId)) return false;
     return !q || (note.title || "").toLowerCase().includes(q) || (note.content || "").toLowerCase().includes(q);
   });
+}
+
+/** How many blocks go with a project, or null when the server can't be asked. The page may not hold them all. */
+export async function countProjectBlocks(supabase: Pick<SupabaseClient, "from">, userId: string, projectId: string): Promise<number | null> {
+  const { count, error } = await supabase
+    .from("snippets")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("project_id", projectId);
+  return error ? null : count;
 }
 
 export function deleteProjectWarning(name: string, blocks: number): string {

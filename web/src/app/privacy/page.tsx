@@ -45,7 +45,7 @@ export default function PrivacyPage() {
               2. Attaching Context to a Message
             </h2>
             <p className="text-[14px] text-white/60 leading-relaxed font-sans">
-              When you attach context, the extension writes the project&apos;s name and the notes you ticked into the message box of the site you are on (ChatGPT, Claude, Gemini or Perplexity). Once it is in the message box, that site can read it, and it receives the text when you send the message. Its own privacy policy then applies. You can remove the text before sending.
+              When you attach context, the extension writes the project&apos;s name and the notes you ticked into the message box of the site you are on (ChatGPT, Claude, Gemini or Grok). Once it is in the message box, that site can read it, and it receives the text when you send the message. Its own privacy policy then applies. You can remove the text before sending.
             </p>
           </section>
 

@@ -4,7 +4,7 @@ import * as React from "react"
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { useAuth } from "@clerk/nextjs"
 import { createFreshTokenClient } from "@/lib/supabase/client"
-import { filterNotes, isContextNote, saveErrorMessage, type Note, type Project } from "@/lib/library-notes"
+import { countProjectBlocks, filterNotes, isContextNote, saveErrorMessage, type Note, type Project } from "@/lib/library-notes"
 import { ProjectControls } from "./project-controls"
 import {
   BookOpen,
@@ -408,7 +408,7 @@ export function LibraryClient({
         projects={projects}
         selected={activeProject}
         onSelect={setActiveProject}
-        countBlocks={(id) => snippets.filter((n) => n.project_id === id).length}
+        countBlocks={(id) => countProjectBlocks(supabase, userId, id)}
         onSave={saveProject}
         onDelete={deleteProject}
       />

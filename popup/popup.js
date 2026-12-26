@@ -850,7 +850,7 @@
         if (url.includes('chatgpt.com') || url.includes('chat.openai.com')) siteId = 'chatgpt';
         else if (url.includes('claude.ai')) siteId = 'claude';
         else if (url.includes('gemini.google.com')) siteId = 'gemini';
-        else if (url.includes('perplexity.ai')) siteId = 'perplexity';
+        else if (url.includes('grok.com')) siteId = 'grok';
       }
 
       let activeToneValue = settings.defaultTone || 'professional';
@@ -959,7 +959,7 @@
             if (url.includes('chatgpt.com') || url.includes('chat.openai.com')) siteId = 'chatgpt';
             else if (url.includes('claude.ai')) siteId = 'claude';
             else if (url.includes('gemini.google.com')) siteId = 'gemini';
-            else if (url.includes('perplexity.ai')) siteId = 'perplexity';
+            else if (url.includes('grok.com')) siteId = 'grok';
           }
 
           if (siteId) {

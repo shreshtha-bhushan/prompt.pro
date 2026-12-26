@@ -206,6 +206,7 @@ function formatSiteName(site: string) {
   if (s === "chatgpt") return "ChatGPT"
   if (s === "claude") return "Claude"
   if (s === "gemini") return "Gemini"
+  if (s === "grok") return "Grok"
   if (s === "perplexity") return "Perplexity"
   if (s === "deepseek") return "DeepSeek"
   if (s === "extension") return "Extension"
@@ -458,7 +459,7 @@ export function HistoryClient({
                 { label: "ChatGPT", value: "chatgpt" },
                 { label: "Claude", value: "claude" },
                 { label: "Gemini", value: "gemini" },
-                { label: "Perplexity", value: "perplexity" },
+                { label: "Grok", value: "grok" },
                 { label: "DeepSeek", value: "deepseek" },
                 { label: "Extension", value: "extension" },
               ].map((model) => (
@@ -662,7 +663,7 @@ export function HistoryClient({
             No prompt history.
           </h3>
           <p className="text-[14px] text-white/50 mb-6">
-            Improve your first prompt in ChatGPT, Claude, or Gemini to begin tracking your upgrade timeline.
+            Improve your first prompt in ChatGPT, Claude, Gemini, or Grok to begin tracking your upgrade timeline.
           </p>
           <a
             href="/dashboard/optimization"

@@ -28,42 +28,20 @@ const FILE = '<div class="file" contenteditable="false">menu.pdf</div>';
 const flat = (text) => text.replace(/\s+/g, '');
 const same = (a, b) => assert.strictEqual(flat(a), flat(b));
 
-/** How some editors behave differently from a plain editable field */
-const EDITORS = {
-  // ChatGPT and Claude may turn '---' into a line
-  rule: (e) => e.addEventListener('input', () => e.querySelectorAll('p').forEach((p) => { if (p.textContent === '---') p.replaceWith(document.createElement('hr')); })),
-  // Lexical (Perplexity) edits its own copy, at a selection it learns of late, then draws that
-  // copy. Edits it was not told about are undone. Checked against playground.lexical.dev.
-  lexical: (e) => {
-    e.dataset.lexicalEditor = 'true';
-    let text = [...e.children].map((c) => c.textContent).join('\n'); let at = [0, 0];
-    const draw = () => e.replaceChildren(...text.split('\n').map((line) => { const p = document.createElement('p'); p.append(line || document.createElement('br')); return p; }));
-    const offset = (node, n) => { const r = document.createRange(); r.setStart(e, 0); r.setEnd(node, n); const f = document.createElement('div'); f.append(r.cloneContents()); return [...f.children].map((c) => c.textContent).join('\n').length; };
-    document.addEventListener('selectionchange', () => { const s = getSelection(); if (s.rangeCount && e.contains(s.anchorNode)) { const r = s.getRangeAt(0); at = [offset(r.startContainer, r.startOffset), offset(r.endContainer, r.endOffset)]; } });
-    e.addEventListener('input', draw);
-    e.addEventListener('beforeinput', (ev) => { ev.preventDefault(); text = text.slice(0, at[0]) + (ev.dataTransfer?.getData('text/plain') || ev.data || '') + text.slice(at[1]); setTimeout(draw, 20); });
-  },
-  refuses: (e) => {
-    const before = e.innerHTML;
-    const watch = new MutationObserver(() => { e.innerHTML = before; watch.takeRecords(); });
-    watch.observe(e, { childList: true, subtree: true, characterData: true });
-  },
-};
-
-async function open(browser, site, { blocks = BLOCKS, projects = [ACME, BETA], current = ACME.id, signedIn = true, editor, account, prompt = PROMPT, ...options } = {}) {
+async function open(browser, site, { blocks = BLOCKS, projects = [ACME, BETA], current = ACME.id, signedIn = true, editor, account, prompt = PROMPT, rewrite = REWRITE, library = [], ...options } = {}) {
   const server = cloud({ user_1: account || { projects, blocks: blocks.map(({ active, ...b }) => b) } });
   const worker = boot({
     server: (call) => {
-      if (call.url.endsWith('/api/upgrade')) return { status: 200, body: { success: true, rewritten: REWRITE, path: 'v4' } };
+      if (call.url.endsWith('/api/upgrade')) return { status: 200, body: { success: true, rewritten: rewrite, path: 'v4' } };
       return call.url.endsWith('/api/entitlement') ? { status: 200, body: { tier: 'max' } } : server.server(call);
     },
     store: {
-      projects, currentProjectId: current, promptDb: { history: [], library: [], historyLimit: 50, contextBlocks: blocks },
+      projects, currentProjectId: current, promptDb: { history: [], library, historyLimit: 50, contextBlocks: blocks },
       contextMeta: { ownerId: signedIn ? 'user_1' : null, checkedAt: Date.now(), failed: false },
       ...(signedIn ? { authSession: session('user_1'), lastUserId: 'user_1' } : {}),
     },
   });
-  const ui = await openSite(browser, site, { ...options, connect: async (page) => {
+  const ui = await openSite(browser, site, { ...options, editor, connect: async (page) => {
     await page.exposeFunction('__send', (m) => worker.send(m.type, m.payload));
     await page.exposeFunction('__storage', (op, arg) => worker.local[op](arg));
     await page.evaluate(() => {
@@ -78,7 +56,6 @@ async function open(browser, site, { blocks = BLOCKS, projects = [ACME, BETA], c
     });
     worker.onStorage((changes) => { page.evaluate((c) => window.__changed?.(c), JSON.parse(JSON.stringify(changes))).catch(() => {}); });
   } });
-  if (editor) await ui.editor.evaluate(EDITORS[editor]);
   if (prompt) await ui.type(prompt);
   await ui.page.waitForTimeout(300);
   const panel = ui.page.locator('.promptpro-picker');
@@ -93,6 +70,17 @@ async function open(browser, site, { blocks = BLOCKS, projects = [ACME, BETA], c
       assert.strictEqual(await submit.innerText(), name);
       await ui.click('.promptpro-picker [data-key="attach"]'); await panel.waitFor({ state: 'hidden' });
     },
+    /** The user changes March to April in the attached context, then goes back to the end */
+    editContext: async () => {
+      await ui.editor.evaluate((e) => {
+        e.focus();
+        const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n;
+        while ((n = w.nextNode())) if (n.data.includes('March')) { const at = n.data.indexOf('March'); getSelection().setBaseAndExtent(n, at, n, at + 5); return; }
+        throw new Error('no context to edit');
+      });
+      await ui.page.waitForTimeout(50); await ui.page.keyboard.type('April'); await ui.page.waitForTimeout(100);
+      await ui.page.keyboard.press('Control+End'); await ui.page.waitForTimeout(50);
+    },
     pick: async (label) => { await panel.locator('select').selectOption({ label }); await ui.page.waitForTimeout(250); },
     upgrade: async () => {
       await ui.click('#promptpro-upgrade-btn');
@@ -104,7 +92,10 @@ async function open(browser, site, { blocks = BLOCKS, projects = [ACME, BETA], c
   };
 }
 
-/** On all four sites */
+/** What is sent to the server's autocomplete */
+const predicted = (p) => p.worker.calls.filter((c) => c.url.endsWith('/api/autocomplete')).map((c) => c.body.text);
+
+/** On every site */
 const everywhere = {
   'the button is visible, clickable and reads "Acme Co · 3"': [{}, async (p) => {
     assert.strictEqual(await p.label(), 'Acme Co · 3');
@@ -122,6 +113,7 @@ const everywhere = {
     await p.attach();
     same(await p.text(), ACME_TEXT + PROMPT);
     await p.page.keyboard.type(' Thanks!'); // the cursor is back at the end of the message
+    await p.page.waitForTimeout(100);
     same(await p.text(), `${ACME_TEXT}${PROMPT} Thanks!`);
     await p.shot(`attached-${site}`);
   }],
@@ -170,14 +162,65 @@ const everywhere = {
   'attaching reports only the site and sizes': [{}, async (p, site) => {
     await p.openPanel(); await p.attach(); await p.page.waitForTimeout(150);
     const sent = p.worker.events.filter((e) => e.event === 'context_attached');
-    assert.deepStrictEqual(sent.map(({ properties: { site, blocks, characters } }) => ({ site, blocks, characters })), [{ site: site.toLowerCase(), blocks: 3, characters: 81 }]);
+    assert.deepStrictEqual(sent.map(({ properties: { site, blocks, characters } }) => ({ site, blocks, characters })), [{ site: site.split(' ')[0].toLowerCase(), blocks: 3, characters: 81 }]);
     assert.doesNotMatch(JSON.stringify(p.worker.events), /Acme|Brand voice|synergy|newsletter/i);
     await p.openPanel(); await p.click('.promptpro-picker [data-key="remove"]'); await p.page.waitForTimeout(300);
     assert.strictEqual(p.worker.events.filter((e) => e.event === 'context_attached').length, 1);
   }],
+  'the buttons cover nothing, with and without text': [{}, async (p, site) => {
+    const overlaps = () => p.page.evaluate(() => {
+      const box = (e) => e.getBoundingClientRect(); const own = box(document.querySelector('.promptpro-container')); const form = box(document.querySelector('#c'));
+      const hits = [...document.querySelectorAll('#c button, #c [contenteditable="true"]')].filter((e) => !e.closest('.promptpro-container')).filter((e) => {
+        const r = box(e); return r.left < own.right - 1 && r.right > own.left + 1 && r.top < own.bottom - 1 && r.bottom > own.top + 1;
+      }).map((e) => e.getAttribute('aria-label'));
+      return [hits, own.left > form.left && own.right < form.right && own.top > form.top && own.bottom < form.bottom, document.querySelectorAll('.promptpro-container').length];
+    });
+    assert.deepStrictEqual(await overlaps(), [[], true, 1]);
+    await p.editor.click(); await p.page.keyboard.press('Control+A'); await p.page.waitForTimeout(50); await p.page.keyboard.press('Backspace'); await p.page.waitForTimeout(400);
+    assert.strictEqual(await p.text(), '');
+    assert.deepStrictEqual(await overlaps(), [[], true, 1]);
+    await p.shot(`empty-box-${site}`);
+  }],
+  'without context, Apply replaces the whole message, line by line': [{ blocks: [], projects: [], current: null, rewrite: `${REWRITE}\n\n- One dish\n- One price` }, async (p) => {
+    await p.upgrade(); await p.click('#promptpro-apply-btn'); await p.page.waitForTimeout(500);
+    same(await p.text(), `${REWRITE}- One dish- One price`);
+    assert.strictEqual(await p.isOpen(), false);
+  }],
+  'the \\ menu puts in a saved prompt of several lines': [{ prompt: '', library: [{ id: 'l1', title: 'Weekly report', text: 'Sum up the week.\nName one risk.' }] }, async (p) => {
+    await p.type('Please \\week'); await p.page.locator('.promptpro-slash-menu__item').first().waitFor({ timeout: 4000 });
+    await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(400);
+    same(await p.text(), 'Please Sum up the week.Name one risk.');
+  }],
+  'a suggestion is only shown after the cursor; Tab puts it in': [{ prompt: '' }, async (p, site) => {
+    await p.type('Write about the'); const ghost = p.page.locator('.promptpro-ghost-text'); await ghost.waitFor({ timeout: 4000 });
+    assert.strictEqual(await p.text(), 'Write about the');
+    assert.strictEqual(await p.editor.locator('.promptpro-ghost-text').count(), 0);
+    const at = await p.editor.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); const c = r.getClientRects(); const l = c[c.length - 1]; return { right: l.right, top: l.top, limit: e.getBoundingClientRect().right }; });
+    const box = await ghost.boundingBox();
+    assert(Math.abs(box.x - at.right) < 4 && Math.abs(box.y - at.top) < 6 && box.x + box.width <= at.limit + 1, JSON.stringify({ at, box }));
+    await p.shot(`suggestion-${site}`);
+    await p.page.keyboard.type(' new'); await p.page.waitForTimeout(100);
+    assert.strictEqual(await p.text(), 'Write about the new'); assert.strictEqual(await ghost.count(), 0);
+    await p.page.keyboard.type(' menu on the', { delay: 50 }); await p.page.waitForTimeout(150); // as fast as a person
+    assert.strictEqual(await ghost.count(), 1);
+    await p.page.keyboard.press('Tab'); await p.page.waitForTimeout(300);
+    assert.strictEqual(await p.text(), 'Write about the new menu on the topic in depth with supporting evidence and examples');
+  }],
+  'attached context is never sent for suggestions': [{}, async (p) => {
+    await p.page.waitForTimeout(700); const before = predicted(p).length;
+    await p.openPanel(); await p.attach(); await p.page.waitForTimeout(900);
+    assert.deepStrictEqual(predicted(p).slice(before).filter((t) => t !== PROMPT), []);
+    await p.page.keyboard.type(' Keep it short'); await p.page.waitForTimeout(900);
+    assert.strictEqual(predicted(p).at(-1), `${PROMPT} Keep it short`);
+    const count = predicted(p).length;
+    await p.editContext();
+    await p.page.keyboard.type(' and warm'); await p.page.waitForTimeout(900);
+    assert.strictEqual(predicted(p).length, count);
+    assert.doesNotMatch(JSON.stringify(predicted(p)), /synergy|Acme|Launch/);
+  }],
   'an edited context is sent as user text, without blocks still in it': [{}, async (p) => {
     await p.openPanel(); await p.attach();
-    await p.editor.evaluate((e) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (n.data.includes('Launch is in March')) n.data = 'Launch is in April.'; });
+    await p.editContext();
     const sent = await p.upgrade();
     same(sent.text, ACME_TEXT.replace('March', 'April') + PROMPT);
     assert.deepStrictEqual(sent.contextBlocks.map((b) => b.title), ['Decisions so far']);
@@ -199,13 +242,38 @@ const chatgpt = {
     const sent = await p.upgrade(); same(sent.text, expected);
     assert.deepStrictEqual(sent.contextBlocks.map((b) => b.title), ['Beta rules']);
   }],
-  'Lexical, which draws its own copy, works too': [{ editor: 'lexical', change: (h) => h.replace('<p><br></p>', `<p>${PROMPT}</p>`), prompt: '' }, async (p) => {
-    await p.openPanel(); await p.attach(); same(await p.text(), ACME_TEXT + PROMPT);
-    await p.openPanel(); await p.pick('Beta'); await p.attach('Replace'); same(await p.text(), BETA_TEXT + PROMPT);
-    await p.upgrade(); await p.click('#promptpro-apply-btn'); await p.page.waitForTimeout(300);
-    same(await p.text(), BETA_TEXT + REWRITE);
-    await p.openPanel(); await p.click('.promptpro-picker [data-key="remove"]'); await p.panel.waitFor({ state: 'hidden' });
-    same(await p.text(), REWRITE);
+  'a block whose words happen to be in the message is still attached and used': [{ blocks: [B(1, 'Language', 'English', ACME.id)], prompt: 'Compare English and French verbs.' }, async (p) => {
+    await p.openPanel(); assert.strictEqual(await p.submit.isDisabled(), false);
+    await p.page.keyboard.press('Escape');
+    assert.deepStrictEqual((await p.upgrade()).contextBlocks.map((b) => b.title), ['Language']);
+    await p.page.keyboard.press('Escape'); await p.openPanel(); await p.attach();
+    same(await p.text(), 'Context: Acme Co\n\nLanguage\nEnglish\n\n---\n\nCompare English and French verbs.');
+  }],
+  'context the user edited is pointed out, in the same project too': [{}, async (p) => {
+    await p.openPanel(); await p.attach();
+    await p.editContext();
+    await p.openPanel();
+    assert.match(await p.panel.innerText(), /This message still has edited context from Acme Co\. Delete it by hand if you don't need it\./);
+  }],
+  'on a narrow Gemini page, where Dictate is alone at the end, the buttons stay in its row': [{ site: 'Gemini', change: (h) => h.replace('id="c"', 'id="c" style="width:388px"').replace(/<div><button[^>]*bard-mode-menu-button[^>]*><\/button><\/div>/, ''), prompt: '' }, async (p) => {
+    const rows = () => p.page.evaluate(() => { const mid = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return Math.round(r.top + r.height / 2); }; return [mid('.promptpro-container'), mid('[aria-label="Ask Gemini"]')].map((y) => y - mid('[aria-label="Dictate"]')); });
+    assert((await rows()).every((d) => Math.abs(d) <= 2), JSON.stringify(await rows()));
+    await p.type('Write about it'); await p.page.waitForTimeout(300);
+    assert((await rows()).every((d) => Math.abs(d) <= 2), JSON.stringify(await rows()));
+    await p.shot('narrow-gemini');
+  }],
+  'a Gemini page that is slow to draw still gets the \\ menu and suggestions': [{ site: 'Gemini', prompt: '', library: [{ id: 'l1', title: 'Weekly report', text: 'Sum up the week.' }] }, async (p) => {
+    await p.page.evaluate(() => { window.__drawDelay = 150; });
+    await p.type('\\'); await p.page.locator('.promptpro-slash-menu__item').first().waitFor({ timeout: 3000 });
+    await p.page.keyboard.press('Backspace'); await p.page.waitForTimeout(400);
+    assert.strictEqual(await p.page.locator('.promptpro-slash-menu__item').count(), 0);
+    await p.page.keyboard.type('Write about the'); await p.page.locator('.promptpro-ghost-text').waitFor({ timeout: 3000 });
+  }],
+  'when the message box takes no text, Apply says so and keeps the rewrite': [{ editor: 'refuses', site: 'Gemini', blocks: [], projects: [], current: null, change: (h) => h.replace('<p><br></p>', `<p>${PROMPT}</p>`), prompt: '' }, async (p) => {
+    await p.upgrade(); await p.click('#promptpro-apply-btn'); await p.page.waitForTimeout(900);
+    assert.strictEqual(await p.text(), PROMPT);
+    assert.match(await p.page.locator('#promptpro-toast').innerText(), /Couldn't apply\. Copy the text instead\./);
+    assert.strictEqual(await p.isOpen(), true);
   }],
   'an editor that refuses the text is left as it was, and the user is told': [{ editor: 'refuses', change: (h) => h.replace('<p><br></p>', `<p>${PROMPT}</p>`), prompt: '' }, async (p) => {
     await p.openPanel(); await p.submit.click(); await p.page.waitForTimeout(900);
@@ -316,12 +384,12 @@ const chatgpt = {
     assert.match(await p.panel.innerText(), /Save your brand voice, rules or decisions once, then add them to any chat\./);
     assert.strictEqual(await p.submit.isDisabled(), true);
     await p.panel.locator('[data-key="create"]').click(); await p.page.waitForTimeout(100);
-    assert.deepStrictEqual(p.worker.opened, [`${PROD}/library`]);
+    assert.deepStrictEqual(p.worker.opened, [`${PROD}/dashboard/library`]);
   }],
   'an empty project says so, and "Manage projects" opens the Library': [{ blocks: BLOCKS.filter((b) => b.projectId !== ACME.id) }, async (p) => {
     await p.openPanel(); assert.match(await p.panel.innerText(), /No context in Acme Co yet\./);
     await p.panel.locator('[data-key="manage"]').click(); await p.page.waitForTimeout(100);
-    assert.deepStrictEqual(p.worker.opened, [`${PROD}/library`]);
+    assert.deepStrictEqual(p.worker.opened, [`${PROD}/dashboard/library`]);
   }],
   'a refresh that fails says so and keeps the blocks': [{}, async (p) => {
     p.server.hook = () => { throw new Error('offline'); };
@@ -350,7 +418,7 @@ const chatgpt = {
   const browser = await launch();
   const queue = [
     ...Object.keys(sites).flatMap((site) => Object.entries(everywhere).map(([name, t]) => [`${site}: ${name}`, site, ...t])),
-    ...Object.entries(chatgpt).map(([name, t]) => [name, 'ChatGPT', ...t]),
+    ...Object.entries(chatgpt).map(([name, t]) => [name, t[0].site || 'ChatGPT', ...t]),
   ].filter(([name]) => name.includes(process.argv[2] || ''));
   let passed = 0; let failed = 0;
   await Promise.all(Array.from({ length: 6 }, async () => {
