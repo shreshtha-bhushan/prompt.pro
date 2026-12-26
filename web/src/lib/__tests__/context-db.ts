@@ -1,4 +1,4 @@
-/** An in-process Postgres (PGlite) with the snippets table as it is today, plus the projects migration. */
+/** An in-process Postgres (PGlite) with the snippets table as it is today, plus the projects and source migrations. */
 import { readFileSync } from "node:fs";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 
@@ -31,6 +31,7 @@ export async function createContextDb(): Promise<PGlite> {
   `);
   await db.exec(snippetsRules());
   await db.exec(migration("20261227090000_projects.sql"));
+  await db.exec(migration("20261228090000_snippet_source.sql"));
   return db;
 }
 

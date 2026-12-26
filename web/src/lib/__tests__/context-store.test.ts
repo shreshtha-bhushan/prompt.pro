@@ -112,6 +112,54 @@ describe("context store", () => {
   });
 });
 
+describe("context source", () => {
+  let db: PGlite;
+  let client: ReturnType<typeof pgliteClient>;
+  const source = { site: "chatgpt", url: "https://chatgpt.com/c/1" } as const;
+  const first = async () => (await readContext(client, "A")).blocks[0];
+
+  before(async () => { db = await createContextDb(); client = pgliteClient(db); });
+  beforeEach(() => db.exec("truncate projects, snippets"));
+
+  it("stores the source on create and returns it", async () => {
+    await changeContext(client, "A", { ...block(1, "Voice"), source });
+    assert.deepEqual((await first()).source, source);
+  });
+
+  it("keeps the source when the block is edited without one", async () => {
+    await changeContext(client, "A", { ...block(1, "Voice"), source });
+    await changeContext(client, "A", block(1, "Tone"));
+    await changeContext(client, "A", { ...block(1, "Tone"), source: null });
+    assert.deepEqual([(await first()).title, (await first()).source], ["Tone", source]);
+  });
+
+  it("keeps the first source when an edit sends another", async () => {
+    await changeContext(client, "A", { ...block(1, "Voice"), source });
+    await changeContext(client, "A", { ...block(1, "Tone"), source: { site: "claude", url: null } });
+    assert.deepEqual((await first()).source, source);
+  });
+
+  it("returns source null for older blocks", async () => {
+    await changeContext(client, "A", block(1, "Voice"));
+    assert.equal((await first()).source, null);
+  });
+
+  it("schema refuses a link to another site, and accepts url null", () => {
+    const ok = (value: unknown) => contextActionSchema.safeParse({ ...block(1, "x"), source: value }).success;
+    assert.ok(ok(source));
+    assert.ok(ok({ site: "grok", url: null }));
+    assert.ok(ok(null));
+    assert.ok(!ok({ site: "chatgpt", url: "https://chatgpt.com.evil.example/c/1" }));
+    assert.ok(!ok({ site: "chatgpt", url: "https://chatgpt.com/c/1?q=x" }));
+    assert.ok(!ok({ site: "chatgpt", url: `https://chatgpt.com/${"x".repeat(481)}` }));
+    assert.ok(!ok({ site: "perplexity", url: null }));
+    assert.equal(
+      (contextActionSchema.parse({ ...block(1, "x"), source }) as { source?: unknown }).source !== undefined,
+      true,
+    );
+  });
+});
+
 describe("contextActionSchema", () => {
   const ok = (v: unknown) => contextActionSchema.safeParse(v).success;
 

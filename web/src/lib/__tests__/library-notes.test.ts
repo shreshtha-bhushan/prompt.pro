@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { countProjectBlocks, deleteProjectWarning, filterNotes, isContextNote, saveErrorMessage } from "../library-notes.ts";
+import { countProjectBlocks, deleteProjectWarning, filterNotes, isContextNote, saveErrorMessage, sourceLabel } from "../library-notes.ts";
 import { createContextDb } from "./context-db.ts";
 import { pgliteClient } from "./pglite-client.ts";
 
@@ -41,6 +41,19 @@ describe("library notes", () => {
     assert.deepEqual(ids({ projectId: null }), ["shared"]);
     assert.deepEqual(ids({ category: "snippet" }), ["prompt"]);
     assert.deepEqual(ids({ query: " WARM " }), ["voice", "shared", "prompt"]);
+  });
+
+  it("says which chat a block came from, and links to it", () => {
+    const note = { id: "n", type: "context", created_at: "2026-12-26T10:00:00Z" };
+    assert.deepEqual(sourceLabel({ ...note, source_site: "chatgpt", source_url: "https://chatgpt.com/c/1" }), {
+      text: "From ChatGPT, 26 Dec",
+      href: "https://chatgpt.com/c/1",
+    });
+    assert.deepEqual(sourceLabel({ ...note, source_site: "claude", source_url: null }), { text: "From Claude, 26 Dec", href: null });
+    assert.equal(sourceLabel({ ...note, source_site: "gemini" })?.text, "From Gemini, 26 Dec");
+    assert.equal(sourceLabel({ ...note, source_site: "grok" })?.text, "From Grok, 26 Dec");
+    assert.equal(sourceLabel(note), null);
+    assert.equal(sourceLabel({ ...note, source_site: "perplexity" }), null);
   });
 
   it("explains why a save failed", () => {

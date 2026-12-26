@@ -4,7 +4,7 @@ import * as React from "react"
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { useAuth } from "@clerk/nextjs"
 import { createFreshTokenClient } from "@/lib/supabase/client"
-import { countProjectBlocks, filterNotes, isContextNote, saveErrorMessage, type Note, type Project } from "@/lib/library-notes"
+import { countProjectBlocks, filterNotes, isContextNote, saveErrorMessage, sourceLabel, type Note, type Project } from "@/lib/library-notes"
 import { ProjectControls } from "./project-controls"
 import {
   BookOpen,
@@ -458,6 +458,7 @@ export function LibraryClient({
             const isCopied = copiedId === item.id
             const isCtx = isContextNote(item)
             const isExample = item.id === EXAMPLE_NOTE.id
+            const source = isCtx ? sourceLabel(item) : null
             return (
               <div
                 key={item.id}
@@ -493,9 +494,22 @@ export function LibraryClient({
                     {item.title}
                   </h3>
 
-                  <p className="text-[13px] text-white/60 line-clamp-3 font-mono leading-relaxed">
+                  {/* One line less of text when the source needs it: the card's height is fixed */}
+                  <p className={`text-[13px] text-white/60 ${source ? "line-clamp-2" : "line-clamp-3"} font-mono leading-relaxed`}>
                     {item.content}
                   </p>
+
+                  {source && (
+                    <p className="mt-1 text-[11px] font-mono text-white/40 truncate">
+                      {source.href ? (
+                        <a href={source.href} target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
+                          {source.text}
+                        </a>
+                      ) : (
+                        source.text
+                      )}
+                    </p>
+                  )}
                 </div>
 
                 {/* Footer Toolbar */}
