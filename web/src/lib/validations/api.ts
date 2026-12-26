@@ -154,3 +154,23 @@ export const syncActionSchema = z.discriminatedUnion("action", [
 ]);
 
 export type SyncActionInput = z.infer<typeof syncActionSchema>;
+
+// ── /api/extension/context Schemas ─────────────────────────────
+export const contextActionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("saveProject"),
+    id: z.uuid("id must be a UUID"),
+    name: z.string().trim().min(1, "name is required").max(60, "name cannot exceed 60 characters"),
+  }),
+  z.object({ action: z.literal("deleteProject"), id: z.uuid("id must be a UUID") }),
+  z.object({
+    action: z.literal("saveBlock"),
+    id: z.uuid("id must be a UUID"),
+    title: z.string().min(1, "title is required").max(200, "title cannot exceed 200 characters"),
+    content: z.string().min(1, "content is required").max(MAX_SNIPPET_CONTENT_LENGTH, `content cannot exceed ${MAX_SNIPPET_CONTENT_LENGTH} characters`),
+    projectId: z.uuid("projectId must be a UUID").nullable(),
+  }),
+  z.object({ action: z.literal("deleteBlock"), id: z.uuid("id must be a UUID") }),
+]);
+
+export type ContextAction = z.infer<typeof contextActionSchema>;
