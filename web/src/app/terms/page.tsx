@@ -22,7 +22,7 @@ export default function TermsPage() {
               Terms of Service
             </h1>
             <p className="text-[13px] text-white/40 font-mono mt-1">
-              Last updated: August 19, 2026 · Effective immediately
+              Last updated: December 26, 2026 · Effective immediately
             </p>
           </div>
 
@@ -64,9 +64,25 @@ export default function TermsPage() {
             <p className="text-[14px] text-white/60 leading-relaxed font-sans">
               Paid plans (Plus, Ultra) and recurring billing are processed through our merchant partner, Whop. Optimization modes consume account credits on a transactional basis (Quick: 1 credit, Advanced: 5 credits, Max: 10 credits).
             </p>
-            <div className="p-3.5 rounded-lg bg-white/[0.03] border border-white/[0.06] text-[13px] text-white/50 font-mono">
-              [PLACEHOLDER: Insert specific refund window, billing disputes procedure, and cancellation grace period policy — consult legal counsel]
-            </div>
+            <p className="text-[14px] text-white/60 leading-relaxed font-sans">
+              <strong className="text-white/80">Cancelling.</strong> You can cancel at any time from your Whop account. You keep your paid plan until the end of the period you&apos;ve paid for, then move to the Free plan.
+            </p>
+            <p className="text-[14px] text-white/60 leading-relaxed font-sans">
+              <strong className="text-white/80">Switching plans.</strong> When you buy a different paid plan, your previous subscription ends right away. Unused time on it isn&apos;t refunded.
+            </p>
+            <p className="text-[14px] text-white/60 leading-relaxed font-sans">
+              <strong className="text-white/80">Refunds.</strong> You can ask for a full refund within 7 days of your first payment for a paid plan, as long as you&apos;ve used no more than 50 credits since paying. If we charge you twice, or after you&apos;ve cancelled, we&apos;ll refund the incorrect charge. Renewals and partly used periods aren&apos;t refundable, unless the law says otherwise.
+            </p>
+            <p className="text-[14px] text-white/60 leading-relaxed font-sans">
+              <strong className="text-white/80">How to ask.</strong> Email{" "}
+              <a
+                href="mailto:legal@promptpro.dev"
+                className="text-white hover:underline underline-offset-4"
+              >
+                legal@promptpro.dev
+              </a>{" "}
+              with the address you used to pay. We&apos;ll reply within 5 business days. Please contact us before disputing a charge with your bank. These rules don&apos;t limit your rights under local law.
+            </p>
           </section>
 
           {/* Section 5 */}
