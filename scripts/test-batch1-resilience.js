@@ -119,6 +119,9 @@ check(
 // ─── 3. Upgrade Route Integration ───────────────────────────────
 
 const upgradeRoute = fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8');
+// The route hands the model run to run-upgrade.ts and the reply to metered-upgrade.ts
+const runUpgrade = fs.readFileSync('web/src/lib/run-upgrade.ts', 'utf8');
+const meteredUpgrade = fs.readFileSync('web/src/lib/metered-upgrade.ts', 'utf8');
 
 // Both routes reach OpenRouter through modelCaller() in upgrade-deps.ts, which adds
 // the request's deadline and the fallback model
@@ -152,8 +155,8 @@ check(
 );
 
 check(
-  'upgrade/route.ts: includes requestId in success response body',
-  upgradeRoute.includes('requestId,') && upgradeRoute.includes('rewritten: result.content')
+  'upgrade flow: includes requestId in success response body',
+  meteredUpgrade.includes('requestId,') && runUpgrade.includes('rewritten: result.content')
 );
 
 // ─── 4. Optimize Route Integration ─────────────────────────────

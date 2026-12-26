@@ -98,6 +98,8 @@ check(
 console.log('\n--- 3. Risk R-3: Serverless Timeout Budget & Retry Bounds ---');
 
 const upgradeRoute = fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8').replace(/\r\n/g, '\n');
+// The route hands the model run to run-upgrade.ts
+const runUpgrade = fs.readFileSync('web/src/lib/run-upgrade.ts', 'utf8');
 const optimizeRoute = fs.readFileSync('web/src/app/api/optimize/route.ts', 'utf8').replace(/\r\n/g, '\n');
 
 check(
@@ -111,8 +113,8 @@ check(
 );
 
 check(
-  'upgrade route: bounds OpenRouter call to { maxRetries: 1, timeoutMs: 12000 }',
-  upgradeRoute.includes('maxRetries: 1, timeoutMs: 12000')
+  'upgrade flow: bounds OpenRouter call to one retry and 12 seconds',
+  runUpgrade.includes('maxRetries = 1)') && runUpgrade.includes('{ maxRetries, timeoutMs: 12000 }')
 );
 
 check(
