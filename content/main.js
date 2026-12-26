@@ -200,8 +200,21 @@
     return null;
   }
 
+  // While the button is being placed, the same lookups are made several times. The page cannot
+  // change in the middle of that, so what was not found is not searched for again.
+  let lookupMemo = null; // { roots, misses } during one attempt, otherwise null
+
   /** The first selector that matches anywhere wins; for each one the page comes before shadow roots. */
   function shadowQueryChain(selectors) {
+    if (!lookupMemo) return searchChain(selectors, findShadowRoots);
+    const key = selectors.join(',');
+    if (lookupMemo.misses.has(key)) return null;
+    const el = searchChain(selectors, (root) => (lookupMemo.roots ||= findShadowRoots(root)));
+    if (!el) lookupMemo.misses.add(key);
+    return el;
+  }
+
+  function searchChain(selectors, shadowRootsOf) {
     const first = queryIn(document, selectors[0]);
     if (first) return first;
     // Usually nothing matches: find that out with one pass over the page, not one per selector
@@ -209,7 +222,7 @@
     try {
       inPage = !!document.querySelector(selectors.join(','));
     } catch { /* one of them is not supported: try each */ }
-    const roots = findShadowRoots(document);
+    const roots = shadowRootsOf(document);
     if (!inPage && roots.length === 0) return null;
     for (const selector of selectors) {
       const el = (inPage && queryIn(document, selector)) || queryShadowRoots(roots, selector);
@@ -4106,6 +4119,15 @@
     }
 
     _attemptInject() {
+      lookupMemo = { roots: null, misses: new Set() };
+      try {
+        this._tryInject();
+      } finally {
+        lookupMemo = null;
+      }
+    }
+
+    _tryInject() {
       if (isInjected(this.adapter)) {
         this.injectRetryCount = 0;
         return;
