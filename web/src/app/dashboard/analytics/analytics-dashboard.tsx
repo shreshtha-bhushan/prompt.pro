@@ -33,6 +33,7 @@ import {
   ExternalLink,
   Flame,
 } from "lucide-react"
+import { DashboardLink } from "@/components/shared/DashboardLink"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { PromptProIcon } from "@/components/shared/PromptProIcon"
 import { AnalyticsSkeleton } from "@/components/skeletons/AnalyticsSkeleton"
@@ -167,13 +168,13 @@ export function AnalyticsDashboard({ initialRange = "30d" }: { initialRange?: st
           <p className="text-[14px] text-white/50 mb-6 leading-relaxed">
             Start optimizing prompts via the Chrome Extension or Web Studio to track your speed, prompt quality, and credit efficiency.
           </p>
-          <a
+          <DashboardLink
             href="/dashboard/optimization"
             className="inline-flex items-center gap-2 h-[40px] px-6 rounded-xl bg-white text-[#111111] text-[13px] font-semibold hover:bg-white/90 transition-all shadow-lg"
           >
             <PromptProIcon size={16} variant="transparent" className="text-[#111111]" />
             <span>Optimize Your First Prompt</span>
-          </a>
+          </DashboardLink>
         </div>
       </div>
     )

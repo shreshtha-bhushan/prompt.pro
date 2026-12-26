@@ -17,8 +17,10 @@ import {
   PanelLeftClose,
   PanelRightClose
 } from "lucide-react"
+import { DashboardLink } from "@/components/shared/DashboardLink"
 import { UsageMeter } from "@/components/shared/UsageMeter"
 import { planLabel } from "@/lib/plans"
+import type { SidebarData } from "@/lib/sidebar-data"
 
 import {
   Sidebar,
@@ -33,32 +35,51 @@ import {
 } from "@/components/ui/sidebar"
 import { UserButton, useUser } from "@clerk/nextjs"
 
+const MotionLink = motion.create(DashboardLink)
+
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
-  historyCount?: number
-  libraryCount?: number
-  streakCount?: number
-  creditsBalance?: number
-  monthlyCredits?: number
-  planTier?: string
-  creditsResetAt?: string | null
-  isAdmin?: boolean
-  planStatus?: string
+  data: SidebarData
 }
 
-export function AppSidebar({ 
-  historyCount = 0, 
-  libraryCount = 0, 
-  streakCount = 0, 
-  creditsBalance, 
-  monthlyCredits, 
-  planTier = "free", 
-  creditsResetAt,
-  isAdmin = false,
-  planStatus = "none",
-  ...props 
-}: AppSidebarProps) {
+/** Asks for new numbers on every page change. Newer ones from the layout always win. */
+function useFreshData(fromLayout: SidebarData, pathname: string): SidebarData {
+  const [update, setUpdate] = React.useState<{ replaces: SidebarData; data: SidebarData }>()
+  const latest = React.useRef(fromLayout)
+  const shownFor = React.useRef(pathname)
+
+  React.useEffect(() => {
+    latest.current = fromLayout
+  }, [fromLayout])
+
+  React.useEffect(() => {
+    if (shownFor.current === pathname) return
+    shownFor.current = pathname
+    const replaces = latest.current
+    const request = new AbortController()
+    fetch("/api/sidebar", { signal: request.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => data && setUpdate({ replaces, data }))
+      .catch(() => {}) // Offline or left the page: keep the numbers we have
+    return () => request.abort()
+  }, [pathname])
+
+  return update?.replaces === fromLayout ? update.data : fromLayout
+}
+
+export function AppSidebar({ data, ...props }: AppSidebarProps) {
   const { user, isLoaded } = useUser()
   const pathname = usePathname()
+  const {
+    historyCount,
+    libraryCount,
+    streakCount,
+    creditsBalance,
+    monthlyCredits,
+    planTier = "free",
+    creditsResetAt,
+    isAdmin = false,
+    planStatus = "none",
+  } = useFreshData(data, pathname)
   const { state, toggleSidebar } = useSidebar()
   const isCollapsed = state === "collapsed"
 
@@ -106,7 +127,7 @@ export function AppSidebar({
                     : "text-white/60 hover:bg-white/[0.04] hover:text-white/95 border border-transparent"
                 }`}
               >
-                <motion.a
+                <MotionLink
                   href={item.url}
                   className={`flex items-center ${isCollapsed ? "justify-center w-full h-full" : "justify-between w-full"}`}
                   whileHover={{ scale: isActive ? 1 : 1.02 }}
@@ -132,7 +153,7 @@ export function AppSidebar({
                       {item.count}
                     </span>
                   )}
-                </motion.a>
+                </MotionLink>
               </SidebarMenuButton>
             </SidebarMenuItem>
           )

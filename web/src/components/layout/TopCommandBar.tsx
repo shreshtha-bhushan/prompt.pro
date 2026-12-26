@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useState } from "react"
 import { Search, Bell } from "lucide-react"
+import { DashboardLink } from "@/components/shared/DashboardLink"
 import { PromptProIcon } from "@/components/shared/PromptProIcon"
 
 export function TopCommandBar() {
@@ -55,13 +56,13 @@ export function TopCommandBar() {
 
       {/* Right Actions */}
       <div className="flex items-center gap-2.5">
-        <a
+        <DashboardLink
           href="/dashboard/optimization"
           className="inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-xl bg-white text-[#111111] text-[12.5px] font-semibold transition-all hover:bg-white/90 shadow-[0_1px_8px_rgba(255,255,255,0.15)]"
         >
           <PromptProIcon size={14} variant="transparent" className="text-[#111111]" />
           <span>Upgrade Prompt</span>
-        </a>
+        </DashboardLink>
 
         <button
           type="button"

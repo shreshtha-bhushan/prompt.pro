@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { ArrowRight, Laptop, CheckCircle2 } from "lucide-react"
+import { DashboardLink } from "@/components/shared/DashboardLink"
 import { PromptProIcon } from "@/components/shared/PromptProIcon"
 
 export function EmptyState() {
@@ -44,13 +45,13 @@ export function EmptyState() {
                 <span>Install PromptPro Extension</span>
               </a>
 
-              <a
+              <DashboardLink
                 href="/dashboard/optimization"
                 className="inline-flex items-center gap-1.5 h-[42px] px-5 rounded-xl border border-white/[0.08] bg-white/[0.03] text-white/80 text-[13px] font-medium transition-colors hover:bg-white/[0.06] hover:text-white"
               >
                 <span>Try Studio Sandbox</span>
                 <ArrowRight className="w-3.5 h-3.5" />
-              </a>
+              </DashboardLink>
             </div>
           </div>
 

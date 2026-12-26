@@ -30,6 +30,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
+import { DashboardLink } from "@/components/shared/DashboardLink"
 import { PromptSparkleIcon } from "@/components/shared/PromptSparkleIcon"
 import { ScorePill } from "@/components/shared/ScorePill"
 import { ModelIcon } from "@/components/shared/ModelIcon"
@@ -664,13 +665,13 @@ export function HistoryClient({
           <p className="text-[14px] text-white/50 mb-6">
             Improve your first prompt in ChatGPT, Claude, or Gemini to begin tracking your upgrade timeline.
           </p>
-          <a
+          <DashboardLink
             href="/dashboard/optimization"
             className="inline-flex items-center gap-2 h-[38px] px-5 rounded-xl bg-white text-[#111111] text-[13px] font-semibold hover:bg-white/90 transition-all"
           >
             <PromptSparkleIcon size={14} className="text-[#111111]" />
             <span>Improve First Prompt</span>
-          </a>
+          </DashboardLink>
         </div>
       ) : (
         /* Chronological Timeline View */

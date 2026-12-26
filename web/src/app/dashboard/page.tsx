@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
 import { auth, currentUser } from "@clerk/nextjs/server"
 import { redirect } from "next/navigation"
+import { DashboardLink } from "@/components/shared/DashboardLink"
 import { DayCard } from "@/components/home/DayCard"
 import { StatCards } from "@/components/home/StatCards"
 import { ContributionGrid } from "@/components/home/ContributionGrid"
@@ -151,7 +152,7 @@ export default async function DashboardHome() {
                 Suggested Actions
               </div>
               <div className="space-y-3">
-                <a
+                <DashboardLink
                   href="/dashboard/optimization"
                   className="flex items-center justify-between p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.05] hover:bg-white/[0.06] hover:border-white/[0.1] transition-all group"
                 >
@@ -169,9 +170,9 @@ export default async function DashboardHome() {
                     </div>
                   </div>
                   <ArrowRight className="w-4 h-4 text-white/40 group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
-                </a>
+                </DashboardLink>
 
-                <a
+                <DashboardLink
                   href="/dashboard/library"
                   className="flex items-center justify-between p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.05] hover:bg-white/[0.06] hover:border-white/[0.1] transition-all group"
                 >
@@ -189,7 +190,7 @@ export default async function DashboardHome() {
                     </div>
                   </div>
                   <ArrowRight className="w-4 h-4 text-white/40 group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
-                </a>
+                </DashboardLink>
               </div>
             </div>
           </div>

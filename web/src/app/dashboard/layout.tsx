@@ -3,10 +3,10 @@ import { AppSidebar } from "@/components/app-sidebar"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { auth } from "@clerk/nextjs/server"
 import { DashboardSync } from "@/components/dashboard-sync"
-import { createClient } from "@/lib/supabase/server"
+import { DashboardScroll } from "@/components/layout/DashboardScroll"
 import { TopCommandBar } from "@/components/layout/TopCommandBar"
 import { HeatmapLoadingScreen } from "@/components/shared/HeatmapLoadingScreen"
-import { getEntitlement } from "@/lib/entitlement"
+import { getSidebarData } from "@/lib/sidebar-data"
 import * as React from "react"
 
 export const metadata: Metadata = {
@@ -26,48 +26,7 @@ export default async function DashboardLayout({
 }) {
   const { userId } = await auth()
 
-  let historyCount = 0
-  let libraryCount = 0
-  let streakCount = 0
-
-  if (userId) {
-    const supabase = await createClient()
-    const [{ count: hc }, { count: lc }, { data: streakLogs }] = await Promise.all([
-      supabase.from('optimization_logs').select('*', { count: 'exact', head: true }).eq('user_id', userId),
-      supabase.from('snippets').select('*', { count: 'exact', head: true }).eq('user_id', userId),
-      supabase.from('optimization_logs').select('created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(365)
-    ])
-    historyCount = hc || 0
-    libraryCount = lc || 0
-
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const gridMap = new Map<string, number>()
-    if (streakLogs) {
-      streakLogs.forEach(u => {
-        if (!u.created_at) return
-        const dateStr = u.created_at.split("T")[0]
-        gridMap.set(dateStr, (gridMap.get(dateStr) || 0) + 1)
-      })
-    }
-
-    for (let i = 0; i < 365; i++) {
-      const d = new Date()
-      d.setDate(today.getDate() - i)
-      const ds = d.toISOString().split("T")[0]
-      if (gridMap.get(ds)) {
-        streakCount++
-      } else {
-        if (i === 0) continue
-        break
-      }
-    }
-  }
-
-  // Fetch entitlement for the sidebar credit meter.
-  // Runs in parallel-friendly fashion — errors are swallowed so a Supabase
-  // hiccup never breaks the entire dashboard layout.
-  const entitlement = await getEntitlement().catch(() => null)
+  const sidebar = await getSidebarData(userId)
 
   return (
     <SidebarProvider>
@@ -89,17 +48,7 @@ export default async function DashboardLayout({
             boxShadow: "0 8px 32px rgba(0,0,0,0.4)",
           }}
         >
-          <AppSidebar
-            historyCount={historyCount}
-            libraryCount={libraryCount}
-            streakCount={streakCount}
-            creditsBalance={entitlement?.creditsBalance}
-            monthlyCredits={entitlement?.limits?.monthlyCredits}
-            planTier={entitlement?.tier}
-            creditsResetAt={entitlement?.creditsResetAt}
-            isAdmin={entitlement?.isAdmin}
-            planStatus={entitlement?.planStatus}
-          />
+          <AppSidebar data={sidebar} />
         </div>
 
         {/* ─── Primary Workspace Window (#151515 / Surface 1) ─── */}
@@ -131,10 +80,10 @@ export default async function DashboardLayout({
           <div className="relative z-10 flex flex-col flex-1 min-h-0">
             <TopCommandBar />
 
-            <div className="flex-1 overflow-y-auto">
+            <DashboardScroll>
               {userId && <DashboardSync userId={userId} />}
               {children}
-            </div>
+            </DashboardScroll>
           </div>
         </div>
       </div>
