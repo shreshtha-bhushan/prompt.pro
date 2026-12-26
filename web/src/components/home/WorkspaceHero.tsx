@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import dynamic from "next/dynamic"
+import { greetingAt } from "@/lib/greeting"
 
 const Heatmap = dynamic(() => import("@/components/ui/heatmap"), {
   ssr: false,
@@ -10,18 +11,17 @@ const Heatmap = dynamic(() => import("@/components/ui/heatmap"), {
 interface WorkspaceHeroProps {
   displayName: string
   totalUpgrades?: number
-  latestPrompt?: {
-    upgraded_prompt?: string
-    source?: string
-  }
+  /** From the server, whose time zone can differ from the visitor's */
+  serverGreeting: string
 }
+
+const neverChanges = () => () => {}
 
 export function WorkspaceHero({
   displayName,
+  serverGreeting,
 }: WorkspaceHeroProps) {
-  const hour = new Date().getHours()
-  const greeting =
-    hour < 12 ? "Good Morning" : hour < 18 ? "Good Afternoon" : "Good Evening"
+  const greeting = React.useSyncExternalStore(neverChanges, () => greetingAt(new Date().getHours()), () => serverGreeting)
 
   const cleanName = displayName || "there"
   const formattedName = cleanName.charAt(0).toUpperCase() + cleanName.slice(1)

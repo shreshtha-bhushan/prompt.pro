@@ -9,6 +9,7 @@ import { ContributionGrid } from "@/components/home/ContributionGrid"
 import { EmptyState } from "@/components/home/EmptyState"
 import { PageTransition } from "@/components/shared/PageTransition"
 import { WorkspaceHero } from "@/components/home/WorkspaceHero"
+import { greetingAt } from "@/lib/greeting"
 import * as React from "react"
 import { BookOpen, Clock, ArrowRight } from "lucide-react"
 import { PromptSparkleIcon } from "@/components/shared/PromptSparkleIcon"
@@ -62,6 +63,8 @@ export default async function DashboardHome() {
   const latestUpgrades = latest || []
   const libraryItems = snippets || []
 
+  const serverGreeting = greetingAt(new Date().getHours())
+
   // If completely empty, render our Apple-Grade Empty Workspace
   if (upgrades.length === 0) {
     return (
@@ -70,6 +73,7 @@ export default async function DashboardHome() {
           <WorkspaceHero
             displayName={displayName}
             totalUpgrades={0}
+            serverGreeting={serverGreeting}
           />
           <EmptyState />
         </div>
@@ -141,6 +145,7 @@ export default async function DashboardHome() {
         <WorkspaceHero
           displayName={displayName}
           totalUpgrades={totalUpgrades}
+          serverGreeting={serverGreeting}
         />
 
         {/* 2. Purpose-Driven Stat Cards ("Why should I care?") */}
