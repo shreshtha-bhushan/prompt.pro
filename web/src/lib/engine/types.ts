@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 import type { OptimizationMode } from "../plans.ts";
-import { estimateModelCostUsd } from "../models.ts";
+import { estimateModelCostUsd, getModelForMode } from "../models.ts";
 
 // ── Feature Flag ─────────────────────────────────────────────────────────────
 
@@ -122,6 +122,8 @@ export function resolveHostAdapter(site?: string | null): HostAdapter {
 export interface EngineInput {
   prompt: string;
   mode: OptimizationMode;
+  /** Used for every step; defaults to the mode's model */
+  model?: string;
   tone?: string | null;
   style?: string | null;
   /** Extension strategy button: enhance | elaborate | cot | concise | role | max */
@@ -134,6 +136,10 @@ export interface EngineInput {
   site?: string | null;
   deadlineMs?: number;
   requestId: string;
+}
+
+export function engineModel(input: EngineInput): string {
+  return input.model ?? getModelForMode(input.mode);
 }
 
 // ── Protect / Restore Types ──────────────────────────────────────────────────

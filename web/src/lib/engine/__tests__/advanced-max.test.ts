@@ -22,6 +22,26 @@ const makeTaskSpecJson = (overrides: Record<string, unknown> = {}) =>
     ...overrides,
   });
 
+it("uses the plan's model for every step of a Max run, ranking included", async () => {
+  const seen: string[] = [];
+  const res = await runMaxV4(
+    { prompt: "Refactor this under 20 lines. Do not add dependencies.", mode: "max", model: "plan/model", requestId: "req-slot" },
+    async (payload, requestId) => {
+      const step = requestId.replace("req-slot-", "").replace(/_.*/, "");
+      seen.push(`${step} ${payload.model}`);
+      const content =
+        step === "analyze"
+          ? makeTaskSpecJson()
+          : step === "rank"
+            ? '{"winnerLabel":"A"}'
+            : "Refactor the function to stay under 20 lines. Do not add dependencies.";
+      return { ok: true, model: payload.model, requestId, content };
+    }
+  );
+  assert.equal(res.ok, true);
+  assert.deepEqual(seen, ["analyze", "compile", "compile", "compile", "rank"].map((s) => `${s} plan/model`));
+});
+
 describe("runAdvancedV4 (mocked)", () => {
   it("runs separate analyze + compile, restores placeholders byte-for-byte, and logs telemetry", async () => {
     const code = "```ts\nconst marker = '$&';\n```";

@@ -25,7 +25,12 @@ import { rateLimit, buildRateLimitResponse } from "@/lib/ratelimit";
 import { upgradeSchema } from "@/lib/validations/api";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
 import { resolveRequestId, logPrefix } from "@/lib/request-id";
-import { getModelForMode, promptLengthForTokens, sizeMaxTokensForInput } from "@/lib/models";
+import {
+  estimateTokens,
+  promptLengthForTokens,
+  sizeMaxTokensForInput,
+  type ModelSlot,
+} from "@/lib/models";
 import {
   createUsageRecord,
   formatUsageLog,
@@ -128,20 +133,25 @@ export async function POST(request: NextRequest) {
   }
 
   // ── 5. Plan check, credit reservation, model call, settle or refund ──
+  const inputTokens = estimateTokens(
+    text,
+    ...(contextBlocks ?? []).flatMap((b) => [b.title, b.content])
+  );
   const reply = await runMeteredUpgrade(
-    { userId, requestId, input: parseResult.data, mode, startedAt },
+    { userId, requestId, input: parseResult.data, inputTokens, mode, startedAt },
     { ...upgradeDeps(userId, lp), runModel }
   );
   return upgradeResponse(reply, corsHeaders);
 
   /** V4 for Quick/Advanced/Max behind ENGINE_V4, else the legacy single call */
-  async function runModel(deadlineAt: number): Promise<ModelOutcome> {
-    const callModel = modelCaller(deadlineAt);
+  async function runModel(deadlineAt: number, slot: ModelSlot): Promise<ModelOutcome> {
+    const callModel = modelCaller(deadlineAt, slot);
 
     if (isEngineV4Enabled()) {
       const engineInput = {
         prompt: text,
         mode,
+        model: slot.model,
         tone,
         style,
         strategy,
@@ -181,7 +191,7 @@ export async function POST(request: NextRequest) {
       legacyText = legacyText.trim() + "\n\n" + blocksText;
     }
 
-    const selectedModel = getModelForMode(mode);
+    const selectedModel = slot.model;
 
     let systemPrompt = `You are PromptPro, an expert prompt engineering AI. Your job is to rewrite and optimize the user's input prompt based on their requested strategy.
 

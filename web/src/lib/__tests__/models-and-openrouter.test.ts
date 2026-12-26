@@ -3,55 +3,62 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_MAX_TOKENS,
   HARD_MAX_TOKENS_CAP,
-  MODE_MODELS,
-  V4_MODELS,
+  MODEL_SLOTS,
   capMaxTokens,
   getModelForMode,
   getModelOverride,
-  getV4Model,
+  getModelSlot,
+  slotCallLimits,
+  estimateTokens,
   isAutocompleteEnabled,
   shouldDisableReasoning,
   promptLengthForTokens,
   sizeMaxTokensForInput,
 } from "../models.ts";
 import { callOpenRouter } from "../openrouter.ts";
+import { PLAN_CONFIG, type OptimizationMode, type PlanTier } from "../plans.ts";
 
 describe("models configuration", () => {
-  it("uses paid picks when MODEL_OVERRIDE is unset", () => {
-    const cleanEnv = { NODE_ENV: "production" };
-    assert.equal(getModelOverride(cleanEnv), null);
-    assert.equal(MODE_MODELS.quick, "anthropic/claude-haiku-5.5");
-    assert.equal(MODE_MODELS.advanced, "anthropic/claude-sonnet-5.6");
-    assert.equal(MODE_MODELS.max, "openai/gpt-4o");
-    assert.equal(V4_MODELS.analyzer, "anthropic/claude-haiku-5.5");
-    assert.equal(V4_MODELS.compiler, "anthropic/claude-sonnet-5.6");
-    assert.equal(V4_MODELS.ranker, "openai/gpt-5.6-terra");
-
-    assert.equal(getModelForMode("quick", cleanEnv), "anthropic/claude-haiku-5.5");
-    assert.equal(getModelForMode("advanced", cleanEnv), "anthropic/claude-sonnet-5.6");
-    assert.equal(getModelForMode("max", cleanEnv), "openai/gpt-4o");
-    assert.equal(getV4Model("analyzer", cleanEnv), "anthropic/claude-haiku-5.5");
-    assert.equal(getV4Model("compiler", cleanEnv), "anthropic/claude-sonnet-5.6");
-    assert.equal(getV4Model("ranker", cleanEnv), "openai/gpt-5.6-terra");
+  it("has a slot for exactly the modes each plan includes", () => {
+    for (const [tier, plan] of Object.entries(PLAN_CONFIG)) {
+      const enabled = Object.entries(plan.modes).filter(([, m]) => m.enabled).map(([mode]) => mode);
+      assert.deepEqual(Object.keys(MODEL_SLOTS[tier as PlanTier]), enabled, tier);
+    }
   });
 
-  it("overrides all 6 slots when MODEL_OVERRIDE is set", () => {
-    const overrideEnv = { MODEL_OVERRIDE: "google/gemma-4-31b-it:free" };
-    assert.equal(getModelOverride(overrideEnv), "google/gemma-4-31b-it:free");
-    assert.equal(getModelForMode("quick", overrideEnv), "google/gemma-4-31b-it:free");
-    assert.equal(getModelForMode("advanced", overrideEnv), "google/gemma-4-31b-it:free");
-    assert.equal(getModelForMode("max", overrideEnv), "google/gemma-4-31b-it:free");
-    assert.equal(getV4Model("analyzer", overrideEnv), "google/gemma-4-31b-it:free");
-    assert.equal(getV4Model("compiler", overrideEnv), "google/gemma-4-31b-it:free");
-    assert.equal(getV4Model("ranker", overrideEnv), "google/gemma-4-31b-it:free");
+  it("gives each plan its own limits, and an admin on Free the top plan's Max slot", () => {
+    assert.equal(getModelSlot("free", "quick", {}).maxInputTokens, 500);
+    assert.equal(getModelSlot("plus", "advanced", {}).maxInputTokens, 3000);
+    assert.equal(getModelSlot("max", "advanced", {}).maxInputTokens, 4000);
+    assert.deepEqual(getModelSlot("free", "max", {}), MODEL_SLOTS.max.max);
   });
 
-  it("does not allow OPENROUTER_MODEL to override quick/advanced/max or V4 roles", () => {
-    const env = { OPENROUTER_MODEL: "some-other/model" };
-    assert.equal(getModelForMode("quick", env), "anthropic/claude-haiku-5.5");
-    assert.equal(getModelForMode("advanced", env), "anthropic/claude-sonnet-5.6");
-    assert.equal(getModelForMode("max", env), "openai/gpt-4o");
-    assert.equal(getV4Model("analyzer", env), "anthropic/claude-haiku-5.5");
+  it("overrides the model in every slot with MODEL_OVERRIDE but keeps the token limits", () => {
+    const env = { MODEL_OVERRIDE: "google/gemma-4-31b-it:free" };
+    assert.equal(getModelOverride(env), env.MODEL_OVERRIDE);
+    for (const mode of ["quick", "advanced", "max"] as OptimizationMode[]) {
+      assert.equal(getModelForMode(mode, env), env.MODEL_OVERRIDE);
+    }
+    const slot = getModelSlot("plus", "quick", env);
+    assert.equal(slot.maxInputTokens, 700);
+    assert.deepEqual(slotCallLimits(slot, 9000, env), { max_tokens: 2000 });
+  });
+
+  it("does not let OPENROUTER_MODEL change a slot", () => {
+    assert.equal(getModelForMode("quick", { OPENROUTER_MODEL: "x/y" }), MODEL_SLOTS.max.quick.model);
+  });
+
+  it("adds room for thinking but never goes over the slot's output limit", () => {
+    const quick = getModelSlot("plus", "quick", {});
+    assert.deepEqual(slotCallLimits(quick, 1024, {}), {
+      max_tokens: 1024 + 512,
+      reasoning: { effort: "minimal" },
+    });
+    assert.equal(slotCallLimits(quick, 8000, {}).max_tokens, 2000);
+  });
+
+  it("estimates tokens from the prompt and its context", () => {
+    assert.equal(estimateTokens("a".repeat(350), "b".repeat(350)), 200);
   });
 
   it("disables autocomplete in dev by default behind AUTOCOMPLETE_ENABLED", () => {

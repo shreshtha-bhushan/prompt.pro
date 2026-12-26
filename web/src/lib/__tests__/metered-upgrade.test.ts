@@ -44,7 +44,7 @@ const success: ModelOutcome = { ok: true, body: { rewritten: "better", model: "m
 function upgrade(deps: Partial<UpgradeDeps> = {}, options: Partial<UpgradeOptions> = {}) {
   return runMeteredUpgrade(
     {
-      userId: USER, requestId: "req-00001", input: { text: "hi" }, mode: "quick",
+      userId: USER, requestId: "req-00001", input: { text: "hi" }, inputTokens: 1, mode: "quick",
       startedAt: Date.now(), ...options,
     },
     {
@@ -58,9 +58,9 @@ function upgrade(deps: Partial<UpgradeDeps> = {}, options: Partial<UpgradeOption
       rpc,
       sleep: async () => {},
       ...deps,
-      runModel: async (deadlineAt) => {
+      runModel: async (deadlineAt, slot) => {
         modelRuns++;
-        return deps.runModel ? deps.runModel(deadlineAt) : success;
+        return deps.runModel ? deps.runModel(deadlineAt, slot) : success;
       },
     }
   );
@@ -94,6 +94,22 @@ describe("runMeteredUpgrade", () => {
       creditsBalance: 49, requestId: "req-00001",
     });
     assert.deepEqual(await statuses(), ["settled"]);
+  });
+
+  it("refuses a prompt over the plan's limit before taking credits", async () => {
+    const free = await upgrade({}, { inputTokens: 501 });
+    assert.deepEqual([free.status, free.body.code, free.body.maxInputTokens], [413, "PROMPT_TOO_LONG", 500]);
+    assert.equal(modelRuns, 0);
+    assert.equal(await balance(), 50);
+    assert.deepEqual(await statuses(), []);
+
+    await setPlan("plus", 500);
+    let limit = 0;
+    const plus = await upgrade(
+      { runModel: async (_deadline, slot) => ((limit = slot.maxInputTokens), success) },
+      { inputTokens: 501 }
+    );
+    assert.deepEqual([plus.status, limit], [200, 700]);
   });
 
   it("returns the first result for a retry, without a second charge or model call", async () => {

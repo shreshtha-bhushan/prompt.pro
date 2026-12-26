@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { callOpenRouter } from "../openrouter.ts";
-import { FALLBACK_MODELS, MODE_MODELS, V4_MODELS, getFallbackModel } from "../models.ts";
+import { FALLBACK_MODELS, MODEL_SLOTS, getFallbackModel } from "../models.ts";
 
 const realFetch = globalThis.fetch;
 const realKey = process.env.OPENROUTER_API_KEY;
@@ -87,8 +87,8 @@ describe("OpenRouter fallback and deadline", () => {
     assert.equal(calls.length, 1);
   });
 
-  it("has a fallback from another provider for every paid model, and none under MODEL_OVERRIDE", () => {
-    for (const model of [...Object.values(MODE_MODELS), ...Object.values(V4_MODELS)]) {
+  it("has a fallback from another provider for every slot, and none under MODEL_OVERRIDE", () => {
+    for (const { model } of Object.values(MODEL_SLOTS).flatMap((slots) => Object.values(slots))) {
       const fallback = getFallbackModel(model, {});
       assert.ok(fallback, model);
       assert.notEqual(fallback.split("/")[0], model.split("/")[0]);

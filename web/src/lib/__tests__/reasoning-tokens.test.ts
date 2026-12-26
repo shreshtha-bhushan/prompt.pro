@@ -37,7 +37,25 @@ describe("reasoning does not eat the answer's tokens", () => {
     assert.equal(sent[0].max_tokens, 1024 + 2048);
   });
 
-  it("turns reasoning off for the ranker and judge", async () => {
+  it("does not send the first model's thinking level to the backup", async () => {
+    statuses = [429, 200];
+    await callOpenRouter(
+      {
+        model: "meta/muse-ember",
+        messages: [{ role: "user", content: "hi" }],
+        max_tokens: 1536,
+        reasoning: { effort: "minimal" },
+      },
+      "req-slot",
+      { maxRetries: 0, fallbackModel: "openai/gpt-6-luna" }
+    );
+    assert.deepEqual(sent.map((s) => [s.model, s.max_tokens, s.reasoning]), [
+      ["meta/muse-ember", 1536, { effort: "minimal" }],
+      ["openai/gpt-6-luna", 1536, { effort: "none" }],
+    ]);
+  });
+
+  it("turns reasoning off for the eval judge", async () => {
     await call("openai/gpt-5.6-terra");
     assert.deepEqual(sent[0].reasoning, { effort: "none" });
     assert.equal(sent[0].max_tokens, 1024);

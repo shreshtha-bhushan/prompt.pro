@@ -1681,7 +1681,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
 
           // Never silently swallow auth/billing/tier/rate-limit errors behind local fallback
-          if ([401, 402, 403, 429].includes(response.status)) {
+          if ([401, 402, 403, 413, 429].includes(response.status)) {
             const errPayload = await response.json().catch(() => ({}));
             if (response.status === 401) {
               // Keep popup and inline popover in sync when session expires/invalidates
@@ -1702,6 +1702,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               401: 'Please sign in to PromptPro to optimize prompts.',
               402: 'You are out of credits for this billing period.',
               403: 'This optimization mode requires a higher plan tier.',
+              413: 'This prompt is too long for this mode on your plan.',
               429: 'Rate limit reached. Please wait a moment and try again.'
             };
             return {
