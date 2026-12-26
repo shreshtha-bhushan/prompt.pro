@@ -25,7 +25,7 @@ function check(name, condition) {
 // ─── 1. Risk R-1: Clerk JWT Expiry & Extension Session Resilience ──
 console.log('--- 1. Risk R-1: Extension JWT Expiry & Session Resilience ---');
 
-const swCode = fs.readFileSync('background/service-worker.js', 'utf8');
+const swCode = fs.readFileSync('background/service-worker.js', 'utf8').replace(/\r\n/g, '\n');
 
 check(
   'service-worker.js: exports decodeJWTPayload',
@@ -65,9 +65,9 @@ check(
 // ─── 2. Risk R-2: 180-Day Data Retention Policy & Automated Pruning ──
 console.log('\n--- 2. Risk R-2: 180-Day Log Retention & Automated Pruning ---');
 
-const pruneRoute = fs.readFileSync('web/src/app/api/admin/prune-logs/route.ts', 'utf8');
-const vercelJson = fs.readFileSync('web/vercel.json', 'utf8');
-const migrationSql = fs.readFileSync('supabase/migrations/20261104_history_retention_180d.sql', 'utf8');
+const pruneRoute = fs.readFileSync('web/src/app/api/admin/prune-logs/route.ts', 'utf8').replace(/\r\n/g, '\n');
+const vercelJson = fs.readFileSync('web/vercel.json', 'utf8').replace(/\r\n/g, '\n');
+const migrationSql = fs.readFileSync('supabase/migrations/20261104_history_retention_180d.sql', 'utf8').replace(/\r\n/g, '\n');
 
 check(
   'prune-logs route: exists and enforces 180-day retention threshold',
@@ -97,8 +97,8 @@ check(
 // ─── 3. Risk R-3: Serverless Execution Budget & Timeout Bounds ──
 console.log('\n--- 3. Risk R-3: Serverless Timeout Budget & Retry Bounds ---');
 
-const upgradeRoute = fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8');
-const optimizeRoute = fs.readFileSync('web/src/app/api/optimize/route.ts', 'utf8');
+const upgradeRoute = fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8').replace(/\r\n/g, '\n');
+const optimizeRoute = fs.readFileSync('web/src/app/api/optimize/route.ts', 'utf8').replace(/\r\n/g, '\n');
 
 check(
   'upgrade route: exports maxDuration = 30',
@@ -123,7 +123,7 @@ check(
 // ─── 4. Risk R-4: Host Composer DOM Mutation Watchdog ──
 console.log('\n--- 4. Risk R-4: Host Composer Mutation Watchdog ---');
 
-const mainJs = fs.readFileSync('content/main.js', 'utf8');
+const mainJs = fs.readFileSync('content/main.js', 'utf8').replace(/\r\n/g, '\n');
 
 check(
   'main.js: captures focusin and pointerdown on document',
@@ -144,7 +144,7 @@ check(
 // ─── 5. Risk R-5: Multi-Lambda Global Rate Limiting ──
 console.log('\n--- 5. Risk R-5: Vercel KV / Upstash Redis Global Rate Limiting ---');
 
-const ratelimitModule = fs.readFileSync('web/src/lib/ratelimit.ts', 'utf8');
+const ratelimitModule = fs.readFileSync('web/src/lib/ratelimit.ts', 'utf8').replace(/\r\n/g, '\n');
 
 check(
   'ratelimit.ts: supports process.env.KV_REST_API_URL',
@@ -168,7 +168,7 @@ check(
 // web/src/lib/__tests__/metered-upgrade.test.ts and billing-sql.test.ts.
 console.log('\n--- 6. Risk R-6: No Lost Credits on Disconnect or Failure ---');
 
-const meteredUpgrade = fs.readFileSync('web/src/lib/metered-upgrade.ts', 'utf8');
+const meteredUpgrade = fs.readFileSync('web/src/lib/metered-upgrade.ts', 'utf8').replace(/\r\n/g, '\n');
 const CREDIT_CALL = /\.rpc\(|reserve_credits|deduct_credits|refund_/;
 const flowClosesReservation =
   meteredUpgrade.includes('close("settle_reservation"') && meteredUpgrade.includes('close("refund_reservation"');
