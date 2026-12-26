@@ -9,7 +9,7 @@ const jwt = (over = {}) => {
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   return `${b64({ alg: 'none' })}.${b64({ sub: 'user_1', sid: 'sess_1', exp: Math.floor(Date.now() / 1000) + 60, n: Math.random(), ...over })}.sig`;
 };
-const expired = () => jwt({ exp: Math.floor(Date.now() / 1000) - 60 });
+const expired = (over = {}) => jwt({ ...over, exp: Math.floor(Date.now() / 1000) - 60 });
 
 /** Only what the service worker uses: one store with get, put and delete. */
 function fakeIndexedDB(data) {

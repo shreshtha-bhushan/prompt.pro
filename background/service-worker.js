@@ -1231,44 +1231,50 @@ async function ensureRefreshToken(token, apiBase) {
   }
 }
 
-async function saveSessionToken(token) {
+/** Keeps a new token for `userId`, the account that asked for it. */
+async function saveSessionToken(token, userId) {
   const { authSession } = await chrome.storage.local.get(['authSession']);
-  // Never bring back a session that was signed out, or mix two users
-  if (!authSession?.user || decodeJWTPayload(token)?.sub !== authSession.user.id) return false;
+  // Never bring back a session that was signed out, or mix two users: another account may
+  // have signed in since the request that needs this token was made
+  if (!userId || authSession?.user?.id !== userId || decodeJWTPayload(token)?.sub !== userId) return false;
   await chrome.storage.local.set({ authSession: { ...authSession, token }, authExpired: false });
   return true;
 }
 
-let renewalInFlight = null;
+const renewalsInFlight = new Map(); // by account
 
 /**
  * A new session token from our refresh token.
  * null: the session is over. undefined: could not ask right now.
  */
 function renewSessionToken(session, apiBase) {
-  renewalInFlight ??= (async () => {
+  const userId = session?.user?.id;
+  if (renewalsInFlight.has(userId)) return renewalsInFlight.get(userId);
+  const renewal = (async () => {
     const held = await refreshRecord.get();
-    if (!held || held.userId !== session?.user?.id || held.apiBase !== apiBase) return null;
+    if (!held || held.userId !== userId || held.apiBase !== apiBase) return null;
     try {
       const resp = await postExtensionToken(apiBase, { refreshToken: held.refreshToken });
       if (resp.status === 401) {
-        await refreshRecord.clear();
+        // Another account may have stored its own by now
+        if ((await refreshRecord.get())?.refreshToken === held.refreshToken) await refreshRecord.clear();
         return null;
       }
       const data = resp.ok ? await resp.json() : null;
       if (!data?.token) return undefined;
-      return (await saveSessionToken(data.token)) ? data.token : null;
+      return (await saveSessionToken(data.token, userId)) ? data.token : null;
     } catch (_e) {
       return undefined;
     }
-  })().finally(() => { renewalInFlight = null; });
-  return renewalInFlight;
+  })().finally(() => { renewalsInFlight.delete(userId); });
+  renewalsInFlight.set(userId, renewal);
+  return renewal;
 }
 
 /** A session token other than `rejected`: from the dashboard's cookie, else renewed. */
 async function getNewToken(session, apiBase, rejected = null) {
   const cookieToken = await getCookieToken(apiBase);
-  if (cookieToken && cookieToken !== rejected && (await saveSessionToken(cookieToken))) {
+  if (cookieToken && cookieToken !== rejected && (await saveSessionToken(cookieToken, session?.user?.id))) {
     return cookieToken;
   }
   return renewSessionToken(session, apiBase);
@@ -1433,12 +1439,14 @@ async function callContextApi(userId, action = null) {
     signal: AbortSignal.timeout(CONTEXT_TIMEOUT_MS)
   });
   const signedOut = async () => {
-    await chrome.storage.local.set({ authExpired: true });
+    const { authSession: now } = await chrome.storage.local.get(['authSession']);
+    if (now?.user?.id === userId) await chrome.storage.local.set({ authExpired: true });
     return { code: 'SIGNED_OUT' };
   };
   try {
     const token = await resolveFreshToken(session, apiBase);
     if (!token) return await signedOut();
+    if (decodeJWTPayload(token)?.sub !== userId) return { code: 'SIGNED_OUT' };
     let resp = await send(token);
     if (resp.status === 401) {
       const renewed = await getNewToken(session, apiBase, token);
@@ -1481,6 +1489,7 @@ async function uploadPending(userId) {
       const mine = s.promptDb.contextBlocks.find((b) => b.id === block.id);
       if (!mine) return;
       delete mine.pending;
+      if (mine.projectId && !sent.projectId) mine.active = false; // moved to "All projects"
       mine.projectId = sent.projectId ?? null;
     });
   }
@@ -1542,6 +1551,7 @@ const ContextStore = {
     });
   },
 
+  /** Callers make the id of a new project or block, so that repeating a save can't add a second one. */
   async saveProject({ id, name }) {
     const clean = String(name || '').trim();
     if (!clean || clean.length > 60) return contextError('INVALID', 'Project names are 1 to 60 characters.');
@@ -1554,9 +1564,12 @@ const ContextStore = {
       return withContext((s) => {
         if (s.contextMeta.ownerId !== userId) return contextError('SIGNED_OUT');
         const existing = s.projects.find((p) => p.id === projectId);
-        if (existing) existing.name = clean;
-        else s.projects.push({ id: projectId, name: clean, createdAt: new Date().toISOString() });
-        if (!id) s.currentProjectId = projectId;
+        if (existing) {
+          existing.name = clean;
+          return;
+        }
+        s.projects.push({ id: projectId, name: clean, createdAt: new Date().toISOString() });
+        s.currentProjectId = projectId;
       });
     });
   },
@@ -1582,7 +1595,7 @@ const ContextStore = {
       const { userId, state } = await withContext();
       const old = id && state.blocks.find((b) => b.id === id || b.oldId === id);
       const block = {
-        id: old?.id || crypto.randomUUID(),
+        id: old?.id || (isUuid(id) ? id : crypto.randomUUID()),
         title: String(title || '').trim().slice(0, 200) || 'Context',
         content: text,
         // Signed out there are no projects

@@ -3,7 +3,7 @@
  *   node scripts/test-context-sync.js
  */
 const assert = require('assert');
-const { boot, expired, tick } = require('./lib/boot-worker');
+const { boot, jwt, expired, tick } = require('./lib/boot-worker');
 const { cloud, session, uuid, UUID } = require('./lib/fake-cloud');
 
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -13,9 +13,9 @@ const db = (contextBlocks) => ({ history: [], library: [], historyLimit: 50, con
 const ACME = { id: uuid(100), name: 'Acme Co', createdAt: '2026-01-01T00:00:00Z' };
 
 /** Starts signed in as user_1 unless `who` is null. */
-function start({ accounts, blocks, who = 'user_1', ...store } = {}) {
+function start({ accounts, blocks, who = 'user_1', cookie = null, refresh, ...store } = {}) {
   const c = cloud(accounts);
-  const b = boot({ store: { ...(blocks ? { promptDb: db(blocks) } : {}), ...(who ? { authSession: session(who) } : {}), ...store }, server: c.server });
+  const b = boot({ store: { ...(blocks ? { promptDb: db(blocks) } : {}), ...(who ? { authSession: session(who) } : {}), ...store }, server: c.server, cookie, refresh });
   const settle = async () => { for (let i = 0; i < 3; i++) await tick(); };
   return {
     ...b, cloud: c, settle,
@@ -219,6 +219,64 @@ const tests = {
     const state = await s.state();
     assert.deepStrictEqual([state.blocks, state.projects], [[], []]);
   },
+  async 'a save refused after an account switch is never resent as the new account'() {
+    const cookie = jwt({ sub: 'user_2', sid: 'sess_2' });
+    const s = start({ blocks: [], cookie });
+    let refused = false;
+    s.cloud.hook = async (call) => {
+      if (refused || call.body?.action !== 'saveBlock') return null;
+      refused = true;
+      await s.local.set({ authSession: session('user_2', cookie), authExpired: false });
+      return { status: 401, body: {} };
+    };
+    const res = await s.send('CONTEXT_SAVE_BLOCK', { title: 'Private', content: 'x', projectId: null });
+    await s.settle();
+    assert.strictEqual(res.ok, false);
+    assert.strictEqual(s.cloud.of('user_2').blocks.length, 0);
+    assert.strictEqual(s.store.authExpired, false); // user_2 is still signed in
+    assert(!JSON.stringify(s.store.promptDb).includes('Private'));
+  },
+  async 'a token renewed for one account is not used for another'() {
+    let release; const gate = new Promise((r) => { release = r; });
+    const s = start({ blocks: [], authSession: session('user_1', expired()), refresh: { userId: 'user_1', sessionId: 'sess_1', apiBase: session().apiBase, refreshToken: 'r1' } });
+    s.cloud.hook = async (call) => {
+      if (!call.url.endsWith('/api/extension/token')) return null;
+      await gate; return { status: call.body.refreshToken === 'r1' ? 401 : 503, body: {} };
+    };
+    const saving = s.send('CONTEXT_SAVE_BLOCK', { title: 'Private', content: 'x', projectId: null });
+    await tick();
+    await s.local.set({ authSession: session('user_2', expired({ sub: 'user_2' })), authExpired: false });
+    s.db.set('current', { userId: 'user_2', sessionId: 'sess_2', apiBase: session().apiBase, refreshToken: 'r2' });
+    release(); await saving; await s.settle();
+    assert.strictEqual(s.cloud.of('user_2').blocks.length, 0);
+    assert.strictEqual(s.db.get('current')?.refreshToken, 'r2'); // the refusal was about user_1's
+  },
+  async 'a refresh, a save and a sign-out at the same time leave nothing behind'() {
+    const s = start({ accounts: { user_1: { projects: [ACME], blocks: [B(1, 'Saved', ACME.id)] } }, blocks: [] });
+    s.cloud.hook = async () => { await tick(); return null; };
+    s.send('GET_CONTEXT', { refresh: 'always' });
+    const saving = s.send('CONTEXT_SAVE_BLOCK', { title: 'Private', content: 'x', projectId: null });
+    await tick(); await s.send('CLEAR_AUTH_SESSION');
+    await saving; await s.settle();
+    const state = await s.state();
+    assert.deepStrictEqual([state.blocks, state.projects], [[], []]);
+    await s.signIn('user_2');
+    assert.deepStrictEqual([(await s.state()).blocks, s.cloud.of('user_2').blocks], [[], []]);
+  },
+  async 'a save whose answer was lost can be repeated without a second copy'() {
+    const s = start({ blocks: [] });
+    const lose = async (payload, type) => {
+      s.cloud.hook = async (call) => { s.cloud.hook = null; await s.cloud.server(call); throw new Error('answer lost'); };
+      assert.strictEqual((await s.send(type, payload)).code, 'OFFLINE');
+      const again = await s.send(type, payload); assert.strictEqual(again.ok, true, again.message);
+      return again.state;
+    };
+    const project = await lose({ id: uuid(7), name: 'Acme' }, 'CONTEXT_SAVE_PROJECT');
+    assert.deepStrictEqual([project.projects.length, project.currentProjectId], [1, uuid(7)]);
+    const block = await lose({ id: uuid(8), title: 'Voice', content: 'x', projectId: uuid(7) }, 'CONTEXT_SAVE_BLOCK');
+    assert.deepStrictEqual(block.blocks.map((b) => [b.id, b.active]), [[uuid(8), true]]);
+    assert.strictEqual(s.cloud.of('user_1').blocks.length, 1);
+  },
   async 'with an expired session a new block is kept for later'() {
     const s = start({ accounts: { user_1: { projects: [ACME], blocks: [] } }, projects: [ACME], blocks: [], authSession: session('user_1', expired()) });
     const res = await s.send('CONTEXT_SAVE_BLOCK', { title: 'Later', content: 'x', projectId: ACME.id });
@@ -230,7 +288,7 @@ const tests = {
   async 'a pending block whose project is gone uploads without one'() {
     const s = start({ blocks: [{ ...B(1, 'Orphan', ACME.id), active: true, pending: true }] });
     const state = await s.refresh();
-    assert.deepStrictEqual(state.blocks.map((b) => [b.title, b.projectId, b.pending]), [['Orphan', null, undefined]]);
+    assert.deepStrictEqual(state.blocks.map((b) => [b.title, b.projectId, b.pending, b.active]), [['Orphan', null, undefined, false]]); // else it would be in use in every project
   },
   async 'flush reports whether everything was saved, and clear removes it all'() {
     const s = start({ blocks: [{ ...B(1, 'Unsaved'), pending: true }] });

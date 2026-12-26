@@ -60,7 +60,7 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
     };
   });
   worker.onStorage((changes) => { page.evaluate((c) => window.__changed(c), JSON.parse(JSON.stringify(changes))).catch(() => {}); });
-  await page.goto('https://ext.test/popup/popup.html');
+  await page.goto('https://ext.test/popup/popup.html', { timeout: 20000 });
   await page.locator('.bottom-nav__item[data-tab="context"]').click();
   await page.waitForTimeout(500);
   return {
@@ -160,6 +160,15 @@ const tests = {
     await p.row('One').getByRole('button', { name: 'Edit' }).click();
     await p.page.fill('#context-body', 'changed'); await p.save();
     assert.strictEqual(p.mine().blocks[0].content, 'changed');
+  }],
+  'a plan without a limit takes a sixth block': [{ account: { projects: [], blocks: [1, 2, 3, 4, 5].map((n) => B(n, `Block ${n}`)) }, tier: 'max', limit: 'unlimited' }, async (p) => {
+    await p.fill('Six', 'x'); await p.save();
+    assert.strictEqual(p.mine().blocks.length, 6);
+  }],
+  'saving again after a lost answer adds no second copy': [{}, async (p) => {
+    p.server.hook = async (call) => { p.server.hook = null; await p.server.server(call); throw new Error('answer lost'); };
+    await p.fill('Voice', 'x'); await p.save(); await p.save();
+    assert.deepStrictEqual([p.mine().blocks.length, await p.rows()], [1, ['Voice']]);
   }],
   'a refresh that fails says so and keeps the blocks': [{ account: three() }, async (p) => {
     p.server.hook = () => ({ status: 503, body: {} });

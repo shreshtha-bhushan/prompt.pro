@@ -1325,6 +1325,9 @@
       .map((name) => [name, document.getElementById(`context-${name}`)])
   );
   let editingBlockId = null;
+  // Made when the form opens, so that saving again after a lost answer can't add a second copy
+  let newBlockId = null;
+  let newProjectId = null;
   let editingProjectId = null; // null while the name form is for a new project
 
   /** Shows the saved copy. With `refresh`, newer data follows through chrome.storage. */
@@ -1360,6 +1363,7 @@
 
   function openProjectForm(project) {
     editingProjectId = project?.id || null;
+    newProjectId = crypto.randomUUID();
     contextEls['project-name'].value = project?.name || '';
     contextEls['project-form'].hidden = false;
     contextEls['project-name'].focus();
@@ -1372,6 +1376,7 @@
 
   function openBlockForm(block) {
     editingBlockId = block?.id || null;
+    newBlockId = crypto.randomUUID();
     contextEls.title.value = block?.title || '';
     contextEls.body.value = block?.content || '';
     contextEls['block-project'].value = (block ? block.projectId : contextState?.currentProjectId) || '';
@@ -1409,7 +1414,7 @@
 
   contextEls['project-form'].addEventListener('submit', async (e) => {
     e.preventDefault();
-    const payload = { name: contextEls['project-name'].value, ...(editingProjectId ? { id: editingProjectId } : {}) };
+    const payload = { id: editingProjectId || newProjectId, name: contextEls['project-name'].value };
     if (!(await contextAction('CONTEXT_SAVE_PROJECT', payload))) return;
     closeProjectForm();
     if (!editingBlockId) contextEls['block-project'].value = contextState.currentProjectId || '';
@@ -1446,7 +1451,7 @@
 
     contextAddBtn.disabled = true; // a second click would add the block twice
     const saved = await contextAction('CONTEXT_SAVE_BLOCK', {
-      ...(editingBlockId ? { id: editingBlockId } : {}),
+      id: editingBlockId || newBlockId,
       title,
       content,
       projectId: contextEls['block-project'].value || null
