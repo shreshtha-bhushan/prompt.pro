@@ -237,7 +237,7 @@ const chatgpt = {
     await p.openForm(); await p.field('prompt').click();
     assert.deepStrictEqual([await p.field('project').isVisible(), await p.field('active').isVisible()], [false, false]);
     await p.save(); await closed(p);
-    assert.deepStrictEqual(p.saves(), [{ type: 'SAVE_LIBRARY_ENTRY', payload: { title: LINES[0], text: REPLY, tags: [] } }]);
+    assert.deepStrictEqual(p.saves(), [{ type: 'SAVE_LIBRARY_ENTRY', payload: { title: LINES[0], text: REPLY, tags: [], forAccount: 'user_1' } }]);
     assert.strictEqual(p.worker.store.promptDb.library[0].text, REPLY);
     assert.strictEqual(await p.toast(), 'Saved to your prompts');
   }],
@@ -347,6 +347,23 @@ const chatgpt = {
     await p.save(); await closed(p);
     assert.strictEqual(await p.toast(), SWITCHED);
     assert.deepStrictEqual(p.saves(), []);
+  }],
+  'a prompt is not saved when the account changes just before it is stored': [{}, async (p) => {
+    await p.openForm(); await p.field('prompt').click();
+    const { send } = p.worker;
+    p.worker.send = (type, ...rest) => {
+      if (type === 'SAVE_LIBRARY_ENTRY') p.worker.store.authSession = session('user_2');
+      return send(type, ...rest);
+    };
+    await p.save(); await closed(p);
+    assert.strictEqual(await p.toast(), SWITCHED);
+    assert(!JSON.stringify(p.worker.store).includes('Launch'));
+  }],
+  'a prompt can be saved signed out': [{ signedIn: false }, async (p) => {
+    await p.openForm(); await p.field('prompt').click(); await p.save(); await closed(p);
+    assert.strictEqual(p.saves()[0].payload.forAccount, null);
+    assert.strictEqual(p.worker.store.promptDb.library[0].owner, null);
+    assert.strictEqual(await p.toast(), 'Saved on this device');
   }],
   'at the limit, the plan message and upgrade link show, and nothing is sent': [{ plan: { tier: 'max', limits: { savedPrompts: 25, contextBlocks: 5 } }, blocks: [1, 2, 3, 4, 5].map((n) => block(n)) }, async (p) => {
     await p.openForm();

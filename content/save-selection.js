@@ -292,7 +292,7 @@
       const title = els.title.value.trim() || RULES.suggestTitle(content);
       const { id, projectId, active, source, account } = mine;
       const answer = prompt
-        ? await ask('SAVE_LIBRARY_ENTRY', { title, text: content, tags: [] })
+        ? await ask('SAVE_LIBRARY_ENTRY', { title, text: content, tags: [], forAccount: account })
         : await ask('CONTEXT_SAVE_BLOCK', { id, title, content, projectId, source, active: !!active, forAccount: account });
       mine.busy = false;
       if (answer?.ok) {

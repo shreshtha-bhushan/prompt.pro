@@ -469,6 +469,59 @@ const tests = {
     await s.settle();
     assert.strictEqual(s.cloud.of('user_2').blocks.length, 0);
   },
+  async 'a prompt made for one account is refused with ACCOUNT_CHANGED once another is signed in, or none is'() {
+    for (const [who, forAccount] of [['user_2', 'user_1'], [null, 'user_1'], ['user_2', null]]) {
+      const s = start({ who, blocks: [] });
+      const res = await s.send('SAVE_LIBRARY_ENTRY', { title: 'Private', text: 'x', tags: [], forAccount });
+      assert.deepStrictEqual([res.ok, res.code, res.message], [false, 'ACCOUNT_CHANGED', "You've switched accounts. Select the text again to save it."]);
+      assert(!JSON.stringify(s.store).includes('Private'));
+    }
+    // The account changes while the save waits for its turn: the check belongs to the save's own job
+    const s = start({ blocks: [] });
+    s.send('CONTEXT_SET_ACTIVE', { id: uuid(1), active: true });
+    const saving = s.send('SAVE_LIBRARY_ENTRY', { title: 'Private', text: 'x', tags: [], forAccount: 'user_1' });
+    s.store.authSession = session('user_2');
+    assert.strictEqual((await saving).code, 'ACCOUNT_CHANGED');
+  },
+  async 'a saved prompt goes when another account signs in, and stays for its own'() {
+    const s = start({ blocks: [] });
+    const titles = () => s.store.promptDb.library.map((l) => l.title);
+    await s.send('SAVE_LIBRARY_ENTRY', { title: 'Mine', text: 'x', tags: [], forAccount: 'user_1' });
+    await s.signOut(); await s.signIn('user_1');
+    assert.deepStrictEqual(titles(), ['Mine']);
+    await s.signOut(); await s.signIn('user_2');
+    assert.deepStrictEqual(titles(), []);
+  },
+  async 'a prompt saved signed out belongs to the next account, and to no later one'() {
+    const s = start({ who: null, blocks: [] });
+    const res = await s.send('SAVE_LIBRARY_ENTRY', { title: 'Note', text: 'x', tags: [], forAccount: null });
+    assert.strictEqual(res.promptDb.library[0].owner, null);
+    await s.signIn('user_1');
+    assert.deepStrictEqual(s.store.promptDb.library.map((l) => [l.title, l.owner]), [['Note', 'user_1']]);
+    await s.signOut(); await s.signIn('user_2');
+    assert.deepStrictEqual(s.store.promptDb.library, []);
+  },
+  async 'prompts from before they named their account are left alone, and the popup can save without naming one'() {
+    const s = start({ promptDb: { ...db([]), library: [{ id: 'lib_1', title: 'Old', text: 'x', tags: [] }] } });
+    const res = await s.send('SAVE_LIBRARY_ENTRY', { title: 'New', text: 'x', tags: [] });
+    assert.deepStrictEqual(plain(res.promptDb.library.map((l) => [l.title, l.owner ?? null])), [['New', 'user_1'], ['Old', null]]);
+    assert(!('owner' in s.store.promptDb.library[1]));
+    await s.signIn('user_2');
+    assert.deepStrictEqual(s.store.promptDb.library.map((l) => l.title), ['Old']);
+  },
+  async 'the result of a merge is not stored for another account'() {
+    const s = start({ who: 'user_2', blocks: [] });
+    const merged = { history: [{ text: 'h' }], library: [{ title: 'Private', text: 'x' }] };
+    assert.strictEqual((await s.send('SAVE_HISTORY_LIBRARY', { ...merged, forAccount: 'user_1' })).code, 'ACCOUNT_CHANGED');
+    assert(!JSON.stringify(s.store).includes('Private'));
+    const res = await s.send('SAVE_HISTORY_LIBRARY', { ...merged, forAccount: 'user_2' });
+    assert.strictEqual(res.promptDb.library[0].owner, 'user_2');
+  },
+  async 'the popup gets no token of another account than it asked for'() {
+    const s = start({ who: 'user_2', blocks: [] });
+    assert.strictEqual((await s.send('GET_AUTH_TOKEN', { forAccount: 'user_1' })).token, null);
+    assert.strictEqual((await s.send('GET_AUTH_TOKEN', { forAccount: 'user_2' })).token, s.store.authSession.token);
+  },
   async 'Upgrade sends no source'() {
     const s = start({ blocks: [] });
     s.cloud.hook = (call) => (call.url.endsWith('/api/upgrade') ? { status: 500, body: {} } : null);

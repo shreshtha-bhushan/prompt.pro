@@ -16,7 +16,7 @@ function bootPopup({ session, tokens, statuses }) {
       storage: { local: { set: (v) => Object.assign(stored, v) } }
     },
     fetch: async (_url, init) => { sent.push(init); const status = statuses.shift(); return { ok: status < 400, status, json: async () => ({ success: true }) }; },
-    updateHeaderForAuth() {}, updateSyncStatus() {}, getActiveApiBase: () => PROD
+    updateHeaderForAuth() {}, updateSyncStatus() {}, getActiveApiBase: () => PROD, AbortSignal
   };
   vm.runInNewContext(`let authSession = ${JSON.stringify(session)}, authExpired = false, promptDb = null;
     const isAuthenticated = () => !!(authSession && authSession.token && !authExpired);
@@ -190,6 +190,12 @@ const tests = {
     assert.strictEqual(await failed.flush(db), false);
     assert.strictEqual(await failed.flush({ history: [], library: [] }), true);
     assert.strictEqual(await bootPopup({ session: null, tokens: [], statuses: [] }).flush(db), false);
+  },
+  async 'sign-out sends no prompt of another account'() {
+    const p = bootPopup({ session: { token: 't', user }, tokens: ['t'], statuses: [200] });
+    const library = [{ title: 'Theirs', owner: 'user_2' }, { title: 'Mine', owner: 'user_1' }, { title: 'Signed out', owner: null }, { title: 'Old' }].map((l) => ({ ...l, text: 'x' }));
+    assert.strictEqual(await p.flush({ history: [], library }), true);
+    assert.deepStrictEqual(JSON.parse(p.sent[0].body).library.map((l) => l.title), ['Mine', 'Signed out', 'Old']);
   },
   async 'an error message can be neither applied nor refined'() {
     const ok = () => ({ rewritten: 'good rewrite', path: 'v4' });

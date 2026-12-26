@@ -9,7 +9,7 @@
  */
 const assert = require('assert'); const fs = require('fs'); const path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
-const { boot } = require('./lib/boot-worker');
+const { boot, tick } = require('./lib/boot-worker');
 const { cloud, session, uuid } = require('./lib/fake-cloud');
 
 const root = path.join(__dirname, '..');
@@ -19,16 +19,17 @@ const BETA = { id: uuid(101), name: 'Beta', createdAt: '2026-01-02T00:00:00Z' };
 const B = (n, title, projectId = null) => ({ id: uuid(n), title, content: `${title} text`, projectId, createdAt: `2026-01-0${n}T00:00:00Z` });
 const three = () => ({ projects: [ACME, BETA], blocks: [B(1, 'Voice', ACME.id), B(2, 'Beta notes', BETA.id), B(3, 'Playbook')] });
 
-async function openPopup(browser, { account = { projects: [], blocks: [] }, signedIn = true, store = {}, tier = 'plus', limit = 50, library = [], holdMerge = false } = {}) {
+async function openPopup(browser, { account = { projects: [], blocks: [] }, signedIn = true, store = {}, tier = 'plus', limit = 50, library = [], holdMerge = false, before = () => {} } = {}) {
   const server = cloud({ user_1: account });
   const plan = { tier, limits: { contextBlocks: limit } };
   const worker = boot({ server: (call) => (call.url.endsWith('/api/entitlement') ? { status: 200, body: plan } : server.server(call)), store: {
     skipLogin: true, entitlementSnapshot: plan,
     ...(signedIn ? { authSession: session('user_1'), lastUserId: 'user_1' } : {}), ...store
   } });
+  await before(worker); // what happens in chats and on the dashboard before the popup opens
   const context = await browser.newContext({ viewport: { width: 400, height: 600 } });
   // The account's saved prompts. `ok` false is no answer at all, `refuse` turns down deletions.
-  const synced = []; const sync = { ok: true, refuse: false, library: structuredClone(library) };
+  const synced = []; const pushed = []; const sync = { ok: true, refuse: false, library: structuredClone(library) };
   let release; const held = new Promise((r) => { release = r; }); let holding = holdMerge;
   const add = ({ title, text }) => sync.library.push({ id: uuid(900 + synced.length + sync.library.length), title, text });
   await context.route('**/*', async (route) => {
@@ -46,6 +47,7 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     const body = route.request().postDataJSON();
     if (body) synced.push(body);
+    if (body?.library) pushed.push([JSON.parse(Buffer.from(route.request().headers().authorization.split('.')[1], 'base64url')).sub, body.library.map((l) => l.title)]);
     if (body?.action !== 'bulkMerge') await sync.wait; // a slow server: set to a promise
     let status = sync.ok ? 200 : 500;
     if (body && status === 200) {
@@ -84,7 +86,7 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
   await page.locator('.bottom-nav__item[data-tab="context"]').click();
   await page.waitForTimeout(500);
   return {
-    page, worker, server, synced, sync, errors, release,
+    page, worker, server, synced, pushed, sync, errors, release,
     saved: () => worker.store.promptDb.library.map((l) => l.title),
     prompts: () => page.getByTitle('Delete saved prompt').evaluateAll((buttons) => buttons.map((b) => b.closest('#library-content > *').querySelector('[class*=title]')?.textContent)),
     deletePrompt: async () => {
@@ -109,6 +111,13 @@ const local = (id = 'lib_1') => ({ store: { promptDb: { historyLimit: 50, histor
 // Without a database of its own the popup seeds an example prompt
 const empty = { store: { promptDb: { historyLimit: 50, history: [], library: [], contextBlocks: [] } } };
 const inAccount = { id: uuid(7), title: 'Greeting', text: 'hi' };
+/** A prompt saved in a chat by whoever is signed in there */
+const saveInChat = async (worker, title) => {
+  const { state } = await worker.send('GET_CONTEXT', {});
+  assert.strictEqual((await worker.send('SAVE_LIBRARY_ENTRY', { title, text: `${title} text`, tags: [], forAccount: state.accountId })).ok, true);
+};
+const dashboardSignOut = (worker) => worker.send('CLEAR_AUTH_SESSION');
+const dashboardSignIn = async (worker, id) => { await worker.local.set({ authSession: session(id) }); await tick(); };
 const deletions = (p) => p.synced.filter((b) => /^delete/.test(b.action));
 const stall = (p) => { let answer; p.sync.wait = new Promise((r) => { answer = r; }); return () => answer(); };
 const delButton = async (p) => {
@@ -192,6 +201,41 @@ const tests = {
     p.release(); await p.page.waitForTimeout(800);
     assert.match(await p.text('.popup-toast'), /Couldn't delete/);
     assert.strictEqual(p.sync.library.length, 1);
+  }],
+  'a prompt saved in a chat never reaches the next account, though the popup was never opened': [{ store: { ...empty.store, lastUserId: undefined }, before: async (w) => {
+    await saveInChat(w, 'Private'); await dashboardSignOut(w); await dashboardSignIn(w, 'user_2');
+  } }, async (p) => {
+    assert.deepStrictEqual([p.pushed, p.saved(), await p.prompts()], [[], [], []]);
+  }],
+  'a prompt saved in a chat survives the first merge of its own account': [{ ...empty, before: async (w) => {
+    await dashboardSignOut(w); await dashboardSignIn(w, 'user_2'); await saveInChat(w, 'Mine');
+  } }, async (p) => {
+    assert.deepStrictEqual([p.pushed, p.saved(), await p.prompts()], [[['user_2', ['Mine']]], ['Mine'], ['Mine']]);
+  }],
+  'that first merge still removes the last account\'s older prompts': [{ ...local(), before: async (w) => {
+    await dashboardSignOut(w); await dashboardSignIn(w, 'user_2'); await saveInChat(w, 'Mine');
+  } }, async (p) => {
+    assert.deepStrictEqual([p.pushed, p.saved()], [[['user_2', ['Mine']]], ['Mine']]);
+  }],
+  'a prompt saved signed out goes to whoever signs in next': [{ ...empty, before: async (w) => {
+    await dashboardSignOut(w); await saveInChat(w, 'Signed out'); await dashboardSignIn(w, 'user_2');
+  } }, async (p) => {
+    assert.deepStrictEqual([p.pushed, p.saved()], [[['user_2', ['Signed out']]], ['Signed out']]);
+  }],
+  'a merge under way when another account signs in sends and keeps nothing of the first': [{ ...local(), holdMerge: true }, async (p) => {
+    await dashboardSignIn(p.worker, 'user_2'); await saveInChat(p.worker, 'Mine'); await p.page.waitForTimeout(300);
+    p.release(); await p.page.waitForTimeout(1200);
+    assert.deepStrictEqual([p.pushed, p.saved(), p.worker.store.lastUserId], [[['user_2', ['Mine']]], ['Mine'], 'user_2']);
+  }],
+  'a prompt saved while a merge is running is kept': [{ ...local(), before: (w) => {
+    const { send } = w; // the popup's last step is to store the merged list
+    w.send = async (type, payload, sender) => {
+      if (type === 'GET_AUTH_TOKEN' && !w.saved && ++w.tokens > 1) { w.saved = true; await saveInChat({ send }, 'Mine'); await tick(); }
+      return send(type, payload, sender);
+    };
+    w.tokens = 0;
+  } }, async (p) => {
+    assert.deepStrictEqual(p.saved().sort(), ['Greeting', 'Mine']);
   }],
   'the project menu shows that project, then All projects': [{ account: three() }, async (p) => {
     assert.deepStrictEqual(await p.rows(), ['Playbook']);

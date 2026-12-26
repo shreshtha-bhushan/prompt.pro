@@ -854,10 +854,10 @@ const PromptDatabase = {
     });
   },
 
-  saveToLibrary(title, text, tags = []) {
-    return this.update((db) => {
+  saveToLibrary({ title, text, tags = [], forAccount }) {
+    return updatePrompts(forAccount, (db, owner) => {
       db.library = [
-        { id: `lib_${Date.now()}`, title: String(title || '').trim() || 'Untitled', text: String(text || ''), tags: Array.isArray(tags) ? tags : [] },
+        { id: `lib_${Date.now()}`, title: String(title || '').trim() || 'Untitled', text: String(text || ''), tags: Array.isArray(tags) ? tags : [], owner },
         ...(db.library || [])
       ];
     });
@@ -871,11 +871,14 @@ const PromptDatabase = {
     return this.update((db) => { db.history = []; });
   },
 
-  /** For the popup's merge with the account. Its copy of the context blocks may be old, so it is ignored. */
-  saveHistoryAndLibrary({ history, library }) {
-    return this.update((db) => {
+  /**
+   * For the popup's merge with the account. Its copy of the context blocks may be old, so it is ignored.
+   * With `forAccount`, the prompts are that account's.
+   */
+  saveHistoryAndLibrary({ history, library, forAccount }) {
+    return updatePrompts(forAccount, (db, owner) => {
       if (Array.isArray(history)) db.history = history;
-      if (Array.isArray(library)) db.library = library;
+      if (Array.isArray(library)) db.library = forAccount ? library.map((l) => ({ ...l, owner })) : library;
     });
   }
 };
@@ -1305,6 +1308,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 //          projects, currentProjectId
 //          contextMeta { ownerId, checkedAt, failed }  whose data this is, and the last refresh
 //          parkedContext { ownerId, blocks }  unsaved blocks of an account that signed out
+//          promptDb.library [{ …, owner? }]  the account that saved the prompt, null when signed out.
+//          Prompts from before this have no owner: the popup's merge decides by lastUserId.
 // ═══════════════════════════════════════════════════════════════
 
 const CONTEXT_STALE_MS = 60 * 1000;
@@ -1394,6 +1399,13 @@ function applyOwner(s) {
     if (s.parkedContext.ownerId === userId) blocks = [...s.parkedContext.blocks, ...blocks];
     s.parkedContext = null;
   }
+  // The popup sends saved prompts to the account later, so none may be left for another one.
+  // Those saved signed out go to whoever signs in, as the blocks do.
+  if (userId) {
+    s.promptDb.library = (s.promptDb.library || [])
+      .filter((l) => !l.owner || l.owner === userId)
+      .map((l) => (l.owner === null ? { ...l, owner: userId } : l));
+  }
   // Signed out there is no server copy to match old blocks with
   if (!userId) blocks = blocks.map(adoptOldBlock).filter(Boolean);
 
@@ -1435,6 +1447,21 @@ function withContext(change = () => {}) {
       }
     };
   });
+}
+
+/**
+ * Changes history and saved prompts. `forAccount` is the account the change was made for, null when
+ * signed out; it is checked in the same job as the write. Without it, any account will do.
+ */
+async function updatePrompts(forAccount, change) {
+  let promptDb;
+  const res = await withContext((s) => {
+    const owner = s.contextMeta.ownerId;
+    if (forAccount !== undefined && forAccount !== owner) return contextError('ACCOUNT_CHANGED');
+    change(s.promptDb, owner);
+    promptDb = s.promptDb;
+  });
+  return res.ok ? { ok: true, promptDb } : res;
 }
 
 /** Calls the context route as `userId`. Resolves to { data } or { code }. */
@@ -1721,7 +1748,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   /**
    * GET_AUTH_TOKEN — A working session token for the popup, or null when the user has
-   * to sign in. `rejected` is a token the server just refused.
+   * to sign in. `rejected` is a token the server just refused. With `forAccount`, never
+   * the token of another account.
    */
   if (message.type === 'GET_AUTH_TOKEN') {
     // Content scripts run inside chat sites and never need the token
@@ -1729,8 +1757,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ token: null });
       return false;
     }
-    const rejected = message.payload?.rejected || null;
+    const { rejected = null, forAccount } = message.payload || {};
     chrome.storage.local.get(['authSession'], async ({ authSession: session }) => {
+      if (forAccount !== undefined && session?.user?.id !== forAccount) {
+        sendResponse({ token: null });
+        return;
+      }
       const apiBase = safeApiBase(session?.apiBase);
       const token = rejected
         ? await getNewToken(session, apiBase, rejected)
@@ -2268,7 +2300,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'SAVE_HISTORY_LIBRARY') {
     PromptDatabase.saveHistoryAndLibrary(message.payload || {})
-      .then((db) => sendResponse({ ok: true, promptDb: db }))
+      .then(sendResponse)
       .catch((e) => sendResponse({ error: e.message }));
     return true;
   }
@@ -2296,9 +2328,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'SAVE_LIBRARY_ENTRY') {
-    const { title, text, tags } = message.payload || {};
-    PromptDatabase.saveToLibrary(title, text, tags)
-      .then((db) => sendResponse({ ok: true, promptDb: db }))
+    PromptDatabase.saveToLibrary(message.payload || {})
+      .then(sendResponse)
       .catch((e) => sendResponse({ error: e.message }));
     return true;
   }
