@@ -181,31 +181,39 @@
   // Shadow DOM Traverser
   // ═══════════════════════════════════════════════════════════
 
-  function shadowQuery(root, selector) {
+  function shadowQuery(root, selector, roots) {
     try {
       const direct = root.querySelector?.(selector);
       if (direct) return direct;
     } catch { /* invalid selector in this context */ }
-    return _walk(root, selector);
-  }
-
-  function _walk(node, selector) {
-    if (node.id === 'promptpro-host') return null; // our own panel is never part of the site
-    if (node.shadowRoot) {
+    for (const shadow of roots || findShadowRoots(root)) {
       try {
-        const found = node.shadowRoot.querySelector(selector);
+        const found = shadow.querySelector(selector);
         if (found) return found;
       } catch { /* */ }
-      for (const child of node.shadowRoot.children) {
-        const deep = _walk(child, selector);
-        if (deep) return deep;
-      }
-    }
-    for (const child of node.children || []) {
-      const deep = _walk(child, selector);
-      if (deep) return deep;
     }
     return null;
+  }
+
+  /**
+   * Open shadow roots under a node, outer ones first. A flat scan, because this looks at
+   * every element of the page: a long chat has tens of thousands.
+   */
+  function findShadowRoots(node, found = []) {
+    if (node.id === 'promptpro-host') return found; // our own panel is never part of the site
+    if (node.shadowRoot) {
+      found.push(node.shadowRoot);
+      findShadowRoots(node.shadowRoot, found);
+    }
+    const all = node.getElementsByTagName ? node.getElementsByTagName('*') : node.querySelectorAll('*');
+    for (let i = 0, n = all.length; i < n; i++) {
+      const shadow = all[i].shadowRoot;
+      if (shadow && all[i].id !== 'promptpro-host') {
+        found.push(shadow);
+        findShadowRoots(shadow, found);
+      }
+    }
+    return found;
   }
 
   /**
@@ -532,8 +540,10 @@
     }
 
     _query(selectorChain) {
+      let roots = null;
       for (const sel of selectorChain) {
-        const el = shadowQuery(document, sel);
+        const direct = shadowQuery(document, sel, []);
+        const el = direct || shadowQuery(document, sel, roots ||= findShadowRoots(document));
         if (el) return el;
       }
       return null;
