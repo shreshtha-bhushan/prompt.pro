@@ -1,18 +1,35 @@
 "use client"
-import { useAuth, useUser } from "@clerk/nextjs"
+import { useAuth, useClerk, useUser } from "@clerk/nextjs"
 import { useEffect } from "react"
 
+function postSignOut() {
+  window.postMessage({ type: "PROMPT_PRO_SYNC_SIGNOUT" }, window.location.origin)
+}
+
 export function ExtensionSync() {
+  const clerk = useClerk()
   const { getToken, isLoaded: isAuthLoaded } = useAuth()
   const { user, isLoaded: isUserLoaded } = useUser()
 
+  // Clerk ends the session, loads the next page, and only then reports that there is no
+  // user. If that page is slow or the tab is closed, the extension would stay signed in.
+  useEffect(() => {
+    let hadSession = false
+    return clerk.addListener(({ client }) => {
+      const hasSession = !!client?.signedInSessions.length
+      if (hadSession && !hasSession) postSignOut()
+      hadSession = hasSession
+    })
+  }, [clerk])
+
   useEffect(() => {
     let intervalId: NodeJS.Timeout;
+    let stopped = false;
 
     if (!isAuthLoaded || !isUserLoaded) return;
 
     if (!user) {
-      window.postMessage({ type: "PROMPT_PRO_SYNC_SIGNOUT" }, window.location.origin)
+      postSignOut()
       return
     }
 
@@ -20,7 +37,8 @@ export function ExtensionSync() {
       try {
         // Use standard Clerk token since the extension calls our Next.js API
         const token = await getToken()
-        if (token) {
+        // The user may have signed out while we waited
+        if (token && !stopped) {
           window.postMessage({
             type: "PROMPT_PRO_SYNC_TOKEN",
             payload: {
@@ -48,6 +66,7 @@ export function ExtensionSync() {
     intervalId = setInterval(syncToken, 2000)
 
     return () => {
+      stopped = true
       if (intervalId) clearInterval(intervalId)
     }
   }, [user, getToken])
