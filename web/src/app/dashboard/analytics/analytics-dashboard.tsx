@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useState, useEffect, useCallback } from "react"
+import { takeServerAnswer } from "@/lib/server-answer"
 import {
   AreaChart,
   Area,
@@ -110,7 +111,14 @@ const DATE_RANGES = [
   { id: "1y", label: "1 Year" },
 ]
 
-export function AnalyticsDashboard({ initialRange = "30d" }: { initialRange?: string }) {
+export function AnalyticsDashboard({
+  initialRange = "30d",
+  initial,
+}: {
+  initialRange?: string
+  /** The figures for initialRange, started by the server */
+  initial?: Promise<AnalyticsData | null>
+}) {
   const [range, setRange] = useState(initialRange)
   const [data, setData] = useState<AnalyticsData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -120,6 +128,13 @@ export function AnalyticsDashboard({ initialRange = "30d" }: { initialRange?: st
     setLoading(true)
     setError(null)
     try {
+      // Only for the first load: a refresh or another range asks again
+      const first = await takeServerAnswer(initial)
+      if (first) {
+        setData(first)
+        return
+      }
+
       const res = await fetch(`/api/analytics?range=${selectedRange}`)
       if (!res.ok) {
         throw new Error(`Failed to load analytics (${res.status})`)
@@ -132,7 +147,7 @@ export function AnalyticsDashboard({ initialRange = "30d" }: { initialRange?: st
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [initial])
 
   useEffect(() => {
     fetchAnalytics(range)
