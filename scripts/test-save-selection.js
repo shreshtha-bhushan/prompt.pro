@@ -90,6 +90,13 @@ async function open(browser, site, { projects = [ACME, BETA], blocks = [], curre
   return p;
 }
 
+/** Escape closes the form, and the page's own listeners never hear of it */
+const escapeWorks = async (p) => {
+  await p.page.evaluate(() => document.addEventListener('keydown', (e) => { (window.__keys ||= []).push(e.key); }));
+  await p.page.keyboard.press('Escape');
+  assert.strictEqual(await p.form.isVisible(), false);
+  assert.strictEqual(await p.page.evaluate(() => window.__keys), undefined);
+};
 const closed = (p) => p.form.waitFor({ state: 'hidden' });
 const inside = async (p, locator) => {
   const b = await locator.boundingBox(); const { width, height } = p.page.viewportSize();
@@ -155,7 +162,7 @@ const everywhere = {
       const box = document.querySelector('#c [contenteditable="true"]');
       window.addEventListener('keydown', () => box.focus(), true);
       document.addEventListener('keyup', () => setTimeout(() => box.focus(), 0), true); // and once more, late
-      for (const type of ['keydown', 'keypress', 'input', 'paste', 'copy', 'cut']) document.addEventListener(type, () => { (window.__leaked ||= []).push(type); });
+      for (const type of ['keydown', 'keypress', 'input', 'paste', 'copy', 'cut', 'compositionstart', 'compositionupdate', 'compositionend']) document.addEventListener(type, () => { (window.__leaked ||= []).push(type); });
     });
     await p.field('title').click(); await p.page.keyboard.press('Control+A');
     await p.page.keyboard.type('Big \\ news'); await p.page.waitForTimeout(100);
@@ -164,6 +171,12 @@ const everywhere = {
     await p.page.keyboard.press('Enter'); await p.page.keyboard.press('Control+V');
     await p.page.waitForTimeout(100);
     assert.strictEqual(await p.field('title').inputValue(), 'Big \\ news');
+    await p.field('title').click(); await p.page.keyboard.press('End');
+    await p.page.waitForTimeout(100); // the late focus theft would end the composition
+    const cdp = await p.page.context().newCDPSession(p.page); // typing Japanese, for example
+    await cdp.send('Input.imeSetComposition', { text: '\u306b\u307b', selectionStart: 2, selectionEnd: 2 });
+    await cdp.send('Input.insertText', { text: '\u65e5\u672c' });
+    assert.strictEqual(await p.field('title').inputValue(), 'Big \\ news\u65e5\u672c');
     assert.strictEqual(await p.field('text').inputValue(), `${REPLY}\nBig \\ news`);
     assert.strictEqual(await p.text(), '');
     assert.strictEqual(await p.page.evaluate(() => window.__leaked), undefined);
@@ -255,8 +268,16 @@ const chatgpt = {
     assert.strictEqual(await p.field('save').isDisabled(), true);
     assert.deepStrictEqual(p.server.of('user_1').blocks, []);
     assert(!(await p.field('project').innerText()).includes('Acme Co'));
+    assert.strictEqual(await p.focused(), 'project');
     await p.pick('Beta'); await p.save(); await closed(p);
     assert.deepStrictEqual(p.server.of('user_1').blocks.map((b) => b.projectId), [BETA.id]);
+  }],
+  'Escape still closes the form after PROJECT_GONE': [{}, async (p) => {
+    await p.openForm(); p.server.of('user_1').projects.shift();
+    await p.field('save').focus(); await p.page.keyboard.press('Enter');
+    await p.form.getByText('That project no longer exists. Choose another.').waitFor();
+    await p.page.waitForTimeout(200);
+    await escapeWorks(p);
   }],
   'a project deleted while the form is open is not replaced by "All projects"': [{}, async (p) => {
     await p.openForm();
@@ -323,6 +344,8 @@ const chatgpt = {
     await p.save();
     assert.match(await p.form.innerText(), /You've used all 5 context blocks on Free\./);
     assert.deepStrictEqual(p.saves(), []);
+    assert.strictEqual(await p.focused(), 'upgrade');
+    await escapeWorks(p);
   }],
   '4,001 characters shows the Upgrade note; 20,001 disables Save': [{}, async (p) => {
     await p.openForm();
@@ -446,6 +469,23 @@ const chatgpt = {
     await p.select();
     const b = await p.button.boundingBox();
     assert(b.y + b.height <= top, `${JSON.stringify(b)} covers the message box at ${top}`);
+  }],
+  'the button stays off the message box when the text scrolls behind it': [{ change: (h) => chatPage('left:320px;width:640px')(h).replace('<main>', '<main style="height:2000px">').replace('top:80px', 'top:700px').replace('id="c"', 'id="c" style="position:fixed;bottom:20px;left:300px;margin:0;background:#fff"') }, async (p) => {
+    // The page hears of a scroll when it next draws
+    const scroll = (y) => p.page.evaluate((to) => { window.scrollTo(0, to); return new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); }); }, y);
+    await scroll(300); await p.select();
+    assert.strictEqual(await p.button.isVisible(), true);
+    const { y: top } = await p.page.locator('#c').boundingBox();
+    let seen = 0; let behind = 0;
+    for (let y = 300; y >= 0; y -= 12) {
+      await scroll(y);
+      const b = await p.button.boundingBox();
+      const end = await p.page.locator('#reply p').last().boundingBox();
+      if (b) { seen++; if (end.y > top) behind++; assert(b.y >= 8 && b.y + b.height <= top, `at ${y}: ${b.y} covers the box at ${top}`); }
+    }
+    assert(seen > 5 && behind > 0, `${seen} ${behind}`); // clamped above the box while the text still shows
+    assert.strictEqual(await p.button.isVisible(), false); // all of the text is behind the box or lower
+    await scroll(300); assert.strictEqual(await p.button.isVisible(), true);
   }],
 };
 

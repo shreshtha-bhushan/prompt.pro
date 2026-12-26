@@ -161,10 +161,11 @@
     function placeButton() {
       const end = picked?.end.getBoundingClientRect();
       const all = picked?.range.getBoundingClientRect();
-      button.hidden = !picked || all.bottom < 0 || all.top > window.innerHeight;
+      const box = picked && getInput()?.getBoundingClientRect();
+      // The text can scroll behind the message box: the button stays above it, or goes with the text
+      const floor = box?.height && box.bottom > 0 ? Math.min(box.top - GAP * 2, window.innerHeight) : window.innerHeight;
+      button.hidden = !picked || all.bottom < 0 || all.top > floor || floor < BUTTON_HEIGHT + GAP * 2;
       if (button.hidden) return;
-      const box = getInput()?.getBoundingClientRect();
-      const floor = box?.height && box.top > end.top ? Math.min(box.top - GAP * 2, window.innerHeight) : window.innerHeight;
       let top = end.bottom + GAP;
       if (top + BUTTON_HEIGHT + GAP > floor) top = Math.min(end.top - GAP, floor - GAP) - BUTTON_HEIGHT;
       button.style.top = `${Math.max(GAP, top)}px`;
@@ -219,6 +220,7 @@
     /** Draws everything but the title and text, which the user may be typing in. */
     function update() {
       if (!form || panel.hidden) return;
+      const focused = focusedHere();
       const prompt = isPrompt();
       const size = text().length;
       const limit = limitProblem();
@@ -245,6 +247,11 @@
       els.save.setAttribute('aria-disabled', String(!!form.busy)); // disabled would drop the focus
       els.title.readOnly = els.text.readOnly = !!form.busy;
       placeForm();
+      // What had the focus may be disabled or hidden now. Lost focus would send keys to the page.
+      if (panel.contains(focused) && (focused.disabled || !focused.getClientRects().length)) {
+        const next = limit ? els.upgrade : chosen === undefined ? els.project : panel;
+        (next.getClientRects().length ? next : panel).focus();
+      }
     }
 
     function placeForm() {
@@ -368,7 +375,7 @@
       if (form && !root.contains(e.relatedTarget) && Date.now() - typedAt < 500) e.composedPath()[0].focus();
     });
     // Keep the site's own shortcuts, paste handling and "click outside" rules away from us
-    for (const type of ['keydown', 'keyup', 'keypress', 'beforeinput', 'input', 'copy', 'cut', 'paste', 'pointerdown', 'mousedown', 'mouseup', 'click']) {
+    for (const type of ['keydown', 'keyup', 'keypress', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend', 'copy', 'cut', 'paste', 'pointerdown', 'mousedown', 'mouseup', 'click']) {
       root.addEventListener(type, (e) => e.stopPropagation());
     }
 
