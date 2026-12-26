@@ -154,6 +154,7 @@
     panel.id = 'promptpro-picker';
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', 'Projects and context');
+    panel.tabIndex = -1;
     panel.hidden = true;
 
     const project = () => state?.projects.find((p) => p.id === state.currentProjectId) || null;
@@ -384,14 +385,14 @@
       panel.style.maxHeight = `${Math.max(160, Math.min(460, up ? above : below))}px`;
     }
 
-    function show() {
+    function show(byKeyboard) {
       onOpen();
       if (!panel.isConnected) panelRoot().append(panel);
       open = true;
       panel.classList.toggle('promptpro-picker--light', !isDark(getInput()));
       panel.hidden = false;
       render();
-      panel.querySelector('[data-key]')?.focus();
+      (byKeyboard && panel.querySelector('[data-key]') || panel).focus();
       load('GET_CONTEXT', { refresh: 'stale' });
     }
 
@@ -405,7 +406,7 @@
     button.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (open) close(); else show();
+      if (open) close(); else show(e.detail === 0); // a key press clicks without a mouse
     });
     // Keep the site's own shortcuts and "click outside" rules away from the panel
     for (const type of ['keydown', 'keyup', 'keypress', 'input', 'pointerdown', 'mousedown', 'mouseup', 'click']) {

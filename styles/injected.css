@@ -1337,11 +1337,12 @@ html.light .promptpro-btn:hover,
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-shrink: 0;
   height: 32px;
-  max-width: 190px;
-  padding: 0 10px;
+  max-width: 192px;
+  margin-right: 4px;
+  padding: 0 12px;
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
   border-radius: 16px;
   color: inherit;
@@ -1372,8 +1373,8 @@ html.light .promptpro-btn:hover,
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: 12px;
+  padding: 16px;
   background: var(--pp-menu-bg);
   backdrop-filter: blur(28px) saturate(190%);
   -webkit-backdrop-filter: blur(28px) saturate(190%);
@@ -1392,6 +1393,16 @@ html.light .promptpro-btn:hover,
 
 .promptpro-picker--light { color-scheme: light; }
 .promptpro-picker[hidden] { display: none; }
+.promptpro-picker:focus { outline: none; }
+
+/* Opens with the backslash menu's motion */
+@media (prefers-reduced-motion: no-preference) {
+  .promptpro-picker { animation: promptpro-picker-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .promptpro-container .promptpro-picker-btn { transition: background 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+@keyframes promptpro-picker-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+}
 
 .promptpro-picker__project {
   display: flex;
@@ -1417,7 +1428,7 @@ html.light .promptpro-btn:hover,
 .promptpro-picker__list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -1464,8 +1475,8 @@ html.light .promptpro-btn:hover,
 
 .promptpro-picker__block input {
   flex: none;
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   margin: 0 0 0 2px;
   accent-color: var(--pp-menu-title);
 }
@@ -1474,7 +1485,7 @@ html.light .promptpro-btn:hover,
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding-top: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--pp-menu-border);
 }
 
@@ -1487,7 +1498,7 @@ html.light .promptpro-btn:hover,
 
 .promptpro-picker__attach {
   height: 32px;
-  padding: 0 14px;
+  padding: 0 16px;
   background: var(--pp-menu-title);
   border: 0;
   border-radius: 8px;
@@ -1517,7 +1528,7 @@ html.light .promptpro-btn:hover,
 
 /* What Upgrade used, in the Rewrite Preview */
 .promptpro-context-used {
-  padding: 8px 16px 0;
+  padding: 0 0 8px;
   font-size: 12px;
   line-height: 18px;
   color: rgba(255, 255, 255, 0.68);

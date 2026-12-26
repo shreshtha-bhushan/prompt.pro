@@ -269,6 +269,14 @@ const chatgpt = {
     const titles = await p.page.locator('.promptpro-slash-menu__item-title').allInnerTexts();
     assert.deepStrictEqual(titles.sort(), ['About me', 'Brand voice', 'Decisions so far', 'Newsletter playbook']);
   }],
+  'a mouse click opens the panel without a focus ring, and Tab still starts at the project': [{}, async (p) => {
+    await p.openPanel();
+    const inPanel = (fn) => p.page.evaluate(`(${fn})(document.getElementById('promptpro-host').shadowRoot)`);
+    assert.strictEqual(await inPanel((r) => r.activeElement?.id), 'promptpro-picker'); // focus is in the panel
+    assert.strictEqual(await inPanel((r) => getComputedStyle(r.activeElement).outlineStyle), 'none');
+    await p.page.keyboard.press('Tab');
+    assert.strictEqual(await inPanel((r) => r.activeElement?.dataset.key), 'project');
+  }],
   'Tab, Space, Enter and Escape work in the panel': [{}, async (p) => {
     const focus = () => p.page.evaluate(() => document.getElementById('promptpro-host').shadowRoot.activeElement?.dataset.key);
     await p.button.focus(); await p.page.keyboard.press('Enter'); await p.panel.waitFor({ state: 'visible' });

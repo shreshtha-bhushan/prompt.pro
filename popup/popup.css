@@ -1481,11 +1481,11 @@ textarea:focus-visible,
 }
 
 .popup__context-note--error {
-  color: #ff6961;
+  color: #ff453a;
 }
 
 .popup__context-group {
-  margin: 14px 0 8px;
+  margin: 16px 0 8px;
   font-size: 12px;
   color: #8E8E93;
 }
@@ -1496,14 +1496,24 @@ textarea:focus-visible,
   overflow-wrap: anywhere;
 }
 
+#tab-context .popup__pane-header .popup__section-title {
+  margin-bottom: 0;
+}
+
 .popup__context-link {
   padding: 4px;
   border: none;
   background: none;
-  color: #0a84ff;
+  color: var(--text-secondary);
   font: inherit;
   font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.popup__context-header input {
+  accent-color: var(--accent-green);
 }
 
 .popup__context-header label {

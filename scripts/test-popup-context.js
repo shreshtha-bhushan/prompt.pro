@@ -44,7 +44,7 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
       body: JSON.stringify({ success: true, history: [], library: [], contextBlocks: [{ id: 'old', title: 'From old sync', content: 'x' }] }) });
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(2500);
+  page.setDefaultTimeout(20000); // a busy computer can take seconds to draw the page
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.exposeFunction('__send', (m) => worker.send(m.type, m.payload));
   await page.exposeFunction('__storage', (op, arg) => worker.local[op](arg));

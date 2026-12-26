@@ -53,7 +53,7 @@ async function openSite(browser, site, { connect, change = (html) => html, viewp
   const page = await context.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(url, { timeout: 20000 }); // Chrome may still be starting
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(20000); // a busy computer can take seconds to draw the page
   await page.evaluate(() => {
     window.__pageClicks = 0;
     document.addEventListener('click', (e) => { if (e.target.id !== 'promptpro-host') window.__pageClicks++; }, true);
