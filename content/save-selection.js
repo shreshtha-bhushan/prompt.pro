@@ -48,7 +48,7 @@
    */
   function start({ siteId, getInput, getBox, panelRoot, toast, isDark, onOpen = () => {} }) {
     let picked = null; // the selection beside the button: { text, url, range, end, byKeyboard }
-    let form = null; // the open form: { id, account, source, projectId, active, problem, busy, … }
+    let form = null; // the open form: { id, account, source, projectId, active, problem, busy, planAsked, … }
     let state = null; // the worker's last answer to GET_CONTEXT
     let plan = null;
     let promptCount = 0;
@@ -220,9 +220,21 @@
       const kind = isPrompt() ? 'savedPrompts' : 'contextBlocks';
       // After a lost answer this block may already be there
       const count = isPrompt() ? promptCount : (state?.blocks || []).filter((b) => b.id !== form.id).length;
+      // An ended session leaves no plan here to go by. The save waits on this device.
+      if (state?.accountId && !state.signedIn) return '';
       if (!state || !RULES.isLimitReached(plan?.limits, kind, count)) return '';
       const name = (plan?.limits && PLANS[plan.tier]) || PLANS.free;
       return `You've used all ${RULES.limitOf(plan?.limits, kind)} ${isPrompt() ? 'saved prompts' : 'context blocks'} on ${name}.`;
+    }
+
+    /**
+     * The stored plan can be older than an upgrade, or than the limits. The answer arrives through
+     * storage. Asked once, and again when the user comes back to the page, maybe from upgrading.
+     */
+    function checkPlan(limit) {
+      if (form.planAsked || !state?.signedIn || (plan?.limits && !limit)) return;
+      form.planAsked = true;
+      ask('REFRESH_ENTITLEMENT');
     }
 
     const canSave = () => !!text() && text().length <= MAX_TEXT && !limitProblem() && (isPrompt() || !state || form.projectId !== undefined);
@@ -234,6 +246,7 @@
       const prompt = isPrompt();
       const size = text().length;
       const limit = limitProblem();
+      checkPlan(limit);
       const tooLong = size > MAX_TEXT ? `${prompt ? 'Prompts' : 'Context'} can be up to 20,000 characters.` : '';
       const chosen = form.projectId;
       const problem = limit || tooLong || (state && !prompt && chosen === undefined ? GONE : form.problem);
@@ -419,6 +432,11 @@
     window.addEventListener('resize', () => {
       if (form && !panel.hidden) placeForm();
       else if (picked) placeButton();
+    });
+    window.addEventListener('focus', () => {
+      if (!form) return;
+      form.planAsked = false;
+      update();
     });
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === 'local' && (form || picked) && ['promptDb', 'projects', 'contextMeta', 'authSession', 'authExpired', 'entitlementSnapshot'].some((k) => k in changes)) load();

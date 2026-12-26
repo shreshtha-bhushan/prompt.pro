@@ -9,7 +9,7 @@
  * Set CHROME_PATH if Chrome is not in a standard location.
  */
 const assert = require('assert');
-const { boot } = require('./lib/boot-worker');
+const { boot, expired } = require('./lib/boot-worker');
 const { cloud, session, uuid, UUID } = require('./lib/fake-cloud');
 const { sites, launch, openSite, connectWorker } = require('./lib/open-site');
 
@@ -18,6 +18,8 @@ const BETA = { id: uuid(101), name: 'Beta', createdAt: '2026-01-02T00:00:00Z' };
 const block = (n, projectId = null) => ({ id: uuid(n), title: `Note ${n}`, content: `Text ${n}`, projectId, active: true, createdAt: `2026-01-0${n}T00:00:00Z` });
 const UNLIMITED = { tier: 'max', limits: { savedPrompts: 'unlimited', contextBlocks: 'unlimited' } };
 const FREE = { tier: 'free', limits: { savedPrompts: 25, contextBlocks: 5 } };
+const PLUS = { tier: 'plus', limits: { savedPrompts: 250, contextBlocks: 50 } };
+const six = [1, 2, 3, 4, 5, 6].map((n) => block(n));
 
 const LINES = ['Launch is in March.', 'No discounts before then.'];
 const REPLY = LINES.join('\n\n');
@@ -38,16 +40,19 @@ const chatPage = (at) => (html) => html.replace('<main>', `<main><div style="pos
   <a href="#after" id="after">After</a>
   <p id="nine">123456789</p><textarea id="edit" style="width:300px;height:40px">An older message of the user</textarea></div>`);
 
-async function open(browser, site, { projects = [ACME, BETA], blocks = [], current = ACME.id, signedIn = true, plan = UNLIMITED, library = [], at = 'left:320px;width:640px', ...options } = {}) {
+async function open(browser, site, { projects = [ACME, BETA], blocks = [], current = ACME.id, signedIn = true, plan = UNLIMITED, library = [], store = {}, at = 'left:320px;width:640px', ...options } = {}) {
   const server = cloud({ user_1: { projects, blocks: blocks.map(({ active, ...b }) => b) } });
+  server.plan = plan; // what the account has now; the device may still hold an older one
+  const entitlement = () => (server.plan ? { status: 200, body: server.plan } : { status: 500, body: {} });
   const worker = boot({
-    server: (call) => server.server(call),
+    server: (call) => (call.url.endsWith('/api/entitlement') ? entitlement() : server.server(call)),
     store: {
       projects: signedIn ? projects : [], currentProjectId: signedIn ? current : null,
       promptDb: { history: [], library, historyLimit: 50, contextBlocks: blocks },
       contextMeta: { ownerId: signedIn ? 'user_1' : null, checkedAt: Date.now(), failed: false },
       ...(plan ? { entitlementSnapshot: plan } : {}),
       ...(signedIn ? { authSession: session('user_1'), lastUserId: 'user_1' } : {}),
+      ...store,
     },
   });
   const sent = [];
@@ -62,6 +67,7 @@ async function open(browser, site, { projects = [ACME, BETA], blocks = [], curre
   const field = (name) => form.locator(`[data-key="${name}"]`);
   const p = {
     ...ui, worker, server, sent, button, form, field,
+    planRequests: () => sent.filter((m) => m.type === 'REFRESH_ENTITLEMENT').length,
     saves: () => sent.filter((m) => ['CONTEXT_SAVE_BLOCK', 'SAVE_LIBRARY_ENTRY'].includes(m.type)),
     /** Drags the mouse over the text of an element, as a user does */
     select: async (selector = '#reply') => {
@@ -365,9 +371,9 @@ const chatgpt = {
     assert.strictEqual(p.worker.store.promptDb.library[0].owner, null);
     assert.strictEqual(await p.toast(), 'Saved on this device');
   }],
-  'at the limit, the plan message and upgrade link show, and nothing is sent': [{ plan: { tier: 'max', limits: { savedPrompts: 25, contextBlocks: 5 } }, blocks: [1, 2, 3, 4, 5].map((n) => block(n)) }, async (p) => {
+  'at the limit, the plan message and upgrade link show, and nothing is sent': [{ plan: PLUS, blocks: Array.from({ length: 50 }, (_, i) => block(i + 1)) }, async (p) => {
     await p.openForm();
-    assert.match(await p.form.innerText(), /You've used all 5 context blocks on Ultra\./);
+    assert.match(await p.form.innerText(), /You've used all 50 context blocks on Plus\./);
     assert.strictEqual(await p.field('save').isDisabled(), true);
     await p.save();
     assert.deepStrictEqual(p.saves(), []);
@@ -376,6 +382,41 @@ const chatgpt = {
     assert.deepStrictEqual(p.worker.opened, ['https://prompt-pro-liart.vercel.app/upgrade']);
     await p.field('prompt').click(); // prompts have their own limit
     assert.strictEqual(await p.field('save').isDisabled(), false);
+  }],
+  'an ended session has no plan limit: the save stays on the device': [{ plan: PLUS, blocks: six, store: { authSession: session('user_1', expired()) } }, async (p) => {
+    await p.worker.send('REFRESH_ENTITLEMENT'); // as Upgrade does: it finds the session over
+    assert.deepStrictEqual([p.worker.store.authExpired, p.worker.store.entitlementSnapshot.limits], [true, undefined]);
+    await p.openForm();
+    assert.doesNotMatch(await p.form.innerText(), /You've used all/);
+    await p.save(); await closed(p);
+    assert.strictEqual(await p.toast(), 'Saved on this device');
+    assert.strictEqual(p.worker.store.promptDb.contextBlocks.find((b) => b.content === REPLY).pending, true);
+  }],
+  'signed out, the Free limit stays and the plan is not asked for': [{ signedIn: false, plan: null, blocks: six.map((b) => ({ ...b, pending: true })) }, async (p) => {
+    await p.openForm();
+    assert.match(await p.form.innerText(), /You've used all 5 context blocks on Free\./);
+    assert.strictEqual(p.planRequests(), 0);
+  }],
+  'an upgrade is seen when the user comes back to the open form': [{ plan: FREE, blocks: six }, async (p) => {
+    const comeBack = async () => { await p.page.evaluate(() => window.dispatchEvent(new Event('focus'))); await p.page.waitForTimeout(400); };
+    await p.openForm(); await p.page.waitForTimeout(400);
+    assert.match(await p.form.innerText(), /You've used all 5 context blocks on Free\./);
+    assert.strictEqual(p.planRequests(), 1);
+    await comeBack();
+    assert.strictEqual(p.planRequests(), 2);
+    p.server.plan = PLUS; await comeBack();
+    assert.doesNotMatch(await p.form.innerText(), /You've used all/);
+    assert.strictEqual(p.planRequests(), 3);
+    await comeBack();
+    assert.strictEqual(p.planRequests(), 3); // there is room now
+    await p.save(); await closed(p);
+    assert.strictEqual(await p.toast(), 'Saved to Acme Co');
+  }],
+  'a plan stored without limits is asked for once': [{ plan: PLUS, blocks: six, store: { entitlementSnapshot: { tier: 'plus' } } }, async (p) => {
+    await p.openForm(); await p.page.waitForTimeout(400);
+    assert.doesNotMatch(await p.form.innerText(), /You've used all/);
+    assert.strictEqual(await p.field('save').isDisabled(), false);
+    assert.strictEqual(p.planRequests(), 1);
   }],
   'no plan data means Free, for prompts too': [{ plan: null, library: Array.from({ length: 25 }, (_, i) => ({ id: `lib_${i}`, title: 'x', text: 'x', tags: [] })) }, async (p) => {
     await p.openForm(); await p.field('prompt').click();
