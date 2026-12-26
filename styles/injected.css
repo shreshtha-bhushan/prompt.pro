@@ -280,7 +280,7 @@ html[data-theme="light"] .promptpro-btn:hover,
   margin: 0;
   transform: none !important;
   transform-origin: bottom right;
-  max-height: min(85vh, 560px);
+  max-height: min(560px, calc(100vh - 32px));
   overflow: visible;
   display: flex;
   flex-direction: column;
@@ -290,10 +290,30 @@ html[data-theme="light"] .promptpro-btn:hover,
   transform: none !important;
 }
 
-.promptpro-popover--portal .promptpro-preview {
+.promptpro-popover--portal > * {
+  flex-shrink: 0;
+}
+
+/* Only the rewrite gives way in a short window; it scrolls */
+.promptpro-popover--portal > .promptpro-preview {
   flex: 0 1 auto;
-  min-height: 70px;
-  max-height: 160px;
+  min-height: 64px !important;
+  overscroll-behavior: contain;
+}
+
+/* No rewrite yet, or an error: nothing to compare, score or apply */
+.promptpro-popover--empty .promptpro-word-count,
+.promptpro-popover--empty .promptpro-score-container,
+.promptpro-popover--empty .promptpro-diff-toggle-btn,
+.promptpro-popover--empty .promptpro-suggestions,
+.promptpro-popover--error .promptpro-change-summary,
+.promptpro-popover--error .promptpro-action-btn--apply,
+.promptpro-action-btn--retry {
+  display: none !important;
+}
+
+.promptpro-popover--error .promptpro-action-btn--retry {
+  display: inline-flex !important;
 }
 
 /* ── Popover Header & Score Ring ────────────────────── */
@@ -1179,105 +1199,102 @@ html.light .promptpro-btn:hover,
   text-overflow: ellipsis;
 }
 
-/* ── Floating Slash Quick-Commands Menu ── */
+/* ── Backslash menu: context blocks and saved prompts ── */
 
 .promptpro-slash-menu {
+  --pp-menu-bg: #2f2f2f;
+  --pp-menu-text: #ececec;
+  --pp-menu-muted: #a8a8a8;
+  --pp-menu-border: rgba(255, 255, 255, 0.12);
+  --pp-menu-active: rgba(255, 255, 255, 0.1);
   position: fixed;
   z-index: 2147483647;
-  width: 250px;
-  max-height: 180px;
+  box-sizing: border-box;
   overflow-y: auto;
-  background: rgba(18, 18, 22, 0.72);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  overscroll-behavior: contain;
   padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-family: var(--pp-font-sans);
-  transform: translateY(4px);
+  background: var(--pp-menu-bg);
+  color: var(--pp-menu-text);
+  border: 1px solid var(--pp-menu-border);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
   opacity: 0;
   visibility: hidden;
-  transition: all 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateY(4px);
+  transition: opacity 120ms ease-out, transform 120ms ease-out;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+  scrollbar-color: var(--pp-menu-border) transparent;
 }
 
-.promptpro-slash-menu::-webkit-scrollbar {
-  width: 4px;
-}
-.promptpro-slash-menu::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 10px;
+.promptpro-slash-menu--light {
+  --pp-menu-bg: #ffffff;
+  --pp-menu-text: #0d0d0d;
+  --pp-menu-muted: #6b6b6b;
+  --pp-menu-border: rgba(0, 0, 0, 0.12);
+  --pp-menu-active: rgba(0, 0, 0, 0.06);
 }
 
 .promptpro-slash-menu--visible {
-  transform: translateY(0);
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
+  transform: none;
+}
+
+.promptpro-slash-menu__category {
+  padding: 8px 10px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--pp-menu-muted);
 }
 
 .promptpro-slash-menu__item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 10px;
   cursor: pointer;
-  font-size: 12px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.7);
-  transition: background 150ms, color 150ms;
+  scroll-margin: 6px;
 }
 
-.promptpro-slash-menu__item:hover,
 .promptpro-slash-menu__item--active {
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
+  background: var(--pp-menu-active);
 }
 
 .promptpro-slash-menu__item-icon {
-  font-size: 13px;
-  opacity: 0.8;
-  flex-shrink: 0;
+  flex: none;
+  color: var(--pp-menu-muted);
 }
 
-.promptpro-slash-menu__item-title {
-  flex: 1;
+.promptpro-slash-menu__item-title,
+.promptpro-slash-menu__item-preview {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.promptpro-slash-menu__empty {
-  padding: 10px;
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.4);
-  text-align: center;
+.promptpro-slash-menu__item-title {
+  flex: 0 1 auto;
+  max-width: 65%;
 }
 
-/* Light mode for floating slash menu */
-@media (prefers-color-scheme: light) {
-  .promptpro-slash-menu {
-    background: rgba(255, 255, 255, 0.88);
-    border-color: rgba(0, 0, 0, 0.08);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.5);
-  }
-  .promptpro-slash-menu__item {
-    color: rgba(0, 0, 0, 0.75);
-  }
-  .promptpro-slash-menu__item:hover,
-  .promptpro-slash-menu__item--active {
-    background: rgba(0, 0, 0, 0.05);
-    color: #000000;
-  }
-  .promptpro-slash-menu__empty {
-    color: rgba(0, 0, 0, 0.45);
-  }
+.promptpro-slash-menu__item-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--pp-menu-muted);
+}
+
+.promptpro-slash-menu__empty {
+  padding: 10px;
+  color: var(--pp-menu-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .promptpro-slash-menu { transition: none; }
 }
 
 /* ── Floating Template Variables Form Card ── */
