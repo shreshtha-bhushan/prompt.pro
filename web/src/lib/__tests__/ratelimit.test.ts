@@ -1,6 +1,6 @@
 import { afterEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { rateLimit, buildRateLimitResponse } from "../ratelimit.ts";
+import { rateLimit, buildRateLimitResponse, redisCredentials } from "../ratelimit.ts";
 
 const realFetch = globalThis.fetch;
 const realError = console.error;
@@ -25,4 +25,15 @@ describe("rate limiting while Upstash is down", () => {
     assert.equal(res.status, 429);
     assert.ok(Number(res.headers.get("Retry-After")) >= 1);
   });
+});
+
+it("prefers the connected store over the archived one, and never mixes their settings", () => {
+  const old = { KV_REST_API_URL: "old-url", KV_REST_API_TOKEN: "old-token" };
+  const current = { STORAGE_KV_REST_API_URL: "new-url", STORAGE_KV_REST_API_TOKEN: "new-token" };
+  assert.deepEqual(redisCredentials({ ...old, ...current }), { url: "new-url", token: "new-token" });
+  assert.deepEqual(redisCredentials({ ...old, STORAGE_KV_REST_API_URL: "new-url" }), {
+    url: "old-url",
+    token: "old-token",
+  });
+  assert.deepEqual(redisCredentials({}), { url: undefined, token: undefined });
 });

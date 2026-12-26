@@ -148,12 +148,12 @@ const ratelimitModule = fs.readFileSync('web/src/lib/ratelimit.ts', 'utf8');
 
 check(
   'ratelimit.ts: supports process.env.KV_REST_API_URL',
-  ratelimitModule.includes('process.env.KV_REST_API_URL')
+  ratelimitModule.includes('env.KV_REST_API_URL')
 );
 
 check(
   'ratelimit.ts: supports process.env.KV_REST_API_TOKEN',
-  ratelimitModule.includes('process.env.KV_REST_API_TOKEN')
+  ratelimitModule.includes('env.KV_REST_API_TOKEN')
 );
 
 check(
