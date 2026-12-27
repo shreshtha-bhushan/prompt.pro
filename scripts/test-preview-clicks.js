@@ -67,6 +67,7 @@ const REWRITE = 'Write a warm welcome email for new chess club members.';
   for (const site of Object.keys(sites)) {
     test(`${site}: Apply upgrade puts the rewrite in the message box`, () => openPreview(site), async (ui, before) => {
       await ui.click('#promptpro-apply-btn');
+      for (let i = 0; i < 30 && await ui.isOpen(); i++) await ui.page.waitForTimeout(100); // it closes once the text is in
       return {
         'rewrite applied': (await ui.text()) === REWRITE,
         'preview closed': !(await ui.isOpen()),
@@ -210,7 +211,11 @@ const REWRITE = 'Write a warm welcome email for new chess club members.';
   test('The backslash menu filters by content and works from the keyboard', () => open('Claude', REWRITE, DB), async (ui) => {
     const menu = ui.page.locator('#promptpro-slash-menu');
     await ui.type('use \\postgres');
-    const found = await ui.page.locator('.promptpro-slash-menu__item-title').allInnerTexts();
+    let found = [];
+    for (let i = 0; i < 30 && found.join() !== 'Tech stack'; i++) { // the menu may still be filtering
+      if (i) await ui.page.waitForTimeout(100);
+      found = await ui.page.locator('.promptpro-slash-menu__item-title').allInnerTexts();
+    }
     await ui.page.keyboard.press('Enter');
     const inserted = await ui.text();
     await ui.page.keyboard.type(' \\');
