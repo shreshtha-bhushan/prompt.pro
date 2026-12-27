@@ -154,6 +154,14 @@ export const PLAN_LIMITS = {
   },
 };
 
+/** The limits the extension enforces. Admins have none. */
+export function featureLimits(tier: string, isAdmin: boolean) {
+  const { savedPrompts, contextBlocks } = isAdmin
+    ? PLAN_LIMITS.max
+    : PLAN_LIMITS[tier as PlanTier] ?? PLAN_LIMITS.free;
+  return { savedPrompts, contextBlocks };
+}
+
 /**
  * Check whether a given plan tier is permitted to use an optimization mode.
  */

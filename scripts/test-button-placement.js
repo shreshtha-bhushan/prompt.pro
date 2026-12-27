@@ -13,7 +13,9 @@ const path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
 const MAIN = process.argv[2] || path.join(__dirname, '..', 'content', 'main.js');
-const source = fs.readFileSync(MAIN, 'utf8');
+const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const source = [read('shared/context-rules.js'), read('content/context-picker.js'), fs.readFileSync(MAIN, 'utf8')].join('\n');
+const styles = read('styles/injected.css');
 
 const css = `<style>body{margin:0;font:14px sans-serif}.row{display:flex;gap:8px;align-items:center}
 .box{border:1px solid #999;border-radius:20px;padding:10px;width:640px;margin:20px auto}
@@ -27,6 +29,11 @@ const claudeComposer = (id = 'c') => `<div class="box" id="${id}">
   <div contenteditable="true" class="ProseMirror" aria-label="Write your prompt to Claude"><p></p></div>
   <div class="row"><button type="button" aria-label="Add content"></button><button type="button">Model</button>
   <button type="button" aria-label="Use voice mode"></button></div></div>`;
+
+const geminiComposer = `<div class="box input-area-container" id="c"><rich-textarea><div class="ql-editor" contenteditable="true" aria-label="Enter a prompt for Gemini"><p></p></div></rich-textarea>
+  <div class="row trailing-actions"><button type="button" aria-label="Microphone"></button><div><button type="button" class="send-button" aria-label="Send message"></button></div></div></div>`;
+const grokComposer = `<form class="box" id="c"><div contenteditable="true" role="textbox" aria-label="Message Grok" class="tiptap ProseMirror"><p></p></div>
+  <div class="row"><button type="button" data-testid="attach-button" aria-label="Add files, skills, and connectors"></button><div class="row"><button type="submit" data-testid="chat-submit" aria-label="Send"></button></div></div></form>`;
 
 const cases = [
   ['ChatGPT chat with a hidden Send button', 'https://chatgpt.com/', `<main>${chatgptComposer()}</main>`],
@@ -80,6 +87,7 @@ const state = () => {
       const ev = { addListener() {}, removeListener() {} };
       window.chrome = { runtime: { id: 'x', getURL: (p) => 'https://ext.invalid/' + p, onMessage: ev, sendMessage: (m, cb) => { cb?.({}); return Promise.resolve({}); }, getManifest: () => ({}) }, storage: { local: area, sync: area, onChanged: ev } };
     });
+    await page.addStyleTag({ content: styles });
     await page.addScriptTag({ content: source });
     return { page, context, errors };
   }
@@ -115,6 +123,28 @@ const state = () => {
     report('Button returns within a second during a streaming reply', s.ok, s.why);
     await context.close();
   }
+
+  // The shadow DOM search used to find our own hidden preview and take it for the message box
+  await Promise.all([
+    ['Gemini', 'https://gemini.google.com/app', geminiComposer], ['Grok', 'https://grok.com/', grokComposer],
+  ].map(async ([site, url, composer]) => {
+    const { page, context } = await open(url, '<main><div id="log"></div><div id="slot"></div></main>');
+    await page.evaluate(() => { setInterval(() => { const s = document.createElement('span'); s.textContent = 'x '; document.getElementById('log').append(s); }, 20); });
+    await page.waitForTimeout(4000);
+    const r = await page.evaluate((html) => new Promise((res) => {
+      const slot = document.getElementById('slot');
+      let inserted = 0;
+      let firstMs = null;
+      const start = performance.now();
+      new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach((n) => {
+        if (n.classList?.contains('promptpro-container')) { inserted++; firstMs ??= Math.round(performance.now() - start); }
+      }))).observe(slot, { childList: true, subtree: true });
+      slot.innerHTML = html;
+      setTimeout(() => res({ inserted, firstMs }), 2500);
+    }), composer);
+    report(`${site}: a message box that arrives late gets one button within a second`, r.inserted === 1 && r.firstMs < 1000, JSON.stringify(r));
+    await context.close();
+  }));
 
   { // nothing to attach to: must stay quiet, not loop
     const { page, context } = await open('https://claude.ai/settings', '<main><h1>Settings</h1><textarea class="hide"></textarea></main>');

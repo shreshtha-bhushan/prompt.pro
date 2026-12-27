@@ -182,29 +182,74 @@
   // ═══════════════════════════════════════════════════════════
 
   function shadowQuery(root, selector) {
-    try {
-      const direct = root.querySelector?.(selector);
-      if (direct) return direct;
-    } catch { /* invalid selector in this context */ }
-    return _walk(root, selector);
+    return queryIn(root, selector) || queryShadowRoots(findShadowRoots(root), selector);
   }
 
-  function _walk(node, selector) {
-    if (node.shadowRoot) {
-      try {
-        const found = node.shadowRoot.querySelector(selector);
-        if (found) return found;
-      } catch { /* */ }
-      for (const child of node.shadowRoot.children) {
-        const deep = _walk(child, selector);
-        if (deep) return deep;
-      }
-    }
-    for (const child of node.children || []) {
-      const deep = _walk(child, selector);
-      if (deep) return deep;
+  function queryIn(root, selector) {
+    try {
+      return root.querySelector?.(selector) || null;
+    } catch { /* invalid selector in this context */ }
+    return null;
+  }
+
+  function queryShadowRoots(roots, selector) {
+    for (const shadow of roots) {
+      const found = queryIn(shadow, selector);
+      if (found) return found;
     }
     return null;
+  }
+
+  // While the button is being placed, the same lookups are made several times. Only we can change
+  // the page in the middle of that, so what was not found is not searched for again.
+  let lookupMemo = null; // { roots, misses } during one attempt, otherwise null
+
+  /** The first selector that matches anywhere wins; for each one the page comes before shadow roots. */
+  function shadowQueryChain(selectors) {
+    if (!lookupMemo) return searchChain(selectors, findShadowRoots);
+    const key = selectors.join(',');
+    if (lookupMemo.misses.has(key)) return null;
+    const el = searchChain(selectors, (root) => (lookupMemo.roots ||= findShadowRoots(root)));
+    if (!el) lookupMemo.misses.add(key);
+    return el;
+  }
+
+  function searchChain(selectors, shadowRootsOf) {
+    const first = queryIn(document, selectors[0]);
+    if (first) return first;
+    // Usually nothing matches: find that out with one pass over the page, not one per selector
+    let inPage = true;
+    try {
+      inPage = !!document.querySelector(selectors.join(','));
+    } catch { /* one of them is not supported: try each */ }
+    const roots = shadowRootsOf(document);
+    if (!inPage && roots.length === 0) return null;
+    for (const selector of selectors) {
+      const el = (inPage && queryIn(document, selector)) || queryShadowRoots(roots, selector);
+      if (el) return el;
+    }
+    return null;
+  }
+
+  /**
+   * Open shadow roots under a node, outer ones first. A flat scan, because this looks at
+   * every element of the page: a long chat has tens of thousands.
+   */
+  function findShadowRoots(node, found = []) {
+    if (node.id === 'promptpro-host') return found; // our own panel is never part of the site
+    if (node.shadowRoot) {
+      found.push(node.shadowRoot);
+      findShadowRoots(node.shadowRoot, found);
+    }
+    const all = node.getElementsByTagName ? node.getElementsByTagName('*') : node.querySelectorAll('*');
+    for (let i = 0, n = all.length; i < n; i++) {
+      const shadow = all[i].shadowRoot;
+      if (shadow && all[i].id !== 'promptpro-host') {
+        found.push(shadow);
+        findShadowRoots(shadow, found);
+      }
+    }
+    return found;
   }
 
   /**
@@ -247,6 +292,62 @@
   const SEND_SELECTOR = 'button[data-testid="send-button"], button[data-testid="fruitjuice-send-button"], button[data-testid*="send" i], button[aria-label^="send" i], button[type="submit"]';
   const VOICE_SELECTOR = 'button[data-testid*="speech" i], button[data-testid*="mic" i], button[data-testid*="voice" i], button[aria-label*="dictat" i], button[aria-label*="voice" i], button[aria-label*="microphone" i], button[aria-label*="record" i], button[aria-label^="stop" i]';
   const COMPOSER_MAX_DEPTH = 12;
+
+  /**
+   * document.querySelectorAll(selector), kept up to date from what changed on the page.
+   * Scanning every element again is too slow for each key press: a long chat has tens of
+   * thousands. The selector may only test the element itself (no combinators, no :has()),
+   * and `attributes` must name every attribute it reads.
+   */
+  function liveQuery(selector, attributes) {
+    const MAX_PENDING = 500; // more changes than this: scan again, which also frees the records
+    let list = null;
+    let pending = [];
+    const observer = new MutationObserver(queue);
+
+    function queue(records) {
+      if (!list) return;
+      if (pending.length + records.length <= MAX_PENDING) {
+        pending.push(...records);
+        return;
+      }
+      observer.disconnect();
+      list = null;
+      pending = [];
+    }
+
+    function applyPending() {
+      const found = new Set(list);
+      for (const record of pending) {
+        if (record.type === 'attributes') found.add(record.target);
+        for (const node of record.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          found.add(node);
+          for (const el of node.querySelectorAll(selector)) found.add(el);
+        }
+      }
+      pending = [];
+      list = [...found].filter((el) => el.matches(selector) && document.contains(el))
+        .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    }
+
+    return () => {
+      queue(observer.takeRecords()); // changes made just now, before the observer was told
+      if (!list) {
+        observer.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: attributes });
+        list = [...document.querySelectorAll(selector)];
+      } else if (pending.length) {
+        applyPending();
+      }
+      return list;
+    };
+  }
+
+  const findEditors = liveQuery(EDITOR_SELECTOR, ['id', 'class', 'contenteditable', 'role']);
+
+  // Everything ClaudeAdapter's older lookup can match, including all of its selectors.input
+  const CLAUDE_FALLBACK_SELECTOR = 'div.ProseMirror, .ProseMirror, [data-placeholder*="Write" i], [aria-label*="Write" i], div[contenteditable="true"][data-placeholder], div[contenteditable]:not([contenteditable="false"]), div[contenteditable="plaintext-only"], [contenteditable]:not([contenteditable="false"]), div[role="textbox"], textarea';
+  const findClaudeFallbacks = liveQuery(CLAUDE_FALLBACK_SELECTOR, ['class', 'data-placeholder', 'aria-label', 'contenteditable', 'role']);
 
   function isVisible(el) {
     if (!el || !el.isConnected) return false;
@@ -298,7 +399,7 @@
     let best = null;
     let bestScore = 0;
     let bestTop = -Infinity;
-    for (const el of document.querySelectorAll(EDITOR_SELECTOR)) {
+    for (const el of findEditors()) {
       if (el.parentElement?.closest('[contenteditable="true"]')) continue;
       if (el.closest('aside, nav, [data-testid*="sidebar"]') || el.closest(OWN_UI_SELECTOR)) continue;
       if (!isVisible(el)) continue;
@@ -344,7 +445,6 @@
    * It handles:
    *   - <textarea> elements (use .value)
    *   - contenteditable divs (ProseMirror, Lexical, Quill, etc.)
-   *   - Ghost text spans injected by PromptPro autocomplete (excluded)
    *   - Trailing newlines from ProseMirror paragraph structure
    *   - Nested paragraph elements
    *
@@ -374,26 +474,11 @@
     }
 
     // ── ContentEditable (ProseMirror, Lexical, Quill, etc.) ─────────────
-    // Strip PromptPro ghost elements without affecting the live DOM
-    const GHOST_IDS = ['promptpro-ghost-text', 'promptpro-ghost-overlay'];
-    const GHOST_ATTR = DATA_ATTR; // 'data-promptpro'
-
-    const hasGhost = GHOST_IDS.some(id => input.querySelector('#' + id))
-      || input.querySelector(`[${GHOST_ATTR}="ghost"]`);
-
-    let text = '';
-    if (!hasGhost) {
-      // innerText respects CSS visibility and layout (handles ProseMirror <p> tags).
-      text = (input.innerText || '').replace(/\n$/, '').trim();
-      // If innerText is empty (can happen with certain flex/CSS states), fall back to textContent
-      if (!text) {
-        text = (input.textContent || '').replace(/\n$/, '').trim();
-      }
-    } else {
-      const clone = input.cloneNode(true);
-      GHOST_IDS.forEach(id => clone.querySelector('#' + id)?.remove());
-      clone.querySelectorAll(`[${GHOST_ATTR}="ghost"]`).forEach(el => el.remove());
-      text = (clone.textContent || '').replace(/\n$/, '').trim();
+    // innerText respects CSS visibility and layout (handles ProseMirror <p> tags).
+    let text = (input.innerText || '').replace(/\n$/, '').trim();
+    // If innerText is empty (can happen with certain flex/CSS states), fall back to textContent
+    if (!text) {
+      text = (input.textContent || '').replace(/\n$/, '').trim();
     }
 
     return text;
@@ -416,20 +501,15 @@
       return getCurrentPrompt(input);
     }
 
-    /**
-     * Safe prompt text injection.
-     * Fix 3: execCommand-first strategy that preserves framework state.
-     * Fix 4: Gemini guard — never fire composed:true change events.
-     */
+    /** Replaces the whole message while the site can't send it. Resolves to false when the editor refused. */
     setPromptText(text) {
-      const input = this.getInputField();
-      if (!input) return;
-
-      if (input.tagName === 'TEXTAREA') {
-        this._setTextarea(input, text);
-      } else {
-        this._setContentEditable(input, text);
-      }
+      return this.whileSendBlocked(async (input) => {
+        if (!input) return false;
+        if (input.tagName === 'TEXTAREA') this._setTextarea(input, text);
+        else if (globalThis.PromptProPicker?.isLexical(input)) return (await PromptProPicker.replacePart(input, 0, null, text)) !== 'refused';
+        else this._setContentEditable(input, text);
+        return true;
+      });
     }
 
     _setTextarea(input, text) {
@@ -530,12 +610,33 @@
       input.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
-    _query(selectorChain) {
-      for (const sel of selectorChain) {
-        const el = shadowQuery(document, sel);
-        if (el) return el;
+    /** Runs write() while the site can't send the message. */
+    async whileSendBlocked(write) {
+      const input = this.getInputField();
+      const block = (e) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      document.addEventListener('submit', block, true);
+      const sendBtn = this.getSendButton();
+      const wasEnabled = !!sendBtn && !sendBtn.disabled;
+      if (sendBtn) {
+        sendBtn.disabled = true;
+        sendBtn.style.pointerEvents = 'none';
       }
-      return null;
+      try {
+        return await write(input);
+      } finally {
+        setTimeout(() => {
+          document.removeEventListener('submit', block, true);
+          if (wasEnabled) sendBtn.disabled = false;
+          if (sendBtn) sendBtn.style.pointerEvents = '';
+        }, 32);
+      }
+    }
+
+    _query(selectorChain) {
+      return shadowQueryChain(selectorChain);
     }
   }
 
@@ -595,6 +696,9 @@
           return active;
         }
       }
+
+      // Every step below looks for an editor in the page or in a shadow root: with neither, stop
+      if (findEditors().length === 0 && findShadowRoots(document).length === 0) return null;
 
       // 2. Query within composer context first using anchor-relative hierarchy
       // This is especially crucial for ChatGPT Projects where the composer has no <form>
@@ -791,6 +895,9 @@
         }
       }
 
+      // Every step below looks for one of these in the page or in a shadow root: with neither, stop
+      if (findClaudeFallbacks().length === 0 && findShadowRoots(document).length === 0) return null;
+
       // 2. Query within composer context first using anchor-relative hierarchy
       const btn = document.getElementById(IDS.BTN);
       const composer = findClosestComposer(btn);
@@ -803,9 +910,7 @@
 
       // 3. Fallback: Query within <main> element, preferring bottom-most editor (to avoid message history edit boxes)
       const main = document.querySelector('main, [role="main"]') || document.body;
-      const editors = main.querySelectorAll(
-        'div.ProseMirror, .ProseMirror, [data-placeholder*="Write" i], [aria-label*="Write" i], div[contenteditable="true"][data-placeholder], div[contenteditable]:not([contenteditable="false"]), div[contenteditable="plaintext-only"], [contenteditable]:not([contenteditable="false"]), div[role="textbox"], textarea'
-      );
+      const editors = main.querySelectorAll(CLAUDE_FALLBACK_SELECTOR);
       for (let i = editors.length - 1; i >= 0; i--) {
         const el = editors[i];
         if (!el.closest('aside, [data-testid*="sidebar"], nav')) {
@@ -938,6 +1043,7 @@
     get selectors() {
       return {
         input: [
+          'div[contenteditable="true"][data-test-id="prompt-input"]',
           'rich-textarea .ql-editor',
           'div.ql-editor[contenteditable="true"]',
           'div[contenteditable="true"][aria-label*="prompt" i]',
@@ -945,10 +1051,10 @@
         ],
         toolbar: [
           '.input-area-container',
-          '.input-area-container .trailing-actions',
-          '.bottom-container div[class*="actions"]'
+          '.input-area-container .trailing-actions'
         ],
         sendButton: [
+          'button[data-test-id="send-button"]',
           'button.send-button',
           'button[aria-label="Send message"]',
           'button.submit',
@@ -957,52 +1063,13 @@
       };
     }
 
-    findInjectPoint() {
-      const sendBtn = this.getSendButton();
-      if (!sendBtn) {
-        const toolbar = this.getToolbar();
-        if (toolbar) return { parent: toolbar, before: null };
-        return null;
-      }
-
-      // Walk up from the send button to find the horizontal actions row.
-      // Gemini typically wraps the send button in a narrow single-child div.
-      // We need to climb to the flex row container so the PromptPro button
-      // sits side-by-side with the send button (not stacked vertically).
-      let anchor = sendBtn;
-      let parent = sendBtn.parentElement;
-
-      // Climb through single-child wrapper divs until we reach a row with siblings
-      while (
-        parent &&
-        parent.tagName === 'DIV' &&
-        parent.children.length === 1 &&
-        parent.parentElement
-      ) {
-        anchor = parent;
-        parent = parent.parentElement;
-      }
-
-      // Final parent should be the horizontal row (trailing-actions or similar).
-      // Insert our container right before the send button's wrapper.
-      if (parent) {
-        return { parent: parent, before: anchor };
-      }
-
-      const toolbar = this.getToolbar();
-      if (toolbar) {
-        return { parent: toolbar, before: null };
-      }
-
-      return null;
-    }
+    get checksVisibility() { return true; }
 
     getInputField() {
-      // Try standard selectors first (works when no shadow DOM)
-      const fromChain = this._query(this.selectors.input);
-      if (fromChain) return fromChain;
+      const box = findMessageBox() || this._query(this.selectors.input);
+      if (box) return box;
 
-      // Fallback: traverse shadow DOM if Gemini re-enables it
+      // Older pages kept the editor in a shadow root
       const richTextarea = document.querySelector('rich-textarea');
       if (richTextarea?.shadowRoot) {
         return richTextarea.shadowRoot.querySelector('.ql-editor')
@@ -1012,120 +1079,41 @@
     }
 
     /**
-     * Fix 4: Gemini-specific text injection.
-     * Temporarily disable send button during injection to prevent auto-submit.
+     * Send exists only while there is text, so the button goes before Dictate. Dictate sits in
+     * a box of fixed width: go in front of that box, not into it, but stay in the row at the
+     * end. Outside it are the columns of the page's grid.
      */
-    setPromptText(text) {
-      const input = this.getInputField();
-      if (!input) return;
-
-      // Temporarily disable send button to block auto-submit
-      const sendBtn = this.getSendButton();
-      let wasSendEnabled = false;
-      if (sendBtn) {
-        wasSendEnabled = !sendBtn.disabled;
-        sendBtn.disabled = true;
-        sendBtn.style.pointerEvents = 'none';
-      }
-
-      // Use the base execCommand strategy (never composed:true)
-      this._setContentEditable(input, text);
-
-      // Re-enable send button after events settle
-      if (sendBtn && wasSendEnabled) {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            sendBtn.disabled = false;
-            sendBtn.style.pointerEvents = '';
-          });
-        });
-      }
+    findInjectPoints(input) {
+      const root = composerRootOf(input);
+      let el = root && (firstVisible(root, VOICE_SELECTOR) || firstVisible(root, SEND_SELECTOR));
+      if (!el) return findInjectPoints(input);
+      const alone = (box) => box !== root && !box.contains(input) && box.querySelectorAll(HOST_BUTTON_SELECTOR).length === 1;
+      while (alone(el.parentElement) && !el.parentElement.parentElement.contains(input)) el = el.parentElement;
+      return [{ parent: el.parentElement, before: el }, ...findInjectPoints(input)];
     }
   }
 
-  class PerplexityAdapter extends BaseSiteAdapter {
-    get siteId() { return 'perplexity'; }
+  class GrokAdapter extends BaseSiteAdapter {
+    get siteId() { return 'grok'; }
     get selectors() {
       return {
         input: [
-          '#ask-input',
-          'div[contenteditable="true"][placeholder*="Ask" i]',
-          'div[contenteditable="true"][data-placeholder*="Ask" i]',
-          'div[contenteditable="true"]',
-          '[contenteditable="true"]',
-          'textarea[placeholder*="Ask" i]',
-          'textarea[placeholder*="anything" i]',
-          'textarea[class*="textarea" i]',
-          'textarea'
+          '[data-testid="chat-input"] [contenteditable="true"]',
+          'div[contenteditable="true"][aria-label*="Grok" i]',
+          'form [contenteditable="true"]'
         ],
-        toolbar: [
-          'div.flex:has(button[aria-label*="Submit" i])',
-          'form div.flex:last-child',
-          'div.flex:has(svg[class*="arrow"])',
-          '[contenteditable="true"] ~ div',
-          'textarea ~ div'
-        ],
+        toolbar: ['form[data-composer]'],
         sendButton: [
-          'button[aria-label*="Submit" i]',
-          'button[aria-label*="Send" i]',
-          'button:has(svg[class*="arrow"])',
+          'button[data-testid="chat-submit"]',
           'form button[type="submit"]',
-          'form button:last-of-type'
+          'button[aria-label="Send"]'
         ]
       };
     }
 
-    findInjectPoint() {
-      const sendBtn = this.getSendButton();
-      if (sendBtn?.parentElement) {
-        return { parent: sendBtn.parentElement, before: sendBtn };
-      }
-      const toolbar = this.getToolbar();
-      if (toolbar) {
-        return { parent: toolbar, before: null };
-      }
-      return null;
-    }
+    get checksVisibility() { return true; }
 
-    setPromptText(text) {
-      const input = this.getInputField();
-      if (!input) return;
-
-      const form = input.closest('form, fieldset') || document.querySelector('form');
-      const blockSubmit = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        return false;
-      };
-      if (form) form.addEventListener('submit', blockSubmit, true);
-      document.addEventListener('submit', blockSubmit, true);
-
-      const sendBtn = this.getSendButton();
-      let wasSendEnabled = false;
-      if (sendBtn) {
-        wasSendEnabled = !sendBtn.disabled;
-        sendBtn.disabled = true;
-        sendBtn.style.pointerEvents = 'none';
-      }
-
-      if (input.tagName === 'TEXTAREA' || input.tagName === 'INPUT') {
-        this._setTextarea(input, text);
-      } else {
-        this._setContentEditable(input, text);
-      }
-
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          if (form) form.removeEventListener('submit', blockSubmit, true);
-          document.removeEventListener('submit', blockSubmit, true);
-          if (sendBtn && wasSendEnabled) {
-            sendBtn.disabled = false;
-            sendBtn.style.pointerEvents = '';
-          }
-        });
-      });
-    }
+    getInputField() { return findMessageBox() || this._query(this.selectors.input); }
   }
 
   function resolveAdapter() {
@@ -1133,7 +1121,7 @@
     if (host.includes('chatgpt.com') || host.includes('chat.openai.com')) return new ChatGPTAdapter();
     if (host.includes('claude.ai')) return new ClaudeAdapter();
     if (host.includes('gemini.google.com')) return new GeminiAdapter();
-    if (host.includes('perplexity.ai')) return new PerplexityAdapter();
+    if (host === 'grok.com' || host.endsWith('.grok.com')) return new GrokAdapter();
     return null;
   }
 
@@ -1715,6 +1703,77 @@
   // UI Generation
   // ═══════════════════════════════════════════════════════════
 
+  let picker = null;
+
+  /** The project button. One for the page: the site redraws its message box, and what was attached must be remembered. */
+  function getPicker(adapter) {
+    picker ??= globalThis.PromptProPicker?.create({
+      siteId: adapter.siteId,
+      getInput: () => adapter.getInputField(),
+      getText: getCurrentPrompt,
+      whileBlocked: (write) => adapter.whileSendBlocked(write),
+      panelRoot: () => ensurePromptProHost() || document.body,
+      openLibrary: () => chrome.runtime.sendMessage({ type: 'OPEN_LIBRARY' }),
+      toast: showToast,
+      isDark: isDarkPage,
+      onOpen: () => { saver?.close(); if (STATE.isOpen) closePopover(); },
+      onChange: () => {
+        if (STATE.isOpen && blocksKey(blocksForUpgrade()) !== STATE.blocksSent) scheduleRefreshPreview(adapter);
+      }
+    }) || null;
+    return picker;
+  }
+
+  let saver = null;
+
+  /** The "Save to project" button by selected chat text, and its form. One for the page. */
+  function startSaving(adapter) {
+    saver ??= globalThis.PromptProSaveSelection?.start({
+      siteId: adapter.siteId,
+      getInput: () => cachedQuery(adapter, 'input'),
+      getBox: () => getComposerRect(cachedQuery(adapter, 'input')),
+      panelRoot: () => ensurePromptProHost() || document.body,
+      toast: showToast,
+      isDark: isDarkPage,
+      onOpen: () => { picker?.close(); if (STATE.isOpen) closePopover(); }
+    }) || null;
+  }
+
+  /** Attached context goes with the user's text as blocks; otherwise the blocks in use that the text does not hold. */
+  function blocksForUpgrade() {
+    if (STATE.attached) return STATE.attached.blocks;
+    const blocks = picker?.inUse().blocks || [];
+    return blocks.length ? PromptProContext.blocksNotInText(blocks, STATE.originalText) : blocks;
+  }
+
+  const blocksKey = (blocks) => JSON.stringify(blocks.map((b) => [b.title, b.content]));
+
+  /** "Using Acme Co: Brand voice, Decisions so far", from what was really sent. */
+  function showContextUsed(titles, projectName) {
+    const line = document.getElementById('promptpro-context-used');
+    if (!line) return;
+    line.hidden = !titles?.length;
+    line.textContent = titles?.length ? `Using${projectName ? ` ${projectName}` : ''}: ${titles.join(', ')}` : '';
+  }
+
+  /** Light text means a dark page. Read from a pixel, since sites also use oklch() and lab(). */
+  function isDarkPage(input) {
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx || !input) return true;
+    ctx.fillStyle = getComputedStyle(input).color;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    return r * 0.299 + g * 0.587 + b * 0.114 > 128;
+  }
+
+  /** The rounded box around the message field, which our menu and buttons are placed by. */
+  function getComposerRect(input) {
+    for (let el = input, i = 0; el && el !== document.body && i < 10; el = el.parentElement, i++) {
+      if (parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 12) return el.getBoundingClientRect();
+    }
+    return (input.closest('form') || input).getBoundingClientRect();
+  }
+
   function createUIElements(adapter) {
     // 1. Anchor Button (Greyish Circular Outline Button with Monotone Sparkle SVG)
     const btn = document.createElement('button');
@@ -2083,6 +2142,11 @@
     actions.appendChild(retryBtn);
 
     popover.appendChild(header);
+    const contextUsed = document.createElement('div');
+    contextUsed.id = 'promptpro-context-used';
+    contextUsed.className = 'promptpro-context-used';
+    contextUsed.hidden = true;
+    popover.appendChild(contextUsed);
     popover.appendChild(preview);
     popover.appendChild(changeSummary);
     popover.appendChild(suggestionsContainer);
@@ -2099,6 +2163,9 @@
     container.style.verticalAlign = 'middle';
     container.style.zIndex = '3';
     container.style.margin = '0 4px';
+    const projects = getPicker(adapter);
+    if (projects) container.appendChild(projects.button);
+    startSaving(adapter);
     container.appendChild(btn);
 
     // Keep popover attached directly to Shadow DOM root (hidden), NOT inside container/<form>
@@ -2182,16 +2249,25 @@
           registerAction('strategy_accept', appliedStrategy);
         };
 
-        if (variables.length > 0) {
-          openVariablesModal("Upgraded Preview", textToInject, variables, (compiledText) => {
-            adapter.setPromptText(compiledText);
-            recordHistoryAndToast(compiledText);
-            closePopover();
-          });
-        } else {
-          adapter.setPromptText(textToInject);
-          recordHistoryAndToast(textToInject);
+        const applyRewrite = async (finalText) => {
+          if (!STATE.attached) {
+            if ((await adapter.setPromptText(finalText)) === false) {
+              showToast("Couldn't apply. Copy the text instead.", 'error');
+              return;
+            }
+          } else if (!(await picker.replaceUserText(finalText))) {
+            // Writing the whole box would delete context the user has edited since
+            showToast('Your message changed. Upgrade it again.', 'error');
+            return;
+          }
+          recordHistoryAndToast(finalText);
           closePopover();
+        };
+
+        if (variables.length > 0) {
+          openVariablesModal("Upgraded Preview", textToInject, variables, applyRewrite);
+        } else {
+          applyRewrite(textToInject);
         }
       }
     });
@@ -2214,14 +2290,9 @@
   }
 
   function openPopover(adapter) {
+    saver?.close();
     // Clear any inline autocomplete ghost text before reading the prompt.
-    // Ghost text is a <span> injected inside the contenteditable by the autocomplete
-    // engine. If it's present when we read the prompt, it may interfere with
-    // innerText/textContent readings.
-    const ghostEl = document.getElementById('promptpro-ghost-text');
-    const ghostOverlay = document.getElementById('promptpro-ghost-overlay');
-    if (ghostEl) ghostEl.remove();
-    if (ghostOverlay) ghostOverlay.remove();
+    document.getElementById('promptpro-ghost-overlay')?.remove();
 
     // Re-read the input at action time directly from the live DOM.
     // Do NOT use any cached state — the DOM is the source of truth here.
@@ -2261,6 +2332,9 @@
       }
     }
 
+    const attached = picker?.attachment(text) || null;
+    if (attached) text = PromptProContext.splitAttached(text, attached.text).userText;
+
     if (!text) {
       showToast('Type a prompt first before upgrading', 'error');
       return;
@@ -2268,7 +2342,8 @@
 
     STATE.isOpen = true;
     STATE.isPreviewActive = true; // Fix 4: guard
-    STATE.originalText = text;
+    STATE.originalText = text; // the user's own words, without attached context
+    STATE.attached = attached;
     STATE.lastAdapter = adapter;
     STATE.toneIsExplicit = false; // V3: reset explicit flag on each open
 
@@ -2362,6 +2437,7 @@
     const chips = document.getElementById(IDS.SUGGESTIONS);
     if (chips) chips.innerHTML = '';
     document.getElementById(IDS.PREVIEW)?.setAttribute('contenteditable', 'false');
+    showContextUsed([]);
     const popover = document.getElementById(IDS.POPOVER);
     popover?.classList.add('promptpro-popover--empty');
     popover?.classList.remove('promptpro-popover--error');
@@ -2399,11 +2475,10 @@
     try {
       // V3: Use resolveEffectiveStyle() as canonical source — fixes Academic-vs-Professional mismatch
       const { tone: finalToneText, strategy: finalStrategy } = resolveEffectiveStyle(adapter);
-      const activeBlocks = (STATE.db && Array.isArray(STATE.db.contextBlocks))
-        ? STATE.db.contextBlocks
-            .filter(b => b && b.active && typeof b.content === 'string' && b.content.trim().length > 0)
-            .map(b => ({ title: b.title || 'Context', content: b.content }))
-        : [];
+      const usedBlocks = blocksForUpgrade();
+      const usedProject = usedBlocks.some(b => b.projectId) ? (STATE.attached || picker.inUse()).projectName : null;
+      STATE.blocksSent = blocksKey(usedBlocks);
+      const activeBlocks = usedBlocks.map(b => ({ title: b.title || 'Context', content: b.content }));
 
       // Send contextBlocks separately (V4 uses them as structured context; legacy appends server-side)
       let result = await requestRewrite(
@@ -2445,7 +2520,8 @@
           original: STATE.originalText,
           score: { before: bScore, after: aScore },
           isLlmApi: false,
-          path: 'fallback'
+          path: 'fallback',
+          contextUsed: activeBlocks.map(b => b.title)
         };
       }
       applyBtn.disabled = false;
@@ -2488,6 +2564,7 @@
         }
       }
 
+      showContextUsed(result.contextUsed, usedProject);
       if (result.contextNotice) showToast(result.contextNotice, 'info');
 
       // Render main editable preview or diff view
@@ -2651,15 +2728,16 @@
 
     // A leftover button that failed the check above would block the new one
     document.querySelectorAll('.promptpro-container').forEach((el) => el.remove());
+    lookupMemo?.misses.clear(); // rules such as :last-child can match once ours is gone
 
     const container = createUIElements(adapter);
     let placed = false;
 
-    // ── Visible placement (ChatGPT, Claude): keep the first spot that shows ──
+    // ── Visible placement: keep the first spot that shows ──
     if (adapter.checksVisibility) {
       const input = adapter.getInputField();
       if (input && isVisible(input)) {
-        for (const point of findInjectPoints(input)) {
+        for (const point of adapter.findInjectPoints?.(input) || findInjectPoints(input)) {
           try {
             point.parent.insertBefore(container, point.before);
           } catch { continue; }
@@ -2670,7 +2748,7 @@
       }
     }
 
-    // ── Primary path: use findInjectPoint() if defined (ChatGPT, Claude, Gemini) ──
+    // ── For an adapter that does not check visibility: findInjectPoint() if defined ──
     // Each adapter has deep platform knowledge; this is preferred over generic fallback.
     if (!placed && typeof adapter.findInjectPoint === 'function') {
       const point = adapter.findInjectPoint();
@@ -2685,7 +2763,7 @@
       }
     }
 
-    // ── Generic fallback (Perplexity or unknown adapters) ──
+    // ── Generic fallback ──
     // Only reached if findInjectPoint() returned null or is not defined.
     if (!placed) {
       const sendButton = adapter.getSendButton();
@@ -2704,12 +2782,7 @@
       }
     }
 
-    // Apply site-specific CSS class for styling
-    if (placed) {
-      if (adapter.siteId === 'chatgpt') container.classList.add('promptpro-container--chatgpt');
-      if (adapter.siteId === 'claude')  container.classList.add('promptpro-container--claude');
-      if (adapter.siteId === 'gemini')  container.classList.add('promptpro-container--gemini');
-    }
+    picker?.update(); // its width depends on the box it is in
     return placed;
   }
 
@@ -3020,24 +3093,8 @@
         
         if (changes.promptDb) {
           const next = changes.promptDb.newValue;
-          const prev = changes.promptDb.oldValue;
           if (next) {
-            STATE.db = next;
-            
-            // If the inline preview is currently open, verify if active context blocks changed
-            if (STATE.isOpen) {
-              const getActiveBlocksHash = (db) => {
-                if (!db || !db.contextBlocks) return '';
-                return db.contextBlocks
-                  .filter(b => b.active)
-                  .map(b => `${b.id}:${b.title}:${b.content}`)
-                  .join('\0');
-              };
-
-              if (getActiveBlocksHash(prev) !== getActiveBlocksHash(next)) {
-                scheduleRefreshPreview(adapter);
-              }
-            }
+            STATE.db = next; // the picker refreshes an open preview when the blocks in use change
           }
         }
         
@@ -3094,14 +3151,12 @@
       // Initial injection
       this._attemptInject();
 
-      // ChatGPT, Claude & Gemini: extra retry with exponential backoff
-      if (adapter.siteId === 'chatgpt' || adapter.siteId === 'claude' || adapter.siteId === 'gemini') {
-        [150, 400, 900, 1800, 3500].forEach((ms) => {
-          setTimeout(() => {
-            if (!isInjected(adapter)) this._attemptInject();
-          }, ms);
-        });
-      }
+      // Extra retries with exponential backoff: the message box may arrive late
+      [150, 400, 900, 1800, 3500].forEach((ms) => {
+        setTimeout(() => {
+          if (!isInjected(adapter)) this._attemptInject();
+        }, ms);
+      });
 
       // Fix 1: Start persistent body observer — NEVER disconnected
       this._startBodyObserver();
@@ -3141,7 +3196,7 @@
       // ── Focus detection (Shadow DOM safe) ──
       // document.activeElement can be the shadow host or a child of contenteditable.
       // Use containment check so this works for Gemini (shadow DOM), Claude (ProseMirror),
-      // ChatGPT, and Perplexity (contenteditable divs).
+      // ChatGPT and Grok (contenteditable divs).
       function isInputFocused(input) {
         if (!input) return false;
         const active = document.activeElement;
@@ -3166,30 +3221,16 @@
         return target === input || input.contains(target);
       }
 
-      // Helper to clear existing inline prediction
+      // Helper to clear the suggestion on screen
       function clearGhostText() {
-        // Inline contenteditable ghost
-        const el = document.getElementById('promptpro-ghost-text');
-        if (el) el.remove();
-        // Textarea overlay ghost
-        const overlay = document.getElementById('promptpro-ghost-overlay');
-        if (overlay) overlay.remove();
+        document.getElementById('promptpro-ghost-overlay')?.remove();
         activePredictSuffix = '';
       }
 
       // Helper to query input content safely
       function getEditorText(input) {
         if (!input) return '';
-        if (input.tagName === 'TEXTAREA' || input.tagName === 'INPUT') return input.value;
-        // For contenteditable, strip ghost text from reading
-        const ghost = input.querySelector('#promptpro-ghost-text');
-        if (ghost) {
-          const clone = input.cloneNode(true);
-          const ghostClone = clone.querySelector('#promptpro-ghost-text');
-          if (ghostClone) ghostClone.remove();
-          return clone.innerText;
-        }
-        return input.innerText;
+        return input.tagName === 'TEXTAREA' || input.tagName === 'INPUT' ? input.value : input.innerText;
       }
 
       // Helper to fetch character position in editor
@@ -3234,6 +3275,10 @@
 
         // ContentEditable: use execCommand for framework compat (ProseMirror, Quill, Slate)
         input.focus();
+        if (globalThis.PromptProPicker?.isLexical(input)) {
+          PromptProPicker.insertInLexical(input, text);
+          return;
+        }
         try {
           const success = document.execCommand('insertText', false, text);
           if (success) return;
@@ -3397,62 +3442,49 @@
         }, 600);
       }
 
-      // ── Ghost text injection ──
-      // ContentEditable: inserts an inline non-editable span at the cursor
-      // Textarea: positions an absolute overlay span that mirrors the caret position
+      // ── Suggestion on screen ──
+      // Drawn over the page, at the cursor. Never inside the message box: the sites' editors
+      // take any element that appears there for text the user typed.
       function injectGhostText(text) {
         clearGhostText();
-        if (!text) return;
-
         const input = self.adapter.getInputField();
-        if (!input) return;
+        if (!text || !input) return;
+        const isField = input.tagName === 'TEXTAREA' || input.tagName === 'INPUT';
+        const at = isField ? getCaretCoordinates(input) : getCaretAtEnd(input);
+        if (!at) return;
 
-        if (input.tagName === 'TEXTAREA' || input.tagName === 'INPUT') {
-          // Textarea ghost: overlay positioned after the caret
-          const coords = getCaretCoordinates(input);
-          if (!coords) return;
-
-          const ghost = document.createElement('span');
-          ghost.id = 'promptpro-ghost-overlay';
-          ghost.className = 'promptpro-ghost-text promptpro-ghost-text--overlay';
-          ghost.textContent = text;
-
-          // Position relative to the textarea
-          const rect = input.getBoundingClientRect();
-          ghost.style.position = 'fixed';
-          ghost.style.left = `${coords.left}px`;
-          ghost.style.top = `${coords.top}px`;
-          ghost.style.fontSize = getComputedStyle(input).fontSize;
-          ghost.style.fontFamily = getComputedStyle(input).fontFamily;
-          ghost.style.lineHeight = getComputedStyle(input).lineHeight;
-          ghost.style.zIndex = '10000';
-          ghost.style.pointerEvents = 'none';
-
-          document.body.appendChild(ghost);
-          activePredictSuffix = text;
-          return;
-        }
-
-        // ContentEditable ghost: inline span at cursor
-        const sel = window.getSelection();
-        if (!sel || sel.rangeCount === 0) return;
-        try {
-          const range = sel.getRangeAt(0);
-          const ghost = document.createElement('span');
-          ghost.id = 'promptpro-ghost-text';
-          ghost.className = 'promptpro-ghost-text';
-          ghost.setAttribute('contenteditable', 'false');
-          ghost.setAttribute(DATA_ATTR, 'ghost'); // Allow getCurrentPrompt to strip this
-          ghost.textContent = text;
-
-          range.insertNode(ghost);
-          // Move cursor back before the ghost so it doesn't interfere with typing
-          range.setStartBefore(ghost);
-          range.collapse(true);
-          sel.removeAllRanges();
-          sel.addRange(range);
-        } catch { /* range insertion failed */ }
+        const style = getComputedStyle(input);
+        const ghost = document.createElement('span');
+        ghost.id = 'promptpro-ghost-overlay';
+        ghost.className = 'promptpro-ghost-text';
+        ghost.textContent = text;
+        Object.assign(ghost.style, {
+          left: `${at.left}px`,
+          top: `${at.top}px`,
+          maxWidth: `${Math.max(0, input.getBoundingClientRect().right - at.left)}px`,
+          color: style.color,
+          fontSize: style.fontSize,
+          fontFamily: style.fontFamily,
+          lineHeight: at.height ? `${at.height}px` : style.lineHeight
+        });
+        document.body.appendChild(ghost);
         activePredictSuffix = text;
+      }
+
+      /** Where the cursor is on screen, or null when text follows it. */
+      function getCaretAtEnd(input) {
+        const sel = window.getSelection();
+        if (!sel?.isCollapsed || !input.contains(sel.anchorNode)) return null;
+        const range = sel.getRangeAt(0).cloneRange();
+        const rects = range.getClientRects();
+        const rect = rects[rects.length - 1];
+        range.setEnd(input, input.childNodes.length);
+        return rect && !range.toString().trim() ? { left: rect.left, top: rect.top, height: rect.height } : null;
+      }
+
+      // It stays where it was drawn, so take it away when the page moves under it
+      for (const type of ['scroll', 'focusout', 'resize']) {
+        window.addEventListener(type, () => { if (activePredictSuffix) clearGhostText(); }, { capture: true, passive: true });
       }
 
       // ── Textarea caret coordinate calculator ──
@@ -3517,7 +3549,7 @@
       /** Prompts saved from history are all called "Claude Prompt" and so on: name them by their task. */
       function getSlashTitle(title, text) {
         const plain = toPlainLine(title);
-        if (plain && !/^(saved|chatgpt|claude|gemini|perplexity) prompt$/i.test(plain)) return plain;
+        if (plain && !/^(saved|chatgpt|claude|gemini|grok|perplexity) prompt$/i.test(plain)) return plain;
         const task = text.match(/\bTask:\s*(\S.*)/i);
         const sentence = (task ? task[1] : text).split(/[.!?](?:\s|$)/)[0].trim();
         return sentence.slice(0, 80) || plain || 'Untitled';
@@ -3537,13 +3569,15 @@
           if (!q) return words.reduce((n, w) => n + (title.includes(w) ? 2 : 0) + (body.includes(w) ? 1 : 0), 0);
           return title.startsWith(q) ? 3 : title.includes(q) ? 2 : body.includes(q) ? 1 : -1;
         };
+        const context = picker?.state();
+        const contextBlocks = context ? PromptProContext.visibleBlocks(context.blocks, context.currentProjectId) : STATE.db?.contextBlocks;
         const best = (items) => items.map((item) => ({ item, score: rank(item) }))
           .filter((r) => r.score >= 0)
           .sort((a, b) => b.score - a.score)
           .slice(0, 50)
           .map((r) => r.item);
         return [
-          ...best(toItems(STATE.db?.contextBlocks, 'context', 'content')),
+          ...best(toItems(contextBlocks, 'context', 'content')),
           ...best(toItems(STATE.db?.library, 'library', 'text'))
         ];
       }
@@ -3585,24 +3619,6 @@
         insertTextAtCursor(newText);
       }
 
-      /** The rounded box around the message field, which the menu lines up with. */
-      function getComposerRect(input) {
-        for (let el = input, i = 0; el && el !== document.body && i < 10; el = el.parentElement, i++) {
-          if (parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 12) return el.getBoundingClientRect();
-        }
-        return (input.closest('form') || input).getBoundingClientRect();
-      }
-
-      /** Light text means a dark page. Read from a pixel, since sites also use oklch() and lab(). */
-      function isDarkPage(input) {
-        const ctx = document.createElement('canvas').getContext('2d');
-        if (!ctx) return true;
-        ctx.fillStyle = getComputedStyle(input).color;
-        ctx.fillRect(0, 0, 1, 1);
-        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-        return r * 0.299 + g * 0.587 + b * 0.114 > 128;
-      }
-
       function positionSlashMenu(input) {
         const box = getComposerRect(input);
         const gap = 8;
@@ -3619,6 +3635,7 @@
 
       function renderSlashMenu(input, trigger) {
         if (!slashMenu) {
+          saver?.close();
           slashMenu = document.createElement('div');
           slashMenu.id = 'promptpro-slash-menu';
           slashMenu.className = 'promptpro-slash-menu';
@@ -3818,11 +3835,12 @@
       }
 
       // ── Input change event: Recalculate Autocomplete & Backslash menu triggers ──
-      document.addEventListener('input', (e) => {
+      let seen = null; // the text when this last ran
+      const onTyped = (e) => {
         const input = self.adapter.getInputField();
         if (!input || !isInputEvent(input, e.target)) return;
 
-        // Clean inline ghost text before processing so it isn't read as typed text
+        seen = getEditorText(input);
         clearGhostText();
 
         // 1. '\' at the start of a word opens the PromptPro menu, and what follows filters it.
@@ -3838,8 +3856,25 @@
 
         // 2. Predictive Autocomplete — debounced, LLM-backed with local fallback
         //    NOTE: This must NEVER use saved prompt titles or history items.
-        //    It predicts continuations of what the user is currently writing.
-        triggerAutocomplete(getEditorText(input));
+        //    It predicts continuations of what the user is currently writing, and never
+        //    sees attached context: that stays on this device until the user sends it.
+        triggerAutocomplete(picker ? picker.ownText(seen) : seen);
+      };
+      document.addEventListener('input', onTyped, { capture: true });
+      // Lexical (Gemini) writes much of the text itself, a moment later, and no input event
+      // follows, so watch its box from the first key on
+      let watched = null;
+      let drawn = null;
+      const watch = new MutationObserver(() => {
+        clearTimeout(drawn);
+        drawn = setTimeout(() => { if (getEditorText(watched) !== seen) onTyped({ target: watched }); }, 30);
+      });
+      document.addEventListener('beforeinput', (e) => {
+        const box = e.target.closest?.('[data-lexical-editor="true"]');
+        if (!box || box === watched) return;
+        watched = box;
+        watch.disconnect();
+        watch.observe(box, { childList: true, subtree: true, characterData: true });
       }, { capture: true });
 
       // Dismiss menu on click away
@@ -4023,6 +4058,15 @@
     }
 
     _attemptInject() {
+      lookupMemo = { roots: null, misses: new Set() };
+      try {
+        this._tryInject();
+      } finally {
+        lookupMemo = null;
+      }
+    }
+
+    _tryInject() {
       if (isInjected(this.adapter)) {
         this.injectRetryCount = 0;
         return;
@@ -4088,6 +4132,7 @@
   let activeVariablesModal = null;
 
   function openVariablesModal(title, templateText, variables, onComplete) {
+    saver?.close();
     if (activeVariablesModal) activeVariablesModal.remove();
 
     const backdrop = document.createElement('div');

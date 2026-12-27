@@ -10,57 +10,23 @@
  *
  * Set CHROME_PATH if Chrome is not in a standard location.
  */
-const fs = require('fs');
-const path = require('path');
-const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const { sites, launch, openSite } = require('./lib/open-site');
 
-const root = path.join(__dirname, '..');
-const source = fs.readFileSync(process.argv[2] || path.join(root, 'content', 'main.js'), 'utf8');
-const styles = fs.readFileSync(process.argv[3] || path.join(root, 'styles', 'injected.css'), 'utf8');
-
-const css = `<style>body{margin:0;font:14px sans-serif}.row{display:flex;gap:8px;align-items:center}
-.box{border:1px solid #999;border-radius:20px;padding:10px;width:640px;margin:560px auto 0}
-[contenteditable]{min-height:24px;min-width:300px;flex:1}button{min-width:32px;height:32px}main{display:flow-root;height:760px}</style>`;
-const sites = {
-  ChatGPT: ['https://chatgpt.com/', `<main><form class="box" id="c"><div class="row">
-    <button type="button" aria-label="Add files and more"></button>
-    <div contenteditable="true" id="prompt-textarea" class="ProseMirror"><p></p></div>
-    <button type="button" data-testid="send-button" aria-label="Send message"></button></div></form></main>`],
-  Claude: ['https://claude.ai/chat/1', `<main><div class="box" id="c">
-    <div contenteditable="true" class="ProseMirror" aria-label="Write your prompt to Claude"><p></p></div>
-    <div class="row"><button type="button" aria-label="Add content"></button>
-    <button type="button" aria-label="Send message"></button></div></div></main>`],
+const replace = {
+  ...(process.argv[2] ? { 'content/main.js': process.argv[2] } : {}),
+  ...(process.argv[3] ? { 'styles/injected.css': process.argv[3] } : {}),
 };
 const PROMPT = 'write a welcome email';
 const REWRITE = 'Write a warm welcome email for new chess club members.';
 
 (async () => {
-  const browser = await chromium.launch({
-    executablePath: process.env.CHROME_PATH || undefined,
-    channel: process.env.CHROME_PATH ? undefined : 'chrome',
-    args: ['--no-sandbox'],
-  });
+  const browser = await launch();
   let failed = 0;
 
   async function open(site, rewrite = REWRITE, db = { library: [{ title: 'Greeting', text: 'Say hello to the club' }], contextBlocks: [] }) {
-    const [url, body] = sites[site];
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    await context.route('**/*', (r) => {
-      if (r.request().url().endsWith('/styles/injected.css')) {
-        return r.fulfill({ contentType: 'text/css', headers: { 'access-control-allow-origin': '*' }, body: styles });
-      }
-      return r.request().isNavigationRequest()
-        ? r.fulfill({ contentType: 'text/html', body: `<!doctype html>${css}<body>${body}</body>` })
-        : r.abort();
-    });
-    const page = await context.newPage();
-    page.setDefaultTimeout(5000);
-    await page.goto(url);
-    await page.evaluate(({ reply, db }) => {
+    return openSite(browser, site, { replace, connect: (page) => page.evaluate(({ reply, db }) => {
       const score = { before: { total: 40 }, after: { total: 85 } };
       window.__upgrades = 0;
-      window.__pageClicks = 0;
-      document.addEventListener('click', (e) => { if (e.target.id !== 'promptpro-host') window.__pageClicks++; }, true);
       const answer = (m) => {
         if (m.type === 'UPGRADE_PROMPT') { window.__upgrades++; if (window.__limited) return { status: 429, error: 'rate_limited', message: 'Too many requests. Try again.' }; return { rewritten: reply, score, isLlmApi: true, path: 'legacy' }; }
         return m.type === 'GET_DATABASE' ? db : {};
@@ -68,38 +34,7 @@ const REWRITE = 'Write a warm welcome email for new chess club members.';
       const area = { get: (k, cb) => { cb?.({}); return Promise.resolve({}); }, set: (v, cb) => { cb?.(); return Promise.resolve(); }, remove: (k, cb) => cb?.() };
       const ev = { addListener() {}, removeListener() {} };
       window.chrome = { runtime: { id: 'x', getURL: (p) => 'https://ext.invalid/' + p, onMessage: ev, sendMessage: (m, cb) => { const a = answer(m); cb?.(a); return Promise.resolve(a); }, getManifest: () => ({}) }, storage: { local: area, sync: area, onChanged: ev } };
-    }, { reply: rewrite, db });
-    await page.addScriptTag({ content: source });
-    await page.waitForSelector('#promptpro-upgrade-btn');
-
-    const editor = page.locator('#c [contenteditable]');
-    const ui = {
-      page,
-      close: () => context.close(),
-      text: async () => (await editor.innerText()).trim(),
-      isOpen: () => page.locator('#promptpro-popover').isVisible(),
-      pageClicks: () => page.evaluate(() => window.__pageClicks),
-      type: async (text) => { await editor.click(); await page.keyboard.type(text); },
-      async wheel(selector, distance) {
-        const el = page.locator(selector).first();
-        const b = await el.boundingBox();
-        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-        await page.mouse.wheel(0, distance);
-        await page.waitForTimeout(300);
-        return el.evaluate((e) => e.scrollTop);
-      },
-      // A raw mouse click: it goes to whatever is on top at that point, as a user's would
-      async click(selector) {
-        const el = page.locator(selector).first();
-        await el.waitFor({ state: 'visible' });
-        await page.waitForTimeout(350); // opening animation
-        const b = await el.boundingBox();
-        await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-        await page.waitForTimeout(250);
-        return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-      },
-    };
-    return ui;
+    }, { reply: rewrite, db }) });
   }
 
   async function openPreview(site, rewrite) {
@@ -279,7 +214,7 @@ const REWRITE = 'Write a warm welcome email for new chess club members.';
     await ui.page.keyboard.press('Enter');
     const inserted = await ui.text();
     await ui.page.keyboard.type(' \\');
-    const back = await menu.isVisible();
+    const back = await menu.waitFor({ timeout: 3000 }).then(() => true, () => false);
     await ui.page.keyboard.press('Escape');
     await ui.page.keyboard.type('sa');
     return {

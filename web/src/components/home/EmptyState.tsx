@@ -31,7 +31,7 @@ export function EmptyState() {
             </h2>
 
             <p className="text-[15px] text-white/60 leading-[1.65] max-w-[440px]">
-              PromptPro integrates directly into your daily AI workflow inside ChatGPT, Claude, Gemini, and Perplexity.
+              PromptPro integrates directly into your daily AI workflow inside ChatGPT, Claude, Gemini, and Grok.
             </p>
 
             <div className="pt-2 flex flex-wrap items-center gap-4">

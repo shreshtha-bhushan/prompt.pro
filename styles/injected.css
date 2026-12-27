@@ -113,8 +113,8 @@
   vertical-align: middle;
 }
 
-/* Perplexity: sit beside search/submit button */
-.promptpro-container.promptpro-container--perplexity {
+/* Grok: sit beside the Send button */
+.promptpro-container.promptpro-container--grok {
   display: inline-flex;
   align-items: center;
   align-self: center;
@@ -1176,33 +1176,22 @@ html.light .promptpro-btn:hover,
 /* ── Inline Predictive Ghost Text ── */
 
 .promptpro-ghost-text {
-  color: rgba(255, 255, 255, 0.35) !important;
-  font-style: italic;
-  pointer-events: none;
-  user-select: none;
-  -webkit-user-select: none;
-  display: inline;
-}
-
-@media (prefers-color-scheme: light) {
-  .promptpro-ghost-text {
-    color: rgba(0, 0, 0, 0.35) !important;
-  }
-}
-
-/* Textarea overlay ghost text (fixed-position overlay for textarea elements) */
-.promptpro-ghost-text--overlay {
-  position: fixed !important;
-  white-space: pre;
-  max-width: 300px;
+  position: fixed;
+  z-index: 10000;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: pre;
+  opacity: 0.4; /* of the message's own text colour */
+  pointer-events: none;
+  user-select: none;
 }
 
 /* ── Backslash menu: context blocks and saved prompts ──
    The Rewrite Preview's glass, with the popup's headings, prompt rows and icons. */
 
-.promptpro-slash-menu {
+.promptpro-slash-menu,
+.promptpro-picker,
+.promptpro-save {
   --pp-menu-bg: rgba(20, 20, 26, 0.85);
   --pp-menu-title: #ffffff;
   --pp-menu-text: rgba(255, 255, 255, 0.68);
@@ -1212,6 +1201,9 @@ html.light .promptpro-btn:hover,
   --pp-menu-edge: rgba(255, 255, 255, 0.15);
   --pp-menu-ring: rgba(255, 255, 255, 0.05);
   --pp-menu-shadow: rgba(0, 0, 0, 0.65);
+}
+
+.promptpro-slash-menu {
   position: fixed;
   z-index: 2147483647;
   box-sizing: border-box;
@@ -1238,7 +1230,9 @@ html.light .promptpro-btn:hover,
 }
 
 /* The same glass in white, for light pages */
-.promptpro-slash-menu--light {
+.promptpro-slash-menu--light,
+.promptpro-picker--light,
+.promptpro-save--light {
   --pp-menu-bg: rgba(255, 255, 255, 0.88);
   --pp-menu-title: #1c1c1e;
   --pp-menu-text: rgba(0, 0, 0, 0.62);
@@ -1322,6 +1316,334 @@ html.light .promptpro-btn:hover,
 @media (prefers-reduced-motion: reduce) {
   .promptpro-slash-menu { transition: none; }
 }
+
+/* ── Project button and panel ──
+   The button is on the site's page, so it takes the site's text colour. The panel has the
+   backslash menu's glass and lives in the shadow root. */
+
+.promptpro-container .promptpro-picker-btn {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 32px;
+  max-width: 192px;
+  margin-right: 4px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 16px;
+  color: inherit;
+  font: 500 13px/1 var(--pp-font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.promptpro-container .promptpro-picker-btn:hover,
+.promptpro-container .promptpro-picker-btn[aria-expanded="true"] {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.promptpro-container .promptpro-picker-btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.promptpro-picker-btn svg { flex: none; }
+.promptpro-picker-btn__name { overflow: hidden; text-overflow: ellipsis; line-height: 18px; }
+.promptpro-picker-btn__name:empty,
+.promptpro-picker-btn__count:empty { display: none; }
+.promptpro-picker-btn__count { font-variant-numeric: tabular-nums; }
+
+.promptpro-picker,
+.promptpro-save__form {
+  position: fixed;
+  z-index: 2147483647;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--pp-menu-bg);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid var(--pp-menu-border);
+  border-radius: 16px;
+  box-shadow: 0 24px 50px -10px var(--pp-menu-shadow),
+              0 0 0 1px var(--pp-menu-ring),
+              inset 0 1px 1px var(--pp-menu-edge);
+  color: var(--pp-menu-title);
+  color-scheme: dark;
+  font-family: var(--pp-font-sans);
+  font-size: 13px;
+  line-height: 20px;
+  pointer-events: auto;
+}
+
+.promptpro-picker--light,
+.promptpro-save--light .promptpro-save__form { color-scheme: light; }
+.promptpro-picker[hidden],
+.promptpro-save [hidden] { display: none; }
+.promptpro-picker:focus,
+.promptpro-save__form:focus { outline: none; }
+
+/* Opens with the backslash menu's motion */
+@media (prefers-reduced-motion: no-preference) {
+  .promptpro-picker,
+  .promptpro-save__button,
+  .promptpro-save__form { animation: promptpro-picker-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .promptpro-container .promptpro-picker-btn { transition: background 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+@keyframes promptpro-picker-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+}
+
+.promptpro-picker__project {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.promptpro-picker__project select,
+.promptpro-save__field select,
+.promptpro-save__field input[type="text"],
+.promptpro-save textarea {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  background: var(--pp-menu-active);
+  border: 1px solid var(--pp-menu-border);
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+}
+
+.promptpro-picker__project option,
+.promptpro-save option { background: #1c1c1e; color: #ffffff; }
+.promptpro-save--light option,
+.promptpro-picker--light .promptpro-picker__project option { background: #ffffff; color: #1c1c1e; }
+
+.promptpro-picker__list,
+.promptpro-save__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.promptpro-picker__heading {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pp-menu-label);
+}
+
+.promptpro-picker__note,
+.promptpro-picker__empty,
+.promptpro-picker__characters,
+.promptpro-save__note,
+.promptpro-save__characters {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--pp-menu-text);
+}
+
+.promptpro-picker__characters,
+.promptpro-save__characters { margin-right: auto; }
+.promptpro-picker__problem,
+.promptpro-save__problem { font-size: 12px; line-height: 18px; color: #f87171; }
+.promptpro-picker--light .promptpro-picker__problem,
+.promptpro-save--light .promptpro-save__problem { color: #b91c1c; }
+
+.promptpro-picker__block {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.promptpro-picker__block span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.promptpro-picker__block input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0 0 0 2px;
+  accent-color: var(--pp-menu-title);
+}
+
+.promptpro-picker__footer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pp-menu-border);
+}
+
+.promptpro-picker__row,
+.promptpro-save__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.promptpro-picker__attach,
+.promptpro-save__submit {
+  height: 32px;
+  padding: 0 16px;
+  background: var(--pp-menu-title);
+  border: 0;
+  border-radius: 8px;
+  color: #1c1c1e;
+  font: 600 13px/1 var(--pp-font-sans);
+  cursor: pointer;
+}
+
+.promptpro-picker--light .promptpro-picker__attach,
+.promptpro-save--light .promptpro-save__submit { color: #ffffff; }
+.promptpro-picker__attach:disabled,
+.promptpro-save__submit:disabled,
+.promptpro-save__submit[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+
+.promptpro-picker__link,
+.promptpro-save__link {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--pp-menu-title);
+  font: 500 12px/18px var(--pp-font-sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.promptpro-picker :focus-visible,
+.promptpro-save__button:focus-visible,
+.promptpro-save__form :focus-visible {
+  outline: 2px solid var(--pp-menu-title);
+  outline-offset: 2px;
+}
+
+/* ── Save to project: the button by selected text, and its form ──
+   Both are in the shadow root. The form shares the picker's rules above. */
+
+.promptpro-save__button {
+  position: fixed;
+  z-index: 2147483647;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  background: var(--pp-menu-bg);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid var(--pp-menu-border);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px -8px var(--pp-menu-shadow);
+  color: var(--pp-menu-title);
+  font: 500 13px/20px var(--pp-font-sans);
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.promptpro-save__title { font-weight: 600; }
+
+/* Room for the focus outlines, which scrolling would cut off */
+.promptpro-save__body { margin: -4px; padding: 4px; }
+
+.promptpro-save__field {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+/* A select adds 4px of its own */
+.promptpro-save__field select { padding: 0 4px; }
+
+.promptpro-save__kinds { display: flex; gap: 16px; }
+
+.promptpro-save__kinds label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  cursor: pointer;
+}
+
+.promptpro-save input[type="radio"],
+.promptpro-save input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--pp-menu-title);
+}
+
+.promptpro-save__field input[type="text"],
+.promptpro-save textarea { box-sizing: border-box; width: 100%; }
+
+.promptpro-save textarea {
+  flex: none;
+  height: 120px;
+  padding: 8px;
+  resize: none;
+  overscroll-behavior: contain;
+}
+
+/* The note stands below the words, not below the checkbox */
+.promptpro-save__active {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  cursor: pointer;
+}
+
+.promptpro-save__active .promptpro-save__note { grid-column: 2; }
+
+.promptpro-save__cancel {
+  height: 32px;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--pp-menu-title);
+  font: 500 13px/1 var(--pp-font-sans);
+  cursor: pointer;
+}
+
+.promptpro-save__cancel:hover { background: var(--pp-menu-active); }
+
+/* What Upgrade used, in the Rewrite Preview */
+.promptpro-context-used {
+  padding: 0 0 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: rgba(255, 255, 255, 0.68);
+  overflow-wrap: anywhere;
+}
+
+.promptpro-context-used[hidden] { display: none; }
 
 /* ── Floating Template Variables Form Card ── */
 

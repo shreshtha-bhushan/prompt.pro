@@ -47,13 +47,13 @@ export const metadata: Metadata = {
     siteName: "PromptPro",
     title: "PromptPro — AI Prompt Engineering & Token Optimization",
     description:
-      "Decompose, structure, and optimize prompts instantly across ChatGPT, Claude, and Gemini with real-time token savings and deep reasoning frameworks.",
+      "Decompose, structure, and optimize prompts instantly across ChatGPT, Claude, Gemini, and Grok with real-time token savings and deep reasoning frameworks.",
   },
   twitter: {
     card: "summary_large_image",
     title: "PromptPro — AI Prompt Engineering & Token Optimization",
     description:
-      "Decompose, structure, and optimize prompts instantly across ChatGPT, Claude, and Gemini with zero token fluff.",
+      "Decompose, structure, and optimize prompts instantly across ChatGPT, Claude, Gemini, and Grok with zero token fluff.",
     creator: "@promptpro",
   },
   robots: {

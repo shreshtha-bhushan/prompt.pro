@@ -353,12 +353,27 @@
       <!-- Context Tab -->
       <div id="tab-context" class="popup__tab-pane" role="tabpanel">
         <div class="popup__pane-header">
-          <span class="popup__section-title">Context Blocks</span>
+          <span class="popup__section-title">Context</span>
+          <button type="button" class="popup__context-link" id="context-add-open">Add context</button>
         </div>
-        <div class="popup__composer">
-          <input type="text" id="context-title" class="popup__field" placeholder="Label" maxlength="80" autocomplete="off" />
-          <textarea id="context-body" class="popup__field popup__field--textarea" placeholder="Merged into upgrades when active (local only)" rows="3"></textarea>
+        <div class="popup__project-bar" id="context-project-bar">
+          <select id="context-project" class="popup__field" aria-label="Project"></select>
+          <button type="button" class="popup__context-use-btn" id="context-project-rename">Rename</button>
+          <button type="button" class="popup__context-use-btn" id="context-project-delete">Delete</button>
+        </div>
+        <form class="popup__project-bar" id="context-project-form" hidden>
+          <input type="text" id="context-project-name" class="popup__field" placeholder="Project name" aria-label="Project name" maxlength="60" autocomplete="off" />
+          <button type="submit" class="popup__context-use-btn">Save</button>
+          <button type="button" class="popup__context-use-btn" id="context-project-cancel">Cancel</button>
+        </form>
+        <p class="popup__context-note" id="context-note" hidden></p>
+        <p class="popup__context-note popup__context-note--error" id="context-error" role="alert" hidden></p>
+        <div class="popup__composer" id="context-composer" hidden>
+          <input type="text" id="context-title" class="popup__field" placeholder="Title, for example Brand voice" aria-label="Title" maxlength="200" autocomplete="off" />
+          <textarea id="context-body" class="popup__field popup__field--textarea" placeholder="Your brand voice, rules or decisions" aria-label="Context" maxlength="20000" rows="3"></textarea>
+          <select id="context-block-project" class="popup__field" aria-label="Save in"></select>
           <button type="button" class="popup__btn" id="context-add-btn">Add block</button>
+          <button type="button" class="popup__context-use-btn" id="context-edit-cancel">Cancel</button>
         </div>
         <div class="popup__scroll-area" id="context-list"></div>
       </div>
@@ -438,6 +453,7 @@
   </div>
 
   <script src="analytics.js"></script>
+  <script src="../shared/context-rules.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

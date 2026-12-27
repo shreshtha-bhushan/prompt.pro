@@ -43,12 +43,12 @@ assert(
 );
 console.log('  ✓ PASS: Streamlined MutationObserver eliminates dropped mutation window');
 
-// Check Gemini toolbar fallback
+// Gemini has no Send button while the message is empty
 assert(
-  mainJsCode.includes('const toolbar = this.getToolbar();\n        if (toolbar) return { parent: toolbar, before: null };'),
-  'GeminiAdapter must fall back to getToolbar() when send button is absent'
+  mainJsCode.includes('firstVisible(root, VOICE_SELECTOR) || firstVisible(root, SEND_SELECTOR)'),
+  'GeminiAdapter must find a place without a send button'
 );
-console.log('  ✓ PASS: GeminiAdapter implements multi-tier fallback to toolbar');
+console.log('  ✓ PASS: GeminiAdapter goes before the microphone, so it needs no send button');
 
 // --- 2. Functional Simulation ---
 console.log('\n--- 2. Functional Simulation: Interaction Watchdog Logic ---');

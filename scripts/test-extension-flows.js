@@ -3,43 +3,7 @@
  *   node scripts/test-extension-flows.js
  */
 const fs = require('fs'); const path = require('path'); const vm = require('vm'); const assert = require('assert');
-const source = fs.readFileSync(path.join(__dirname, '..', 'background/service-worker.js'), 'utf8');
-const PROD = 'https://prompt-pro-liart.vercel.app';
-const tick = () => new Promise((r) => setTimeout(r, 80));
-
-const jwt = (over = {}) => {
-  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  return `${b64({ alg: 'none' })}.${b64({ sub: 'user_1', sid: 'sess_1', exp: Math.floor(Date.now() / 1000) + 60, n: Math.random(), ...over })}.sig`;
-};
-const expired = () => jwt({ exp: Math.floor(Date.now() / 1000) - 60 });
-
-/** Only what the service worker uses: one store with get, put and delete. */
-function fakeIndexedDB(data) {
-  const later = (fn) => setTimeout(fn, 0);
-  return {
-    open() {
-      const req = {};
-      later(() => {
-        req.result = {
-          createObjectStore() {}, close() {},
-          transaction() {
-            const tx = {};
-            const done = (result) => { later(() => tx.oncomplete()); return { result }; };
-            tx.objectStore = () => ({
-              get: (k) => done(data.get(k)),
-              put: (v, k) => { data.set(k, v); return done(k); },
-              delete: (k) => { data.delete(k); return done(undefined); }
-            });
-            return tx;
-          }
-        };
-        req.onupgradeneeded?.(); req.onsuccess();
-      });
-      return req;
-    }
-  };
-}
-
+const { boot, jwt, expired, tick, PROD } = require('./lib/boot-worker');
 /** The popup's own cloud functions, with everything they touch replaced. */
 function bootPopup({ session, tokens, statuses }) {
   const popup = fs.readFileSync(path.join(__dirname, '..', 'popup/popup.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -52,7 +16,7 @@ function bootPopup({ session, tokens, statuses }) {
       storage: { local: { set: (v) => Object.assign(stored, v) } }
     },
     fetch: async (_url, init) => { sent.push(init); const status = statuses.shift(); return { ok: status < 400, status, json: async () => ({ success: true }) }; },
-    updateHeaderForAuth() {}, updateSyncStatus() {}, getActiveApiBase: () => PROD
+    updateHeaderForAuth() {}, updateSyncStatus() {}, getActiveApiBase: () => PROD, AbortSignal
   };
   vm.runInNewContext(`let authSession = ${JSON.stringify(session)}, authExpired = false, promptDb = null;
     const isAuthenticated = () => !!(authSession && authSession.token && !authExpired);
@@ -61,23 +25,29 @@ function bootPopup({ session, tokens, statuses }) {
   return { ...ctx, sent, stored, asked };
 }
 
-/** The popup's cloud merge. `cloud` is what the server returns; `onPush` runs while local items are being sent. */
-function bootMerge({ local, cloud, lastUserId = 'user_1', onPush = () => {} }) {
+/** The popup's cloud merge and sign-out. `saves` says whether each upload works; `answers` are the user's clicks. */
+function bootMerge({ local, cloud = {}, lastUserId = 'user_1', saves = { sync: true, context: true }, answers = [] }) {
   const popup = fs.readFileSync(path.join(__dirname, '..', 'popup/popup.js'), 'utf8').replace(/\r\n/g, '\n');
-  const start = popup.indexOf('  // DATA MERGE'); const end = popup.indexOf('  // AUTH FLOW');
+  const start = popup.indexOf('  /** Upgrades made on the dashboard'); const end = popup.indexOf('  // CONFIRM DRAWER');
   assert(start > 0 && end > start, 'merge functions not found');
-  const store = { lastUserId };
+  const store = { lastUserId, authSession: {} }; const pushed = []; const sent = []; const asked = [];
   const ctx = {
-    chrome: { storage: { local: { get: (_k, cb) => cb({ lastUserId: store.lastUserId }), set: (v, cb) => { Object.assign(store, structuredClone(v)); cb?.(); } } } },
+    chrome: {
+      storage: { local: { get: (_k, cb) => cb({ lastUserId: store.lastUserId }), set: (v, cb) => { Object.assign(store, structuredClone(v)); cb?.(); }, remove: (keys, cb) => { for (const k of keys) delete store[k]; sent.push('signed out'); cb?.(); } } },
+      tabs: { query() {} }
+    },
     fetchCloudData: async () => ({ success: true, history: [], library: [], ...cloud }),
-    cloudWrite: async () => { onPush(ctx); return { success: true }; },
-    toCloudHistory: (h) => h, isAuthenticated: () => true, updateSyncStatus() {}, renderTabContent() {}
+    cloudWrite: async (_action, data) => { pushed.push(structuredClone(data)); return { success: saves.sync }; },
+    sendBackground: async (type, payload) => { sent.push(type); return type === 'CONTEXT_FLUSH' ? { ok: saves.context } : { ok: true, promptDb: { ...payload } }; },
+    contextAction: async (type) => { sent.push(type); return true; }, loadContext() {},
+    showConfirmDrawer: async (o) => { asked.push(o.title); return answers.shift(); },
+    isAuthenticated: () => true, updateSyncStatus() {}, renderTabContent() {}, updateHeaderForAuth() {}, showAuthScreen() {}
   };
-  vm.runInNewContext(`let promptDb = ${JSON.stringify(local)}; const authSession = { user: { id: 'user_1' } };
+  vm.runInNewContext(`let promptDb = ${JSON.stringify(local)}; let authSession = { user: { id: 'user_1' } }, authExpired = false;
+    const mergeDb = (db) => { promptDb = db; };
     ${popup.slice(start, end)}
-    this.merge = mergeCloudAndLocal;
-    this.toggle = (id, active) => { promptDb = { ...promptDb, contextBlocks: promptDb.contextBlocks.map((c) => c.id === id ? { ...c, active } : c) }; };`, ctx);
-  return { merge: ctx.merge, states: () => Object.fromEntries(store.promptDb.contextBlocks.map((c) => [c.title, c.active])) };
+    this.merge = mergeCloudAndLocal; this.signOut = signOut; this.db = () => promptDb;`, ctx);
+  return { merge: ctx.merge, signOut: ctx.signOut, db: ctx.db, store, pushed, sent, asked };
 }
 
 /** The content script's preview and refinement functions, with a stand-in page. */
@@ -99,7 +69,7 @@ function bootPreview(replies) {
     showToast: (m) => toasts.push(m), resolveEffectiveStyle: () => ({ tone: null, strategy: 'enhance' }),
     renderPreviewContent: () => { el('preview').textContent = STATE.currentRewrite; },
     renderContextualRefinements: () => { el('chips').innerHTML = 'chip'; },
-    updateWordCountDisplay() {}, updateScoreViz() {}, deriveChangeSummary: () => [], usePopoverPortal: () => false,
+    updateWordCountDisplay() {}, updateScoreViz() {}, blocksForUpgrade: () => [], blocksKey: () => '', showContextUsed() {}, deriveChangeSummary: () => [], usePopoverPortal: () => false,
     console: { log() {}, warn() {}, error() {} }
   };
   vm.runInNewContext(`let previewRequestId = 0;
@@ -108,49 +78,6 @@ function bootPreview(replies) {
     this.refresh = () => { previewRequestId++; return refreshPreview({ siteId: 'chatgpt' }); };
     this.refine = () => executeRefinementDirective({ siteId: 'chatgpt' }, { label: 'Shorter', directive: 'be short' });`, ctx);
   return { ...ctx, el, toasts, requests };
-}
-
-/** server(url, init) returns { status, body }, or throws for a network error. */
-function boot({ store = {}, refresh, cookie = null, server, storeBuild = true }) {
-  const db = new Map(refresh ? [['current', refresh]] : []);
-  const calls = []; const messageListeners = []; const storageListeners = [];
-  const notify = (changes) => storageListeners.forEach((l) => l(changes, 'local'));
-  const local = {
-    get(keys, cb) {
-      const out = {}; for (const k of [].concat(keys)) if (k in store) out[k] = structuredClone(store[k]);
-      return cb ? void setTimeout(() => cb(out), 0) : Promise.resolve(out);
-    },
-    set(values, cb) {
-      const changes = {};
-      for (const [k, v] of Object.entries(values)) { changes[k] = { oldValue: store[k], newValue: v }; store[k] = structuredClone(v); }
-      notify(changes); cb?.(); return Promise.resolve();
-    },
-    remove(keys, cb) {
-      const changes = {};
-      for (const k of [].concat(keys)) if (k in store) { changes[k] = { oldValue: store[k] }; delete store[k]; }
-      notify(changes); cb?.(); return Promise.resolve();
-    }
-  };
-  const event = (list) => ({ addListener: (l) => list.push(l) });
-  const chrome = {
-    runtime: { id: 'ext', getManifest: () => ({ version: '1', ...(storeBuild ? { update_url: 'x' } : {}) }), onMessage: event(messageListeners), onInstalled: event([]) },
-    storage: { local, onChanged: event(storageListeners) },
-    tabs: { onUpdated: event([]) },
-    cookies: { get: (_q, cb) => cb(cookie && { value: cookie }), getAll: (_q, cb) => cb([]) }
-  };
-  const fetch = async (url, init = {}) => {
-    if (String(url).includes('/ingest')) return { ok: true, status: 200, json: async () => ({}) };
-    const call = { url: String(url), auth: init.headers?.Authorization, body: init.body ? JSON.parse(init.body) : null };
-    calls.push(call);
-    const { status, body } = await server(call);
-    return { ok: status < 400, status, json: async () => body };
-  };
-  const quiet = { log() {}, warn() {}, error() {} };
-  vm.runInNewContext(source, { chrome, fetch, URL, atob, btoa, setTimeout, clearTimeout, console: quiet, indexedDB: fakeIndexedDB(db), structuredClone });
-  const send = (type, payload, sender = {}) => new Promise((resolve) => {
-    messageListeners[0]({ type, payload }, { id: 'ext', ...sender }, resolve);
-  });
-  return { send, store, db, calls };
 }
 
 const user = { id: 'user_1', email: 'a@example.test' };
@@ -176,7 +103,7 @@ const tests = {
     await b.send('SYNC_CLERK_TOKEN', { token: jwt(), user }, sender); await tick();
     assert.strictEqual(b.db.get('current').refreshToken, 'refresh-1');
     await b.send('SYNC_CLERK_TOKEN', { token: jwt(), user }, sender); await tick();
-    assert.strictEqual(b.calls.length, 1);
+    assert.strictEqual(b.calls.filter((c) => c.url.endsWith('/api/extension/token')).length, 1);
     assert(!JSON.stringify(b.store).includes('refresh-1'), 'content scripts can read chrome.storage.local');
   },
   async 'an upgrade works after the dashboard is closed'() {
@@ -193,6 +120,11 @@ const tests = {
     };
     assert.match(await ask('max'), /requires Ultra/);
     assert.match(await ask('plus'), /requires Plus/);
+  },
+  async 'a request for a token cannot wait for ever'() {
+    const b = boot({ store: session(expired()), refresh: held, server: realServer(jwt()) });
+    await b.send('GET_AUTH_TOKEN');
+    assert.deepStrictEqual(b.calls.map((c) => [c.url.endsWith('/token'), c.canStop]), [[true, true]]);
   },
   async 'simultaneous requests renew once'() {
     const b = boot({ store: session(expired()), refresh: held, server: realServer(jwt()) });
@@ -264,6 +196,12 @@ const tests = {
     assert.strictEqual(await failed.flush({ history: [], library: [] }), true);
     assert.strictEqual(await bootPopup({ session: null, tokens: [], statuses: [] }).flush(db), false);
   },
+  async 'sign-out sends no prompt of another account'() {
+    const p = bootPopup({ session: { token: 't', user }, tokens: ['t'], statuses: [200] });
+    const library = [{ title: 'Theirs', owner: 'user_2' }, { title: 'Mine', owner: 'user_1' }, { title: 'Signed out', owner: null }, { title: 'Old' }].map((l) => ({ ...l, text: 'x' }));
+    assert.strictEqual(await p.flush({ history: [], library }), true);
+    assert.deepStrictEqual(JSON.parse(p.sent[0].body).library.map((l) => l.title), ['Mine', 'Signed out', 'Old']);
+  },
   async 'an error message can be neither applied nor refined'() {
     const ok = () => ({ rewritten: 'good rewrite', path: 'v4' });
     const outOfCredits = () => ({ status: 402, message: 'You are out of credits' });
@@ -312,42 +250,34 @@ const tests = {
     const fits = await run([block(1, 100)]);
     assert.strictEqual(fits.res.contextNotice, undefined);
   },
-  async 'opening the popup keeps context blocks switched on'() {
-    const cloud = { contextBlocks: [
-      { id: 'c1', title: 'Brand', content: 'warm', active: false },
-      { id: 'c2', title: 'Stack', content: 'react', active: false },
-      { id: 'c3', title: 'Other device', content: 'new', active: false }
-    ] };
-    const local = { history: [], library: [], contextBlocks: [
-      { id: 'c1', title: 'Brand', content: 'warm', active: true },
-      { id: 'ctx_9', title: 'Stack', content: 'react', active: true } // added here, not yet known by its cloud id
-    ] };
-    const p = bootMerge({ local, cloud });
+  async 'the popup merge sends no context blocks'() {
+    const context = [{ id: 'c1', title: 'Brand', content: 'warm' }];
+    const p = bootMerge({ local: { history: [{ text: 'h' }], library: [], contextBlocks: context }, cloud: { library: [{ id: 'l1', title: 'L', text: 't' }], contextBlocks: context } });
     await p.merge();
-    assert.deepStrictEqual(p.states(), { Brand: true, Stack: true, 'Other device': false });
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(p.pushed.map((x) => x.contextBlocks))), [[]]);
+    assert.deepStrictEqual(p.sent, ['SAVE_HISTORY_LIBRARY']);
+    assert.strictEqual(p.db().library[0].id, 'l1');
+    assert.strictEqual(p.store.promptDb, undefined); // only the service worker writes it
   },
-  async 'a context block switched during a sync keeps the new setting'() {
-    const block = { id: 'c1', title: 'Brand', content: 'warm' };
-    for (const active of [true, false]) {
-      const p = bootMerge({
-        local: { history: [{ text: 'h' }], library: [], contextBlocks: [{ ...block, active: !active }] },
-        cloud: { contextBlocks: [{ ...block, active: false }] },
-        onPush: (ctx) => ctx.toggle('c1', active)
-      });
-      await p.merge();
-      assert.deepStrictEqual(p.states(), { Brand: active });
-    }
-  },
-  async 'another account does not inherit switched-on context'() {
-    const block = { id: 'c1', title: 'Brand', content: 'warm' };
-    const p = bootMerge({
-      lastUserId: 'user_0',
-      local: { history: [], library: [], contextBlocks: [{ ...block, active: true }] },
-      cloud: { contextBlocks: [{ ...block, id: 'c7', active: false }] }
-    });
+  async 'another account does not inherit history'() {
+    const p = bootMerge({ lastUserId: 'user_0', local: { history: [{ text: 'secret' }], library: [] } });
     await p.merge();
-    assert.deepStrictEqual(p.states(), { Brand: false });
+    assert.strictEqual(p.pushed.length, 0);
+    assert.strictEqual(p.db().history.length, 0);
   },
+  async 'sign-out asks before discarding blocks that could not upload'() {
+    const local = { history: [], library: [] };
+    const stays = bootMerge({ local, saves: { sync: true, context: false }, answers: [true, false] });
+    await stays.signOut();
+    assert.deepStrictEqual(stays.asked, ['Sign Out?', 'Your data could not be saved']);
+    assert.deepStrictEqual(stays.sent, ['CONTEXT_FLUSH']);
+    const leaves = bootMerge({ local, saves: { sync: true, context: false }, answers: [true, true] });
+    await leaves.signOut();
+    assert.deepStrictEqual(leaves.sent, ['CONTEXT_FLUSH', 'signed out', 'SAVE_HISTORY_LIBRARY', 'CONTEXT_CLEAR']);
+    const saved = bootMerge({ local, answers: [true] });
+    await saved.signOut();
+    assert.deepStrictEqual(saved.asked, ['Sign Out?']);
+  }
 };
 
 (async () => {
