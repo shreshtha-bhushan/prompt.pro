@@ -395,13 +395,13 @@
     };
   }
 
-  /** False for a prompt of another account. One saved signed out (null), or by an older version, has no owner. */
-  const isOurs = (l) => l.owner == null || l.owner === authSession?.user?.id;
+  /** False for a prompt or upgrade of another account. One from signed out (null), or from an older version, has no owner. */
+  const isOurs = (item) => item.owner == null || item.owner === authSession?.user?.id;
 
   /** Returns false when there is local data that did not reach the cloud. The service worker sends context itself. */
   async function flushLocalToCloud() {
     const db = promptDb || { history: [], library: [] };
-    const history = (db.history || []).map(toCloudHistory);
+    const history = (db.history || []).filter(isOurs).map(toCloudHistory);
     const library = (db.library || []).filter(isOurs).map(l => ({ title: l.title, text: l.text }));
     if (history.length === 0 && library.length === 0) return true;
     const saved = await cloudWrite('bulkMerge', { history, library, contextBlocks: [] });
@@ -454,9 +454,9 @@
     const lastUserId = storedData.lastUserId || null;
 
     if (currentUserId && lastUserId && lastUserId !== currentUserId) {
-      // Different user — discard all previous local data, but not what this user saved in a chat
-      const saved = (promptDb?.library || []).filter((l) => l.owner !== undefined && isOurs(l));
-      await saveHistoryAndLibrary([], saved, currentUserId);
+      // Different user — discard all previous local data, but not what this user saved or upgraded in a chat
+      const keep = (items) => (items || []).filter((item) => item.owner !== undefined && isOurs(item));
+      await saveHistoryAndLibrary(keep(promptDb?.history), keep(promptDb?.library), currentUserId);
     }
 
     // Record the current user so we can detect future switches
@@ -471,7 +471,7 @@
 
     // Find local-only items to push to cloud
     const cloudHistoryTexts = new Set((cloudData.history || []).map(h => h.text));
-    const localOnlyHistory = (localDb.history || []).filter(h => !cloudHistoryTexts.has(h.text));
+    const isLocalOnlyHistory = (h) => isOurs(h) && !cloudHistoryTexts.has(h.text);
 
     const cloudLibraryKeys = new Set((cloudData.library || []).map(l => `${l.title}||${l.text}`));
     const isLocalOnly = (l) => isOurs(l) && !cloudLibraryKeys.has(`${l.title}||${l.text}`);
@@ -479,7 +479,7 @@
 
     // Push items to cloud (bulk merge) — send ALL local history so the server
     // can update stale records (e.g. site='extension') with correct site names
-    const allLocalHistory = (localDb.history || []);
+    const allLocalHistory = (localDb.history || []).filter(isOurs);
     const hasDataToSync = allLocalHistory.length > 0 || localOnlyLibrary.length > 0;
     let pushed = true;
     if (hasDataToSync) {
@@ -503,7 +503,7 @@
         strategy: h.strategy,
         timestamp: new Date(h.createdAt).getTime()
       })),
-      ...localOnlyHistory
+      ...(promptDb?.history || []).filter(isLocalOnlyHistory) // as it is now: a chat may have added one meanwhile
     ].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 
     const mergedLibrary = [
@@ -513,7 +513,7 @@
         text: l.text,
         tags: l.tags || []
       })),
-      ...(promptDb?.library || []).filter(isLocalOnly) // as it is now: a chat may have saved one meanwhile
+      ...(promptDb?.library || []).filter(isLocalOnly)
     ];
 
     await saveHistoryAndLibrary(mergedHistory, mergedLibrary, currentUserId);

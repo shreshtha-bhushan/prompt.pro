@@ -3,7 +3,7 @@
  * worker code. Only the server is a stand-in.
  *
  *   npm i --no-save playwright-core
- *   node scripts/test-popup-context.js
+ *   node scripts/test-popup-context.js [part of a test's name]
  *
  * Set CHROME_PATH if Chrome is not in a standard location, and SHOTS to a folder for pictures.
  */
@@ -29,7 +29,7 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
   await before(worker); // what happens in chats and on the dashboard before the popup opens
   const context = await browser.newContext({ viewport: { width: 400, height: 600 } });
   // The account's saved prompts. `ok` false is no answer at all, `refuse` turns down deletions.
-  const synced = []; const pushed = []; const sync = { ok: true, refuse: false, library: structuredClone(library) };
+  const synced = []; const pushed = []; const upgrades = []; const sync = { ok: true, refuse: false, library: structuredClone(library) };
   let release; const held = new Promise((r) => { release = r; }); let holding = holdMerge;
   const add = ({ title, text }) => sync.library.push({ id: uuid(900 + synced.length + sync.library.length), title, text });
   await context.route('**/*', async (route) => {
@@ -47,7 +47,10 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     const body = route.request().postDataJSON();
     if (body) synced.push(body);
-    if (body?.library) pushed.push([JSON.parse(Buffer.from(route.request().headers().authorization.split('.')[1], 'base64url')).sub, body.library.map((l) => l.title)]);
+    if (body?.library) {
+      const account = JSON.parse(Buffer.from(route.request().headers().authorization.split('.')[1], 'base64url')).sub;
+      pushed.push([account, body.library.map((l) => l.title)]); upgrades.push([account, body.history.map((h) => h.text)]);
+    }
     if (body?.action !== 'bulkMerge') await sync.wait; // a slow server: set to a promise
     let status = sync.ok ? 200 : 500;
     if (body && status === 200) {
@@ -86,8 +89,9 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
   await page.locator('.bottom-nav__item[data-tab="context"]').click();
   await page.waitForTimeout(500);
   return {
-    page, worker, server, synced, pushed, sync, errors, release,
+    page, worker, server, synced, pushed, upgrades, sync, errors, release,
     saved: () => worker.store.promptDb.library.map((l) => l.title),
+    history: () => worker.store.promptDb.history.map((h) => h.text),
     prompts: () => page.getByTitle('Delete saved prompt').evaluateAll((buttons) => buttons.map((b) => b.closest('#library-content > *').querySelector('[class*=title]')?.textContent)),
     deletePrompt: async () => {
       await page.locator('.bottom-nav__item[data-tab="library"]').click();
@@ -227,6 +231,29 @@ const tests = {
     p.release(); await p.page.waitForTimeout(1200);
     assert.deepStrictEqual([p.pushed, p.saved(), p.worker.store.lastUserId], [[['user_2', ['Mine']]], ['Mine'], 'user_2']);
   }],
+  'an upgrade never reaches the next account, though the popup was never opened': [{ store: { ...empty.store, lastUserId: undefined }, before: async (w) => {
+    await w.send('ADD_HISTORY', { text: 'Private' }); await dashboardSignOut(w); await dashboardSignIn(w, 'user_2');
+  } }, async (p) => {
+    assert.deepStrictEqual([p.upgrades, p.history()], [[], []]);
+  }],
+  'an upgrade survives the first merge of its own account, which removes the last account\'s older ones': [{ store: { promptDb: { ...empty.store.promptDb, history: [{ id: 'h_1', text: 'Old', timestamp: 1 }] } }, before: async (w) => {
+    await dashboardSignOut(w); await dashboardSignIn(w, 'user_2'); await w.send('ADD_HISTORY', { text: 'Mine' });
+  } }, async (p) => {
+    assert.deepStrictEqual([p.upgrades, p.history()], [[['user_2', ['Mine']]], ['Mine']]);
+  }],
+  'history from before it named its account still syncs to the same account': [{ store: { promptDb: { ...empty.store.promptDb, history: [{ id: 'h_1', text: 'Old', timestamp: 1 }] } } }, async (p) => {
+    assert.deepStrictEqual([p.upgrades, p.history()], [[['user_1', ['Old']]], ['Old']]);
+  }],
+  'an upgrade made while a merge is running is kept': [{ ...local(), before: (w) => {
+    const { send } = w;
+    w.send = async (type, payload, sender) => {
+      if (type === 'GET_AUTH_TOKEN' && !w.saved && ++w.tokens > 1) { w.saved = true; await send('ADD_HISTORY', { text: 'Meanwhile' }); await tick(); }
+      return send(type, payload, sender);
+    };
+    w.tokens = 0;
+  } }, async (p) => {
+    assert.deepStrictEqual(p.history(), ['Meanwhile']);
+  }],
   'a prompt saved while a merge is running is kept': [{ ...local(), before: (w) => {
     const { send } = w; // the popup's last step is to store the merged list
     w.send = async (type, payload, sender) => {
@@ -355,7 +382,7 @@ const tests = {
 
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chrome', args: ['--no-sandbox'] });
-  const queue = Object.entries(tests); const results = [];
+  const queue = Object.entries(tests).filter(([name]) => name.includes(process.argv[2] || '')); const results = [];
   await Promise.all(Array.from({ length: 5 }, async () => {
     for (let next; (next = queue.shift());) {
       const [name, [options, run]] = next; let p;

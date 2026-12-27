@@ -64,7 +64,7 @@ function bootPreview(replies) {
   const STATE = { originalText: 'draft', currentRewrite: null, isDiffView: false, isRefining: false };
   const toasts = []; const requests = [];
   const ctx = {
-    STATE, IDS: { PREVIEW: 'preview', APPLY: 'apply', SUGGESTIONS: 'chips' }, document: { getElementById: el },
+    STATE, picker: null, IDS: { PREVIEW: 'preview', APPLY: 'apply', SUGGESTIONS: 'chips' }, document: { getElementById: el },
     requestRewrite: async (text) => { requests.push(text); return replies.shift()(); },
     showToast: (m) => toasts.push(m), resolveEffectiveStyle: () => ({ tone: null, strategy: 'enhance' }),
     renderPreviewContent: () => { el('preview').textContent = STATE.currentRewrite; },
@@ -201,6 +201,12 @@ const tests = {
     const library = [{ title: 'Theirs', owner: 'user_2' }, { title: 'Mine', owner: 'user_1' }, { title: 'Signed out', owner: null }, { title: 'Old' }].map((l) => ({ ...l, text: 'x' }));
     assert.strictEqual(await p.flush({ history: [], library }), true);
     assert.deepStrictEqual(JSON.parse(p.sent[0].body).library.map((l) => l.title), ['Mine', 'Signed out', 'Old']);
+  },
+  async 'sign-out sends no history of another account'() {
+    const p = bootPopup({ session: { token: 't', user }, tokens: ['t'], statuses: [200] });
+    const history = [{ text: 'Theirs', owner: 'user_2' }, { text: 'Mine', owner: 'user_1' }, { text: 'Signed out', owner: null }, { text: 'Old' }];
+    assert.strictEqual(await p.flush({ history, library: [] }), true);
+    assert.deepStrictEqual(JSON.parse(p.sent[0].body).history, [{ text: 'Mine' }, { text: 'Signed out' }, { text: 'Old' }]);
   },
   async 'an error message can be neither applied nor refined'() {
     const ok = () => ({ rewritten: 'good rewrite', path: 'v4' });
