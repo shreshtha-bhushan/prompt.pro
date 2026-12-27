@@ -365,6 +365,17 @@ const tests = {
     assert.deepStrictEqual([w.titles(), w.upgrades()], [['Cloud', 'New here'], ['cloud upgrade']]);
     assert.deepStrictEqual(w.of('user_1').library.map((l) => l.title), ['Cloud', 'New here']);
   },
+  async 'SYNC_ACCOUNT keeps the times of the upgrades for that account, and an older server sends none'() {
+    const w = work({}); w.of('user_1').activity = [3, 2, 1]; await w.send('SYNC_ACCOUNT');
+    assert.deepStrictEqual(plain(w.store.activity), { owner: 'user_1', times: [3, 2, 1] });
+    await w.send('CLEAR_ALL_HISTORY', { forAccount: 'user_1' });
+    assert.deepStrictEqual(plain(w.store.activity), { owner: 'user_1', times: [] });
+    delete w.of('user_1').activity; await w.send('SYNC_ACCOUNT');
+    assert.deepStrictEqual(plain(w.store.activity), { owner: 'user_1', times: [] });
+    await w.send('SIGN_OUT', { discard: true });
+    assert.strictEqual(w.store.activity, undefined);
+    const old = work({}); await old.send('SYNC_ACCOUNT'); assert.strictEqual(old.store.activity, undefined);
+  },
   async 'SYNC_ACCOUNT: another account does not inherit history'() {
     const w = work({ lastUserId: 'user_0', db: { history: [{ id: 'h1', text: 'secret' }] } });
     await w.send('SYNC_ACCOUNT');

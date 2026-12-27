@@ -6,6 +6,7 @@
  *            what was deleted and has not left the account yet. `owner` is the account, null when signed out.
  *            `kind` is 'prompt', 'upgrade' or 'note'. `removed` holds the items as they were, for Undo.
  *            `state` is 'waiting', 'sending', or 'refused': the server said no and the item is back.
+ *          activity { owner, times: number[] }: when the account's upgrades of the last 91 days were, newest first
  *          syncStatus { state: 'synced' | 'syncing' | 'error' | 'offline', at }
  */
 
@@ -320,7 +321,10 @@ async function mergeAccount(userId) {
       ...db.library.filter(isLocalPrompt).map((l) => ({ ...mark(l, sentKeys.has(promptKey(l))), owner: userId }))
     ];
   });
-  return saved.ok ? pushed : { code: 'ACCOUNT_CHANGED' };
+  if (!saved.ok) return { code: 'ACCOUNT_CHANGED' };
+  // An older server sends none, and one that could not read them neither
+  if (data.activity) await chrome.storage.local.set({ activity: { owner: userId, times: data.activity } });
+  return pushed;
 }
 
 /** The service worker sends context notes itself, one by one. */
@@ -348,6 +352,7 @@ function clearAllHistory({ forAccount }) {
       s.promptDb.history = s.promptDb.history.filter((h) => !seen.has(h.id)); // not one made meanwhile
       s.pendingDeletes = s.pendingDeletes.filter((p) => p.kind !== 'upgrade' || p.owner !== userId);
     });
+    if (res.ok && userId) await chrome.storage.local.set({ activity: { owner: userId, times: [] } });
     return res.ok ? { ok: true } : res;
   });
 }
@@ -372,7 +377,7 @@ async function signOut({ discard = false } = {}) {
     if (userId && !discard && !(await sendUnsaved(userId).catch(() => false))) return contextError('UNSAVED');
     // The open dashboard sends its session every few seconds, until it is signed out below
     await chrome.storage.local.set({ ignoreSyncUntil: Date.now() + 5000 });
-    await chrome.storage.local.remove(['authSession', 'skipLogin', 'lastUserId', 'entitlementSnapshot', 'authExpired', 'syncStatus']);
+    await chrome.storage.local.remove(['authSession', 'skipLogin', 'lastUserId', 'entitlementSnapshot', 'authExpired', 'syncStatus', 'activity']);
     // Last, so a refresh that was still running can't bring anything back
     await withContext((s) => {
       s.promptDb.history = [];

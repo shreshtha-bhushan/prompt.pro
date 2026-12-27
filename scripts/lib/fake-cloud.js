@@ -10,7 +10,7 @@ const session = (id = 'user_1', token = jwt({ sub: id })) => ({ token, user: { i
 function sync(mine, a, id) {
   mine.history ??= []; mine.library ??= [];
   const add = ({ title, text }) => mine.library.push({ id: id(), title, text });
-  if (!a) return { status: 200, body: { success: true, history: structuredClone(mine.history), library: structuredClone(mine.library), contextBlocks: [] } };
+  if (!a) return { status: 200, body: { success: true, history: structuredClone(mine.history), library: structuredClone(mine.library), contextBlocks: [], ...(mine.activity ? { activity: mine.activity } : {}) } };
   if (a.action === 'bulkMerge') {
     for (const l of a.library) if (!mine.library.some((m) => m.title === l.title && m.text === l.text)) add(l);
     for (const h of a.history) if (!mine.history.some((m) => m.text === h.text)) mine.history.push({ ...h, id: id(), createdAt: '2026-01-01T00:00:00Z' });
