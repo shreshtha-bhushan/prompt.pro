@@ -27,7 +27,7 @@ export function getCorsHeaders(request?: Request): Record<string, string> {
 
   const isAllowedExtension = origin.startsWith("chrome-extension://");
   const isLocalhost = origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:");
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://prompt-pro-liart.vercel.app";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.promptpro.one";
   const isAppDomain = origin === appUrl;
 
   if (isAllowedExtension || isLocalhost || isAppDomain) {

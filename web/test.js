@@ -3,7 +3,7 @@
 const config = require('./config.json');
 
 async function test() {
-  const res = await fetch('https://prompt-pro-liart.vercel.app/api/upgrade', {
+  const res = await fetch('https://app.promptpro.one/api/upgrade', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: 'hello', model: config.model })

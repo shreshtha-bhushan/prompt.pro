@@ -3386,7 +3386,6 @@
         _acAbortController = new AbortController();
 
         const session = STATE.settings?._authToken || null;
-        const apiBase = 'https://prompt-pro-liart.vercel.app';
 
         // Send via the background service worker to keep auth clean
         chrome.runtime.sendMessage(

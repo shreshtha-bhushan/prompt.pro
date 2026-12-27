@@ -15,7 +15,7 @@
 
 // In production: replace these with your actual values, or use esbuild --define
 const POSTHOG_API_KEY = 'phc_q3ax276fidL5wqRAE3ub48D2b7iSdVLVNeDLcY3TgATR';
-const POSTHOG_INGEST_HOST = 'https://prompt-pro-liart.vercel.app/ingest';
+const POSTHOG_INGEST_HOST = 'https://app.promptpro.one/ingest';
 
 const EXT_VERSION = (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getManifest)
   ? chrome.runtime.getManifest().version

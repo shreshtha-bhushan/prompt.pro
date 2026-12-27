@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://prompt-pro-liart.vercel.app";
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.promptpro.one";
   const lastModified = new Date();
 
   return [
