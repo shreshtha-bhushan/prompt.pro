@@ -424,7 +424,7 @@ const tests = {
     await s.refresh();
     assert.deepStrictEqual(await s.ticks(), { In: false });
   },
-  async 'active: true saves a ticked block in "All projects"'() {
+  async 'active: true saves a ticked block in General'() {
     const s = start({ blocks: [] });
     const res = await s.send('CONTEXT_SAVE_BLOCK', { title: 'Out', content: 'x', projectId: null, active: true });
     assert.strictEqual(res.state.blocks[0].active, true);

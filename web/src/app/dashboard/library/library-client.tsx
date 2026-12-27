@@ -337,7 +337,7 @@ export function LibraryClient({
                       onChange={(e) => setForm((f) => f && { ...f, projectId: e.target.value || null })}
                       className="w-full h-[38px] px-3 rounded-xl bg-[#151515] border border-white/[0.08] text-[13px] text-white focus:outline-none"
                     >
-                      <option value="">All projects</option>
+                      <option value="">General</option>
                       {projects.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name}
@@ -497,7 +497,7 @@ export function LibraryClient({
 
                     <span className="text-[11px] font-mono text-white/40 truncate">
                       {isCtx
-                        ? projectName(item.project_id) ?? "All projects"
+                        ? projectName(item.project_id) ?? "General"
                         : new Date(item.created_at || Date.now()).toLocaleDateString("en-US", {
                             month: "short",
                             day: "numeric",
