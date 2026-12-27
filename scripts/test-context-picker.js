@@ -78,6 +78,14 @@ async function open(browser, site, { blocks = BLOCKS, projects = [ACME, BETA], c
   };
 }
 
+/** The worker answers changes only once the returned function is called, as on a busy computer */
+const holdAnswers = ({ worker }) => {
+  const { send } = worker; let release;
+  const released = new Promise((r) => { release = r; });
+  worker.send = async (type, payload) => { if (type.startsWith('CONTEXT_SET_')) await released; return send(type, payload); };
+  return release;
+};
+
 /** What is sent to the server's autocomplete */
 const predicted = (p) => p.worker.calls.filter((c) => c.url.endsWith('/api/autocomplete')).map((c) => c.body.text);
 
@@ -261,6 +269,11 @@ const chatgpt = {
     assert.match(await p.page.locator('#promptpro-toast').innerText(), /Couldn't apply\. Copy the text instead\./);
     assert.strictEqual(await p.isOpen(), true);
   }],
+  'an editor that never takes the selection over is left as it was, and the user is told': [{ editor: 'keepsCursor', site: 'Claude' }, async (p) => {
+    await p.openPanel(); await p.submit.click();
+    await p.page.getByText("Couldn't attach. Copy it from the PromptPro popup instead.").waitFor({ timeout: 3000 });
+    same(await p.text(), PROMPT);
+  }],
   'an editor that refuses the text is left as it was, and the user is told': [{ editor: 'refuses', change: (h) => h.replace('<p><br></p>', `<p>${PROMPT}</p>`), prompt: '' }, async (p) => {
     await p.openPanel(); await p.submit.click(); await p.page.waitForTimeout(900);
     assert.strictEqual(await p.text(), PROMPT);
@@ -363,6 +376,38 @@ const chatgpt = {
     await p.openPanel(); await p.page.mouse.click(20, 20); assert.strictEqual(await p.panel.isVisible(), false);
     await p.upgrade(); await p.openPanel(); assert.strictEqual(await p.isOpen(), false);
     await p.upgrade(); assert.strictEqual(await p.panel.isVisible(), false);
+  }],
+  'a tick counts at once, before the worker has answered': [{}, async (p) => {
+    await p.openPanel(); await p.page.waitForTimeout(300);
+    const answer = holdAnswers(p);
+    await p.panel.getByLabel('Decisions so far').click();
+    await p.attach(); answer();
+    const text = await p.text();
+    assert.match(text, /Brand voice/); assert.doesNotMatch(text, /Decisions so far/);
+  }],
+  'another project counts at once, before the worker has answered': [{}, async (p) => {
+    await p.openPanel(); await p.page.waitForTimeout(300);
+    const answer = holdAnswers(p);
+    await p.panel.locator('select').selectOption({ label: 'Beta' });
+    await p.attach(); answer();
+    assert.match(await p.text(), /^Context: Beta\s/); assert.doesNotMatch(await p.text(), /Brand voice/);
+  }],
+  'an answer that comes while Attach is pressed does not lose the press': [{}, async (p) => {
+    await p.openPanel(); await p.page.waitForTimeout(300);
+    const answer = holdAnswers(p);
+    await p.panel.getByLabel('Decisions so far').click();
+    await p.submit.hover(); await p.page.mouse.down();
+    answer(); await p.page.waitForTimeout(400);
+    await p.page.mouse.up(); await p.panel.waitFor({ state: 'hidden', timeout: 3000 });
+    assert.doesNotMatch(await p.text(), /Decisions so far/);
+  }],
+  'a tick that could not be saved is undone': [{}, async (p) => {
+    await p.openPanel(); await p.page.waitForTimeout(300);
+    const { send } = p.worker;
+    p.worker.send = async (type, payload) => (type === 'CONTEXT_SET_ACTIVE' ? null : send(type, payload));
+    await p.panel.getByLabel('Decisions so far').click(); await p.page.waitForTimeout(300);
+    assert.strictEqual(await p.panel.getByLabel('Decisions so far').isChecked(), true);
+    assert.strictEqual(await p.label(), 'Acme Co · 3');
   }],
   'a change in another tab shows here': [{}, async (p) => {
     await p.openPanel();

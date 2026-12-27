@@ -11,6 +11,8 @@
 
   const flat = (text) => String(text || '').replace(/\s+/g, '');
   const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+  /** The next time the page is drawn. A hidden tab is never drawn, so do not wait forever. */
+  const nextFrame = () => Promise.race([new Promise((r) => { requestAnimationFrame(r); }), wait(1000)]);
 
   // ── Writing in the message box ──────────────────────────────
   // Only the part that changes is selected and typed over. The rest of the message keeps its
@@ -75,6 +77,33 @@
   }
 
   /**
+   * selectPart(), and waits until the editor has taken the selection over. Claude's editor
+   * writes at its own cursor, and puts its old one back when the page is next drawn after it
+   * gets the focus: then select again. On a busy page that can take long, so wait for the page
+   * to be drawn, not for a fixed time. False when the editor never takes it.
+   */
+  async function selectAndHold(input, from, to) {
+    const held = () => {
+      const selection = window.getSelection();
+      if (!selection.rangeCount || !input.contains(selection.anchorNode)) return '';
+      const range = selection.getRangeAt(0);
+      const before = document.createRange();
+      before.selectNodeContents(input);
+      before.setEnd(range.startContainer, range.startOffset);
+      return `${flat(before).length}:${flat(range).length}`;
+    };
+    for (let tries = 0; tries < 8; tries++) {
+      selectPart(input, from, to);
+      const wanted = held();
+      await nextFrame();
+      await nextFrame();
+      await wait(30);
+      if (held() === wanted) return true;
+    }
+    return false;
+  }
+
+  /**
    * Lexical (Gemini) undoes or garbles execCommand text of several lines, so it is sent the
    * event a browser sends for a replacement. A paste would do too, but sites turn a long paste
    * into a file. It learns of a new selection a moment late.
@@ -105,7 +134,7 @@
       input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
     } else {
-      selectPart(input, from, to);
+      if (!(await selectAndHold(input, from, to))) return 'refused'; // it would write in the wrong place
       if (isLexical(input)) {
         await insertInLexical(input, text);
       } else if (text) document.execCommand('insertText', false, text);
@@ -141,7 +170,9 @@
    * the site from sending while write() runs; onOpen and onChange tell the caller.
    */
   function create({ siteId, getInput, getText, whileBlocked, panelRoot, openLibrary, toast, isDark = () => true, onOpen = () => {}, onChange = () => {} }) {
-    let state = null; // the worker's last answer: { projects, currentProjectId, blocks, signedIn, refreshFailed }
+    let state = null; // what the panel shows: { projects, currentProjectId, blocks, signedIn, refreshFailed }
+    let saved = null; // the worker's last answer
+    let drawn = ''; // the state and problem the open panel was last drawn from
     let attached = null; // { text, projectName, blocks, key }
     let problem = '';
     let busy = false;
@@ -181,14 +212,23 @@
     }
 
     let asked = 0;
-    async function load(type = 'GET_CONTEXT', payload = {}) {
+    /** Asks the worker. A change the user made (`change`) counts at once: the answer can take a second. */
+    async function load(type = 'GET_CONTEXT', payload = {}, change = null) {
       const mine = ++asked;
+      if (change) {
+        state = { ...state, ...change };
+        render();
+        onChange();
+      }
       const answer = await ask(type, payload);
       problem = answer && !answer.ok ? answer.message || '' : '';
       // A later question gets the newer answer
       if (mine !== asked && answer?.ok) return;
-      if (answer?.ok && answer.state) state = answer.state;
-      render();
+      if (answer?.ok && answer.state) state = saved = answer.state;
+      else if (change && mine === asked) state = saved; // it was not saved
+      // Drawing the panel again while a button in it is pressed would lose the press
+      if (JSON.stringify([state, problem]) === drawn) renderButton();
+      else render();
       onChange();
     }
 
@@ -286,7 +326,7 @@
         select.append(option);
       }
       select.value = project()?.id || '';
-      select.addEventListener('change', () => load('CONTEXT_SET_PROJECT', { id: select.value || null, site: siteId }));
+      select.addEventListener('change', () => load('CONTEXT_SET_PROJECT', { id: select.value || null, site: siteId }, { currentProjectId: select.value || null }));
       row.append(make('span', '', 'Project'), select);
       return row;
     }
@@ -303,7 +343,9 @@
         tick.type = 'checkbox';
         tick.checked = !!block.active;
         tick.dataset.key = block.id;
-        tick.addEventListener('change', () => load('CONTEXT_SET_ACTIVE', { id: block.id, active: tick.checked }));
+        tick.addEventListener('change', () => load('CONTEXT_SET_ACTIVE', { id: block.id, active: tick.checked }, {
+          blocks: state.blocks.map((b) => (b.id === block.id ? { ...b, active: tick.checked } : b))
+        }));
         row.append(tick, make('span', '', block.title));
         el.append(row);
       }
@@ -354,6 +396,7 @@
     function render() {
       renderButton();
       if (!open) return;
+      drawn = JSON.stringify([state, problem]);
       const focused = panel.getRootNode().activeElement?.dataset?.key;
       const scrolled = panel.querySelector('.promptpro-picker__list')?.scrollTop || 0;
       const current = project();
