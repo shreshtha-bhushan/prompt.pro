@@ -13,6 +13,12 @@ export function shortDate(t: Time, now: number = Date.now()) {
   return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year });
 }
 
+/** 5 min ago, 3 h ago, 26 Dec */
+export function ago(t: Time, now: number = Date.now()) {
+  const minutes = Math.max(0, Math.round((now - new Date(t).getTime()) / 6e4));
+  return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.round(minutes / 60)} h ago` : shortDate(t, now);
+}
+
 export function greeting(now: number = Date.now()) {
   const hour = new Date(now).getHours();
   return hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening';

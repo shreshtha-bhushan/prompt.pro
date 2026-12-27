@@ -20,11 +20,15 @@ interface Props {
   disabled?: boolean;
   type?: 'button' | 'submit';
   onClick?: () => void;
+  /** With `once`: it is itself again */
+  onSettled?: () => void;
 }
 
 /** One button says what is going on. An answer that comes quickly skips the ring. */
-export function StateButton({ state, children, words, once, className = 'cta', icon, after, disabled, type = 'button', onClick }: Props) {
+export function StateButton({ state, children, words, once, className = 'cta', icon, after, disabled, type = 'button', onClick, onSettled }: Props) {
   const [shown, setShown] = useState<State>(state === 'busy' ? '' : state);
+  const settled = useRef(onSettled);
+  settled.current = onSettled;
   useEffect(() => {
     if (state !== 'busy') { setShown(state); return; }
     const timer = setTimeout(() => setShown('busy'), BUSY_AFTER_MS);
@@ -32,7 +36,7 @@ export function StateButton({ state, children, words, once, className = 'cta', i
   }, [state]);
   useEffect(() => {
     if (!once || (shown !== 'ok' && shown !== 'bad')) return;
-    const timer = setTimeout(() => setShown(''), ONCE_MS);
+    const timer = setTimeout(() => { setShown(''); settled.current?.(); }, ONCE_MS);
     return () => clearTimeout(timer);
   }, [once, shown]);
   const still = state === 'busy' || shown === 'ok';

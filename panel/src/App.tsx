@@ -8,6 +8,7 @@ import { StoreProvider, useStore } from './lib/store';
 import { Context } from './screens/Context';
 import { Home } from './screens/Home';
 import { syncAccount } from './screens/parts';
+import { useUpgrades } from './screens/Upgrade';
 import { Icon, Mark } from './ui/icons';
 import { MenuProvider } from './ui/Menu';
 import { NavBar, TABS, type Tab } from './ui/NavBar';
@@ -40,8 +41,9 @@ function Tabs() {
   const [solid, setSolid] = useState<Partial<Record<Tab, boolean>>>({});
   const place = project?.name ?? 'General';
   const { isOpen: covered } = usePage();
+  const upgrade = useUpgrades();
   const go = (next: Tab) => { setTab(next); setSeen((all) => (all.includes(next) ? all : [...all, next])); };
-  useWays({ tab: go, upgrade: () => {}, signIn: () => {}, plans: () => { void ask('OPEN_UPGRADE'); } });
+  useWays({ tab: go, upgrade, signIn: () => {}, plans: () => { void ask('OPEN_UPGRADE'); } });
   // What was pressed may be on the tab that has just gone
   useEffect(() => {
     if (document.activeElement?.closest('[inert]')) document.querySelector<HTMLElement>('.nav [aria-selected=true]')?.focus({ preventScroll: true });

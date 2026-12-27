@@ -56,8 +56,22 @@ export interface RunningUpgrade {
   tabId: number | null;
   url?: string;
   siteId?: string;
-  state: 'ready' | 'sent' | 'left' | 'done' | 'failed' | 'lost';
+  projectId?: string | null;
+  projectName?: string;
+  blocks?: { title: string; content: string }[];
   text: string;
+  strategy?: Strategy;
+  tone?: string | null;
+  mode?: Mode;
+  basic?: boolean;
+  /** A quick change of an earlier result, and the message it all began with */
+  change?: string | null;
+  original?: string | null;
+  cost?: number;
+  state: 'ready' | 'sent' | 'done' | 'failed' | 'lost';
+  /** The user stopped waiting for it */
+  left?: boolean;
   startedAt: number;
-  [more: string]: unknown;
+  result?: { rewritten: string; score: { before: number; after: number }; contextUsed: string[] };
+  error?: { code: string; message: string; status?: number };
 }

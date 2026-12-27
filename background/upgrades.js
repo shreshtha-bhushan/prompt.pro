@@ -3,10 +3,12 @@
  * and when Chrome stops this worker. Loaded by service-worker.js and uses its functions.
  *
  * Storage: upgrades [{ id, owner, tabId, url, siteId, projectId, projectName, blocks, text, strategy, tone, mode,
- *                      body, basic, cost, state, left, startedAt, result?, error? }]
+ *                      change, original, body, basic, cost, state, left, startedAt, result?, error? }]
  *            `id` is also the request ID: the server charges once for it and keeps the result for 10 minutes.
  *            `body` is exactly what is sent, so that sending it again is the same request.
  *            `state` is 'ready' (stored, not sent), 'sent', 'done', 'failed', or 'lost' (paid for or not, we can't get it back).
+ *            `change` names a quick change of an earlier result. Its text is that result with a directive below it, as the chat
+ *            sends it, and `original` is the message it all began with.
  *            `left` is true once the user stopped waiting. The result still goes to History.
  */
 
@@ -17,7 +19,13 @@ const UPGRADE_FRESH_MS = 10 * 60 * 1000;
 const UPGRADE_KEPT_MS = 24 * 60 * 60 * 1000;
 const UPGRADE_AWAY_MS = 30 * 24 * 60 * 60 * 1000;
 const UPGRADE_COSTS = { quick: 1, advanced: 5, max: 10 };
-const UPGRADE_CHOICES = ['tabId', 'url', 'siteId', 'projectId', 'projectName', 'strategy', 'tone', 'mode'];
+const UPGRADE_CHOICES = ['tabId', 'url', 'siteId', 'projectId', 'projectName', 'strategy', 'tone', 'mode', 'change', 'original'];
+/** Quick changes without AI. The directives are requests to a model, so here is what to write instead. */
+const BASIC_CHANGES = {
+  steps: (text) => `${text}\n\nWork through it step by step.`,
+  format: (text) => `${text}\n\nAnswer with a short heading for each part, then three main points.`,
+  expert: (text) => `Act as an expert in this field.\n\n${text}`
+};
 
 // ── The request, for the button in the chat as well ─────────────
 
@@ -208,7 +216,7 @@ async function sendStoredUpgrade(id) {
   if (answer.payload.code === 'REQUEST_ALREADY_COMPLETED') return loseUpgrade(id, 'RESULT_GONE');
   if (answer.status === 401) return failUpgrade(id, 'SIGNED_OUT');
   return failUpgrade(id, answer.payload.code || `HTTP_${answer.status}`,
-    answer.payload.message || UPGRADE_REFUSALS[answer.status] || "The upgrade didn't work. Please try again.");
+    answer.payload.message || UPGRADE_REFUSALS[answer.status] || "The upgrade didn't work. Please try again.", answer.status);
 }
 
 /** For an upgrade that was sent and whose answer did not arrive. */
@@ -238,7 +246,8 @@ async function askForUpgrade(id, { waitFirst = false } = {}) {
 
 // ── How it ends ─────────────────────────────────────────────────
 
-const basicResult = (u) => ({ rewritten: fallbackLocal(appendContextBlocksForFallback(u.text, u.blocks), u.strategy, u.tone, u.body.lowTokenEnabled) });
+const basicResult = (u) => ({ rewritten: Object.hasOwn(BASIC_CHANGES, u.change || '') ? BASIC_CHANGES[u.change](u.text.replace(/\n\n\[Refinement Directive: [^\]]*\]$/, ''))
+  : fallbackLocal(appendContextBlocksForFallback(u.text, u.blocks), u.strategy, u.tone, u.body.lowTokenEnabled) });
 
 /** Adds the result to its own account's History, once, and lets it go when nobody waits for it. */
 function handOver(u, s) {
@@ -249,7 +258,7 @@ function handOver(u, s) {
   if (!u.saved) {
     u.saved = true;
     s.promptDb.history.unshift({
-      id: `h_${u.id}`, text: u.result.rewritten, score: u.result.score.after, originalText: u.text, scoreBefore: u.result.score.before,
+      id: `h_${u.id}`, text: u.result.rewritten, score: u.result.score.after, originalText: u.original || u.text, scoreBefore: u.result.score.before,
       site: u.siteId || 'unknown', strategy: u.strategy, timestamp: Date.now(), owner: u.owner
     });
     s.promptDb.history.splice(s.promptDb.historyLimit || 50);
@@ -262,7 +271,7 @@ async function finishUpgrade(id, { rewritten }) {
     u.state = 'done';
     u.result = {
       rewritten,
-      score: { before: scorePrompt(u.text).total, after: scorePrompt(rewritten).total },
+      score: { before: scorePrompt(u.original || u.text).total, after: scorePrompt(rewritten).total },
       contextUsed: u.blocks.map((b) => b.title)
     };
     handOver(u, s);
@@ -272,7 +281,7 @@ async function finishUpgrade(id, { rewritten }) {
   if (!ended.basic) await refreshEntitlement(ended.owner);
 }
 
-const failUpgrade = (id, code, message = code === 'SIGNED_OUT' ? 'Sign in to upgrade.' : '') => endUpgrade(id, 'failed', { code, message });
+const failUpgrade = (id, code, message = code === 'SIGNED_OUT' ? 'Sign in to upgrade.' : '', status = undefined) => endUpgrade(id, 'failed', { code, message, ...(status ? { status } : {}) });
 const loseUpgrade = (id, code) => endUpgrade(id, 'lost', { code, message: "We couldn't get this upgrade back." });
 
 async function endUpgrade(id, state, error) {

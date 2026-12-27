@@ -77,7 +77,7 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .small .site{margin-top:4px}
 .soft{color:var(--soft)}
 .next{margin-top:8px}
-.reload{margin:4px 0 10px}
+.card .reload{display:block;margin:4px 0 12px}
 .ghost.next.red{background:none}
 .sites{margin:10px -14px -14px;border-radius:0 0 20px 20px}
 .row.credits{display:block;padding-bottom:14px}
@@ -131,6 +131,7 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 [aria-checked=true]>.sw:hover .sw-b::before{background-image:linear-gradient(90deg,#fff0 0%,#fff0 25%,#fff 50%,#fff0 75%,#fff0 100%)}
 [aria-checked=true]>.sw:hover .sw-t i{box-shadow:0 0 8px #fff9,0 1px 3px #0000004d}
 .why{margin:8px 14px 0;font-size:13px;line-height:18px;color:var(--soft)}
+.chips+.why{margin-left:4px}
 .why.warn{color:#ffc266}
 
 /* segmented control */
@@ -188,6 +189,8 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .none h2{font-size:17px;line-height:24px;font-weight:600}
 .none p{margin:4px auto 18px;color:var(--soft);max-width:30ch;text-wrap:balance}
 .none .cta{margin:auto;width:fit-content}
+.none .ways{display:grid;gap:8px;width:fit-content;min-width:200px;margin:auto}
+.none .ways button{width:100%}
 .proj{display:flex;align-items:center;gap:8px;margin-right:auto;border-radius:12px;font-size:28px;line-height:34px;font-weight:700;letter-spacing:-.02em;overflow:hidden}
 .proj span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .proj svg{color:var(--soft);stroke-width:2.2}
@@ -461,6 +464,7 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 
 /* the star that leaves for the chat */
 .go{display:grid}
+@container (max-width:350px){.foot .go{display:none}}
 .go svg,.comet svg{fill:currentColor;stroke:none}
 .comet{position:absolute;z-index:13;color:#fff;mix-blend-mode:difference;pointer-events:none}
 .comet::after{content:"";position:absolute;left:14px;top:50%;width:56px;height:2px;margin-top:-1px;border-radius:1px;background:linear-gradient(90deg,#ffffffb3,#fff0)}

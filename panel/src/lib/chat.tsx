@@ -32,12 +32,12 @@ const NO_PAGE = { ok: false, code: 'NO_PAGE' } as const;
 const TRY_AGAIN_MS = [500, 1500];
 
 const Context = createContext<Chat>({ ...NONE, loading: true, send: async () => NO_PAGE });
-const Elsewhere = createContext<ReadonlySet<number>>(new Set());
+const Elsewhere = createContext<ReadonlySet<number> | null>(null);
 
 export function ChatProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<Open & { loading: boolean }>({ ...NONE, loading: true });
-  /** Tabs of the other windows. Their upgrades are shown there. */
-  const [elsewhere, setElsewhere] = useState<ReadonlySet<number>>(new Set());
+  /** Tabs of the other windows. Their upgrades are shown there. `null` until they are known. */
+  const [elsewhere, setElsewhere] = useState<ReadonlySet<number> | null>(null);
 
   useEffect(() => {
     let windowId = -1;
@@ -97,7 +97,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const activated = (info: { windowId: number }) => { if (info.windowId === windowId) void look(); };
     const updated = (tabId: number, change: { status?: string; url?: string }) => { if (tabId === at?.tabId ? change.status || change.url : change.url || change.status === 'complete') void look(); };
     const put = (id: number, tabWindow: number) => setElsewhere((now) => {
-      if (now.has(id) === (tabWindow !== windowId)) return now;
+      if (!now || now.has(id) === (tabWindow !== windowId)) return now;
       const next = new Set(now);
       if (tabWindow === windowId) next.delete(id); else next.add(id);
       return next;
@@ -151,5 +151,5 @@ export const useChat = () => useContext(Context);
 export function useOwnUpgrades() {
   const elsewhere = useContext(Elsewhere);
   const { upgrades } = useStore();
-  return useMemo(() => upgrades.filter((u) => u.tabId === null || !elsewhere.has(u.tabId)), [upgrades, elsewhere]);
+  return useMemo(() => (elsewhere ? upgrades.filter((u) => u.tabId === null || !elsewhere.has(u.tabId)) : []), [upgrades, elsewhere]);
 }

@@ -1,5 +1,6 @@
 /** Rules the panel has in common with the chat pages. They are plain scripts in shared/. */
 import '../../../shared/context-rules.js';
+import '../../../shared/prompt-variables.js';
 import '../../../shared/save-rules.js';
 import type { Block } from './chrome';
 
@@ -14,6 +15,9 @@ interface SaveRules {
   limitOf: (limits: object | null, kind: Kind) => number | string | null;
   isLimitReached: (limits: object | null, kind: Kind, count: number) => boolean;
 }
-const all = globalThis as unknown as { PromptProContext: ContextRules; PromptProSaveRules: SaveRules };
+export interface Blank { placeholder: string; name: string; defaultValue: string }
+interface Variables { parse: (text: string) => Blank[]; fill: (text: string, values: Record<string, string>) => string }
+const all = globalThis as unknown as { PromptProVariables: Variables; PromptProContext: ContextRules; PromptProSaveRules: SaveRules };
 export const { visibleBlocks, blocksInUse, formatAttachment } = all.PromptProContext;
+export const { parse: blanksIn, fill: fillBlanks } = all.PromptProVariables;
 export const { suggestTitle, limitOf, isLimitReached } = all.PromptProSaveRules;

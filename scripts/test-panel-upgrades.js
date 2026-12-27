@@ -84,7 +84,7 @@ const tests = {
     assert.deepStrictEqual([ok, w.one().id, w.posts()[0].id], [true, id, id]);
     assert.deepStrictEqual(states, ['ready', 'sent', 'sent']); // stored, stored, and what was stored when the server was asked
     const { body, startedAt, ...entry } = plain(w.one());
-    assert.deepStrictEqual(entry, { id, owner: 'user_1', ...CHOICES, cost: 5, state: 'sent', left: false });
+    assert.deepStrictEqual(entry, { id, owner: 'user_1', ...CHOICES, change: null, original: null, cost: 5, state: 'sent', left: false });
     assert.deepStrictEqual(plain(w.posts()[0].body), body);
     assert.deepStrictEqual([body.text, body.mode, body.site, body.contextBlocks], ['write a post', 'advanced', 'claude', CHOICES.blocks]);
     g.release(); await settle();
@@ -257,7 +257,7 @@ const tests = {
     for (const [status, code] of [[402, 'INSUFFICIENT_CREDITS'], [403, 'TIER_LOCKED'], [413, 'PROMPT_TOO_LONG'], [429, 'TOO_MANY_ACTIVE'], [500, 'OPT_INTERNAL_ERROR'], [503, 'DB_ERROR']]) {
       const w = work(); w.server.answer = () => ({ status, body: { code, message: `Because ${status}` } }); w.server.balance.user_1 = 3;
       await w.start(); await settle();
-      assert.deepStrictEqual([w.one().state, plain(w.one().error), w.one().result, w.history(), w.balance()], ['failed', { code, message: `Because ${status}` }, undefined, [], 3], status);
+      assert.deepStrictEqual([w.one().state, plain(w.one().error), w.one().result, w.history(), w.balance()], ['failed', { code, message: `Because ${status}`, status }, undefined, [], 3], status);
     }
     const w = work(); w.server.answer = () => ({ status: 502, body: null }); await w.start(); await settle();
     assert.deepStrictEqual([w.one().state, w.one().error.code, w.one().error.message.length > 10], ['failed', 'HTTP_502', true]);
@@ -276,6 +276,24 @@ const tests = {
     await w.start({ mode: 'max' }); await settle(); await w.start({ mode: 'quick' }); await settle();
     second.release(); await settle(); first.release(); await settle();
     assert.deepStrictEqual([w.server.balance.user_1, w.balance()], [89, 89]);
+  },
+  async 'a quick change is sent like the chat sends it, and History keeps the message it began with'() {
+    const w = work(); const text = 'Better text.\n\n[Refinement Directive: Make this prompt shorter. Keep every requirement.]';
+    await w.start({ text, original: 'write a post', change: 'short' }); await settle();
+    assert.strictEqual(w.posts()[0].body.text, text);
+    assert.deepStrictEqual([w.one().original, w.one().change, w.store.promptDb.history[0].originalText], ['write a post', 'short', 'write a post']);
+    assert.strictEqual(w.one().result.score.before, w.store.promptDb.history[0].scoreBefore);
+    const plainOne = work(); await plainOne.start(); await settle();
+    assert.deepStrictEqual([plainOne.one().result.score.before, plainOne.one().original], [w.one().result.score.before, null]);
+  },
+  async 'a quick change of a basic rewrite changes only that, on the device'() {
+    const w = work({ who: null });
+    for (const [change, expected] of [['steps', 'Better text.\n\nWork through it step by step.'], ['format', 'Better text.\n\nAnswer with a short heading for each part, then three main points.'], ['expert', 'Act as an expert in this field.\n\nBetter text.']]) {
+      await w.start({ basic: true, text: 'Better text.\n\n[Refinement Directive: Anything here.]', original: 'write a post', change }); await settle();
+      const done = w.all().find((u) => u.change === change);
+      assert.strictEqual(done.result.rewritten, expected);
+    }
+    assert.deepStrictEqual(w.posts(), []);
   },
   async 'finished ones nobody closes go away after a day, those of an absent account after 30'() {
     const day = 864e5; let w = work(); await w.start(); await settle();
