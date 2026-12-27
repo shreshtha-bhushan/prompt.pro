@@ -23,7 +23,7 @@
   const FIRST_GONE = 'The project you chose first no longer exists. Save again to use this one.';
   const NOT_UNDONE = "Couldn't undo it. Delete it in your Library instead.";
   const SWITCHED = "You've switched accounts. Select the text again to save it.";
-  const { icon } = globalThis.PromptProPicker;
+  const { icon, stopHeldEnter } = globalThis.PromptProPicker;
   const BAR = `<button type="button" data-key="now"><span></span></button><i></i>
     <button type="button" data-key="open" aria-haspopup="dialog" aria-label="More options" title="More options">${icon('M5 12h.01M12 12h.01M19 12h.01', 18, 2.6)}</button>
     <output>${icon('m5 12.5 4.5 4.5L19 7.5', 17, 2.4)}<span></span></output><i></i><button type="button" data-key="undo">Undo</button>`;
@@ -475,12 +475,12 @@
     // ── Events ──
 
     bar.addEventListener('mousedown', (e) => e.preventDefault()); // the selection stays
+    stopHeldEnter([root]);
     // A key press clicks without a mouse. The second click of a double click is not one on Undo.
     nowButton.addEventListener('click', (e) => saveNow(e.detail === 0));
     moreButton.addEventListener('click', (e) => open(e.detail === 0));
     undoButton.addEventListener('click', (e) => { if (e.detail < 2) undo(); });
     bar.addEventListener('keydown', (e) => {
-      if (e.repeat && e.key !== 'Tab') e.preventDefault(); // nor is a key that was held down
       if (e.key === 'Escape') { hideBar(); focusPage(); }
       if (e.key === 'Tab' && e.composedPath()[0] === (e.shiftKey ? (done ? undoButton : nowButton) : (done ? undoButton : moreButton))) tabFromText();
     });

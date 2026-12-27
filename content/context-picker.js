@@ -228,6 +228,24 @@
     parent.hidden = !rows.length;
   }
 
+  /**
+   * A button of ours may move the focus to the message box. Enter that is still held down would
+   * then send the message, so its repeats go nowhere until the key is let go.
+   */
+  function stopHeldEnter(roots) {
+    let ours = false;
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      if (!e.repeat) {
+        const path = e.composedPath();
+        ours = path[0].tagName === 'BUTTON' && roots.some((root) => path.includes(root));
+      } else if (ours) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    }, true);
+  }
+
   const notes = (n) => (n === 1 ? '1 note' : `${n} notes`);
 
   /**
@@ -495,8 +513,8 @@
 
       const [, heading, line] = els.empty.children;
       write(els.empty, { hidden: !state || any });
-      write(heading, { text: state?.signedIn ? 'Nothing saved yet' : 'Your notes, in every chat' });
-      write(line, { text: state?.signedIn ? 'Highlight text in any chat to save it, or write a note in your Library.' : 'Sign in to use your projects here.' });
+      write(heading, { text: !state?.signedIn ? 'Your notes, in every chat' : blocks.length ? `No notes in ${placeName()} yet` : 'Nothing saved yet' });
+      write(line, { text: !state?.signedIn ? 'Sign in to use your projects here.' : blocks.length ? 'Your other notes are in your other projects. Choose one above.' : 'Highlight text in any chat to save it, or write a note in your Library.' });
       write(els.start, { hidden: !state || (any && state.signedIn), text: state?.signedIn ? 'Write a note' : 'Sign in' });
       els.start.classList.toggle('promptpro-glass__main--quiet', any);
       write(els.problem, { hidden: !problem, text: problem });
@@ -570,7 +588,7 @@
     quick.addEventListener('click', (e) => {
       const shown = quick.dataset.status;
       renderButton();
-      if (busy || quick.dataset.status !== shown) return; // the message changed: the user sees that first
+      if (busy || e.detail > 1 || quick.dataset.status !== shown) return; // the message changed: the user sees that first
       if (shown === 'added') put('', null);
       else if (!toAttach().blocks.length) show(e.detail === 0);
       else { onOpen(); attach(); }
@@ -583,6 +601,7 @@
     els.attach.addEventListener('click', () => { if (els.attach.getAttribute('aria-disabled') !== 'true') attach(); });
     els.remove.addEventListener('click', () => put('', null));
 
+    stopHeldEnter([element, panel]);
     // Keep the site's own shortcuts and "click outside" rules away from the panel
     for (const type of ['keydown', 'keyup', 'keypress', 'input', 'pointerdown', 'mousedown', 'mouseup', 'click']) {
       panel.addEventListener(type, (e) => e.stopPropagation());
@@ -607,5 +626,5 @@
     return { element, close, update: renderButton, attachment, ownText, replaceUserText, inUse, state: () => state };
   }
 
-  globalThis.PromptProPicker = { create, replacePart, isLexical, insertInLexical, icon };
+  globalThis.PromptProPicker = { create, replacePart, isLexical, insertInLexical, icon, stopHeldEnter };
 })();

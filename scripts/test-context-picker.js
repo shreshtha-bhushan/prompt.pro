@@ -139,6 +139,23 @@ const everywhere = {
     await p.click('.promptpro-picker-add'); await p.page.waitForTimeout(400);
     same(await p.text(), `${ACME_TEXT}And now a poster.`);
   }],
+  'a double click on + adds the notes and does not take them out again': [{}, async (p) => {
+    const { x, y, width, height } = await p.page.locator('.promptpro-picker-add').boundingBox();
+    const at = [x + width / 2, y + height / 2];
+    await p.page.mouse.click(...at); await p.page.waitForTimeout(220); await p.page.mouse.move(...at);
+    await p.page.mouse.down({ clickCount: 2 }); await p.page.mouse.up({ clickCount: 2 }); await p.page.waitForTimeout(500);
+    same(await p.text(), ACME_TEXT + PROMPT);
+  }],
+  'Enter held down on + adds the notes once, and never reaches the message box': [{}, async (p) => {
+    await p.page.evaluate(() => { window.__enters = 0; document.querySelector('#c [contenteditable="true"], #c textarea').addEventListener('keydown', (e) => { if (e.key === 'Enter') window.__enters++; }); });
+    await p.page.locator('.promptpro-picker-add').focus();
+    for (let i = 0; i < 25; i++) { await p.page.keyboard.down('Enter'); await p.page.waitForTimeout(40); }
+    await p.page.keyboard.up('Enter'); await p.page.waitForTimeout(300);
+    same(await p.text(), ACME_TEXT + PROMPT);
+    assert.strictEqual(await p.page.evaluate(() => window.__enters), 0);
+    await p.page.keyboard.press('Enter'); // a new press is the user's own again
+    assert.strictEqual(await p.page.evaluate(() => window.__enters), 1);
+  }],
   'with the notes in the message, the panel offers only to remove them': [{}, async (p) => {
     await p.openPanel(); await p.attach(); await p.openPanel();
     assert.deepStrictEqual(await p.actions(), ['remove']);
@@ -515,6 +532,12 @@ const chatgpt = {
     assert.match(await p.panel.innerText(), /Your notes, in every chat\s+Sign in to use your projects here\./);
     assert.deepStrictEqual(await p.actions(), ['start']);
     assert.strictEqual(await p.panel.locator('[data-key="projects"]').isDisabled(), true);
+  }],
+  'an empty place does not say that nothing is saved when other projects have notes': [{ current: BETA.id, blocks: BLOCKS.filter((b) => b.projectId === ACME.id) }, async (p) => {
+    await p.openPanel(); await p.shot('empty-project'); const said = await p.panel.innerText();
+    assert.match(said, /No notes in Beta yet\s+Your other notes are in your other projects\. Choose one above\./);
+    assert.doesNotMatch(said, /Nothing saved yet/);
+    await p.pick('Acme Co'); assert.deepStrictEqual(await p.titles(), ['Brand voice', 'Decisions so far']);
   }],
   'an empty project says so, and ↗ opens the Library': [{ blocks: BLOCKS.filter((b) => b.projectId !== ACME.id) }, async (p) => {
     await p.openPanel(); assert.match(await p.panel.innerText(), /No notes in Acme Co yet\. These are from General\./);

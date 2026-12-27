@@ -1,5 +1,5 @@
 /**
- * The "Save to project" button by selected chat text, and its form: the real content scripts in
+ * The Save bar by selected chat text, and its form: the real content scripts in
  * real Chrome, connected to the real service worker code. Only the server and the sites' pages
  * are stand-ins.
  *
@@ -624,7 +624,7 @@ const chatgpt = {
   }],
   'by keyboard: Enter held down saves once, the focus goes to Undo, and Enter undoes': [{}, async (p) => {
     const first = await p.page.locator('#reply p').first().boundingBox();
-    await p.page.mouse.dblclick(first.x + 10, first.y + 12); await p.page.keyboard.press('Shift+End'); await p.button.waitFor();
+    await p.page.mouse.dblclick(first.x + 10, first.y + 12); await p.page.waitForTimeout(100); await p.page.keyboard.press('Shift+End'); await p.button.waitFor();
     await p.page.keyboard.press('Tab'); assert.strictEqual(await p.focused(), 'now');
     for (let i = 0; i < 12; i++) { await p.page.keyboard.down('Enter'); await p.page.waitForTimeout(40); }
     await p.page.keyboard.up('Enter');
@@ -635,6 +635,17 @@ const chatgpt = {
     await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(300);
     assert.deepStrictEqual(p.server.of('user_1').blocks, []);
     assert.strictEqual(await p.focused(), 'now');
+  }],
+  'Enter held down on the form\'s Save never reaches the message box, and still repeats in the text': [{}, async (p) => {
+    const hold = async () => { for (let i = 0; i < 15; i++) { await p.page.keyboard.down('Enter'); await p.page.waitForTimeout(40); } await p.page.keyboard.up('Enter'); };
+    await p.page.evaluate(() => { window.__enters = 0; document.querySelector('#c [contenteditable="true"], #c textarea').addEventListener('keydown', (e) => { if (e.key === 'Enter') window.__enters++; }); });
+    await p.editor.click({ position: { x: 2, y: 10 } });
+    await p.openForm();
+    await p.field('text').focus(); await p.page.keyboard.press('Control+End'); await hold();
+    assert.strictEqual((await p.field('text').inputValue()).slice(REPLY.length), '\n'.repeat(15));
+    await p.field('save').focus(); await hold(); await closed(p);
+    assert.strictEqual(p.saves().length, 1);
+    assert.strictEqual(await p.page.evaluate(() => window.__enters), 0);
   }],
   'Undo of a prompt removes it, unless the account has it already': [{}, async (p) => {
     const savePrompt = async () => { await p.openForm(); await p.field('prompt').click(); await p.save(); assert.strictEqual(await p.said(), 'Saved to your prompts'); };

@@ -35,9 +35,9 @@
 
 **Interfaces:** `create()` also takes `getBox()` (the message box's rectangle, as `start()` in save-selection has) and returns `element` (the capsule) in place of `button`. `.promptpro-picker-btn` opens the panel, `.promptpro-picker-add` is the right part. Keys in the panel: `projects`, `library`, a note's id, `attach`, `remove`, `start` (empty states), `back`, `project:<id>` and `project:` for General.
 
-- [ ] Change the tests to the new names and wording; add: + adds, turns to ✓ and removes; ✓ becomes + when the message is cleared and when the context is edited; + with nothing on opens the panel; counts on the Projects page; Escape goes back, then closes; the panel is above the message box and inside a 400 × 320 window; a switch keeps its element when drawn again.
-- [ ] Run them, see them fail, build, see them pass.
-- [ ] Commit.
+- [x] Change the tests to the new names and wording; add: + adds, turns to ✓ and removes; ✓ becomes + when the message is cleared and when the context is edited; + with nothing on opens the panel; counts on the Projects page; Escape goes back, then closes; the panel is above the message box and inside a 400 × 320 window; a switch keeps its element when drawn again.
+- [x] Run them, see them fail, build, see them pass.
+- [x] Commit.
 
 ### Task 2: One-press save, Undo and the form
 
@@ -45,19 +45,19 @@
 
 **Interfaces:** uses `CONTEXT_DELETE_BLOCK { id }`, `GET_DATABASE` and `DELETE_LIBRARY_ENTRIES { ids, forAccount }`. Keys: `now` (one press), `open` (⋯), `undo`; in the form `cancel` (✕), `context`, `prompt`, `title`, `text`, `project`, `active`, `save`, `upgrade`.
 
-- [ ] Change the tests; add one for each of Review Focus 2–5, Undo of a note and of a prompt, a failed Undo, and a double click on one-press save.
-- [ ] Run them, see them fail, build, see them pass.
-- [ ] Commit.
+- [x] Change the tests; add one for each of Review Focus 2–5, Undo of a note and of a prompt, a failed Undo, and a double click on one-press save.
+- [x] Run them, see them fail, build, see them pass.
+- [x] Commit.
 
 ### Task 3: "General" everywhere
 
 **Files:** `popup/popup.js`, `web/src/app/dashboard/library/library-client.tsx`, `web/src/app/dashboard/library/project-controls.tsx`, comments that quote the old name; test `scripts/test-popup-context.js`
 
-- [ ] Change the test, see it fail, rename, see it pass. Web type check and tests.
-- [ ] Commit.
+- [x] Change the test, see it fail, rename, see it pass. Web type check and tests.
+- [x] Commit.
 
 ### Task 4: Check the whole
 
-- [ ] All `scripts/test-*.js`, web tests, type check and build.
-- [ ] Pictures of every state, light and dark, wide and narrow; the real sites.
-- [ ] Review of the whole diff; fix what it finds.
+- [x] All `scripts/test-*.js`, web tests, type check and build.
+- [x] Pictures of every state, light and dark, wide and narrow; the real sites (not Claude: its site needs a sign-in).
+- [x] Review of the whole diff; fix what it finds.
