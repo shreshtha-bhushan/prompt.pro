@@ -22,7 +22,7 @@ const syncSchemas = fs.readFileSync(path.join(root, 'web/src/lib/validations/api
 const ACTIONS = [...syncSchemas.matchAll(/action: z\.literal\("(\w+)"\)/g)].map((m) => m[1]);
 const three = () => ({ projects: [ACME, BETA], blocks: [B(1, 'Voice', ACME.id), B(2, 'Beta notes', BETA.id), B(3, 'Playbook')] });
 
-async function openPopup(browser, { account = { projects: [], blocks: [] }, signedIn = true, store = {}, tier = 'plus', limit = 50, library = [], logs = [], holdMerge = false, before = () => {} } = {}) {
+async function openPopup(browser, { account = { projects: [], blocks: [] }, signedIn = true, store = {}, tier = 'plus', limit = 50, library = [], logs = [], holdMerge = false, refuseMerge = false, before = () => {} } = {}) {
   const server = cloud({ user_1: account });
   const plan = { tier, limits: { contextBlocks: limit } };
   const worker = boot({ server: (call) => (call.url.endsWith('/api/entitlement') ? { status: 200, body: plan } : server.server(call)), store: {
@@ -31,8 +31,8 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
   } });
   await before(worker); // what happens in chats and on the dashboard before the popup opens
   const context = await browser.newContext({ viewport: { width: 400, height: 600 } });
-  // The account's saved prompts. `ok` false is no answer at all, `refuse` turns down deletions.
-  const synced = []; const pushed = []; const upgrades = []; const sync = { ok: true, refuse: false, library: structuredClone(library), history: structuredClone(logs) };
+  // The account's saved prompts. `ok` false is no answer at all, `refuse` turns down deletions, `refuseMerge` uploads.
+  const synced = []; const pushed = []; const upgrades = []; const sync = { ok: true, refuse: false, refuseMerge, library: structuredClone(library), history: structuredClone(logs) };
   let release; const held = new Promise((r) => { release = r; }); let holding = holdMerge;
   const add = ({ title, text }) => sync.library.push({ id: uuid(900 + synced.length + sync.library.length), title, text });
   await context.route('**/*', async (route) => {
@@ -59,6 +59,8 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
     if (body && status === 200) {
       const badId = body.id !== undefined && !UUID.test(body.id);
       if (!ACTIONS.includes(body.action) || (/^delete(Library|History)$/.test(body.action) && badId)) status = 400; // as the real route does
+      else if (body.action === 'bulkMerge' && sync.refuseMerge) status = 500;
+      else if (body.action === 'saveLibrary') add(body);
       else if (body.action === 'bulkMerge') {
         (body.library || []).filter((l) => !sync.library.some((m) => m.title === l.title && m.text === l.text)).forEach(add);
         for (const h of body.history || []) if (!sync.history.some((m) => m.text === h.text)) sync.history.push({ ...h, id: uuid(500 + sync.history.length), createdAt: '2026-01-01T00:00:00Z' });
@@ -105,6 +107,12 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
       await page.locator('.popup__history-row').first().click(); await before();
       const button = page.getByLabel('Delete from history');
       await button.click(); await button.click(); await page.waitForTimeout(500);
+    },
+    reopen: async () => { await page.reload(); await page.waitForTimeout(800); },
+    savePrompt: async (title) => {
+      await page.locator('.bottom-nav__item[data-tab="library"]').click();
+      await page.fill('#library-title', title); await page.fill('#library-text', `${title} text`);
+      await page.click('#library-add-btn'); await page.waitForTimeout(500);
     },
     upgradesShown: () => page.locator('.popup__history-body').allTextContents(),
     /** `before` runs while the popup asks "Delete saved prompt?" */
@@ -157,7 +165,50 @@ const upgradeKept = async (p) => {
   assert.deepStrictEqual([p.history(), (await p.upgradesShown()).length, p.sync.history.length], [[LOG.text], 1, 1]);
 };
 
+/** One prompt and one upgrade on the device, under these ids */
+const both = (prompt, upgrade) => ({ promptDb: { ...empty.store.promptDb, library: [{ ...PROMPT, id: prompt }], history: upgraded(upgrade).store.promptDb.history } });
+
 const tests = {
+  'what was deleted on the dashboard is removed here, not sent again': [{ store: both(uuid(7), uuid(5)) }, async (p) => {
+    assert.deepStrictEqual([p.saved(), p.history(), await p.prompts()], [[], [], []]);
+    assert.deepStrictEqual([p.sync.library, p.sync.history], [[], []]);
+  }],
+  'a prompt renamed on the dashboard does not come back under its old name': [{ store: both(uuid(7), uuid(5)), library: [{ ...inAccount, title: 'Hello' }] }, async (p) => {
+    assert.deepStrictEqual([p.saved(), p.sync.library.map((l) => l.title)], [['Hello'], ['Hello']]);
+  }],
+  'what this device sent, and the dashboard then deleted, does not come back': [{ store: both('lib_1', 'h_1') }, async (p) => {
+    assert.deepStrictEqual([p.saved(), p.history(), p.sync.library.length, p.sync.history.length], [['Greeting'], [LOG.text], 1, 1]);
+    p.sync.library = []; p.sync.history = [];
+    await p.reopen();
+    assert.deepStrictEqual([p.saved(), p.history(), p.sync.library, p.sync.history], [[], [], [], []]);
+  }],
+  'an item the account did not confirm is sent again': [{ store: both('lib_1', 'h_1'), refuseMerge: true }, async (p) => {
+    assert.deepStrictEqual([p.saved(), p.history(), p.sync.library.length], [['Greeting'], [LOG.text], 0]);
+    p.sync.refuseMerge = false;
+    await p.reopen();
+    assert.deepStrictEqual([p.saved(), p.history(), p.sync.library.length, p.sync.history.length], [['Greeting'], [LOG.text], 1, 1]);
+  }],
+  'a prompt saved in the popup, and then deleted on the dashboard, does not come back': [empty, async (p) => {
+    await p.savePrompt('Mine');
+    assert.deepStrictEqual([p.saved(), p.sync.library.map((l) => l.title)], [['Mine'], ['Mine']]);
+    p.sync.library = [];
+    await p.reopen();
+    assert.deepStrictEqual([p.saved(), p.sync.library], [[], []]);
+  }],
+  'a prompt saved in the popup while the account is being read is kept': [{ ...empty, holdMerge: true }, async (p) => {
+    await p.savePrompt('Mine');
+    p.release(); await p.page.waitForTimeout(800);
+    assert.deepStrictEqual([p.saved(), p.sync.library.map((l) => l.title)], [['Mine'], ['Mine']]);
+  }],
+  'a prompt missing from a full answer is kept, but not sent again': [{ store: both(uuid(7), uuid(5)), library: Array.from({ length: 499 }, (_, n) => ({ id: uuid(1000 + n), title: `P${n}`, text: 'x' })) }, async (p) => { // and one context note
+    assert.deepStrictEqual([p.saved().length, p.saved().includes('Greeting'), p.sync.library.length], [500, true, 499]);
+  }],
+  'signing out does not send back what the dashboard deleted': [{ ...empty, library: [inAccount], logs: [LOG] }, async (p) => {
+    p.sync.library = []; p.sync.history = [];
+    await p.page.evaluate(() => { window.__signOut(); });
+    await p.confirm(); await p.page.waitForTimeout(1000);
+    assert.deepStrictEqual([p.sync.library, p.sync.history, p.worker.store.authSession], [[], [], undefined]);
+  }],
   'deleting a history item removes it from the account': [{ ...empty, logs: [LOG] }, async (p) => {
     await p.deleteUpgrade();
     assert.deepStrictEqual(deletions(p), [{ action: 'deleteHistory', id: LOG.id, text: LOG.text }]);

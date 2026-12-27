@@ -57,13 +57,13 @@ export async function GET(request: NextRequest) {
       .select("id, title, content, type, created_at")
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
-      .limit(500);
+      .limit(500); // the popup knows this number: CLOUD_LIBRARY_LIMIT
 
     if (logsError || snippetsError) {
       console.error("[Sync GET DB Error]", logsError || snippetsError);
     }
-    // An empty list would read as "not in your account" to the popup's deletion
-    if (snippetsError) throw snippetsError;
+    // The popup takes an item missing from the answer as deleted, so an empty list must mean an empty account
+    if (logsError || snippetsError) throw logsError || snippetsError;
 
     const history = (logs || []).map((log) => ({
       id: log.id,

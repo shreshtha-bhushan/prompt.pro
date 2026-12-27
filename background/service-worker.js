@@ -864,6 +864,11 @@ const PromptDatabase = {
     });
   },
 
+  /** The account has this prompt now, so the popup's merge won't send it again. */
+  markLibrarySynced({ id, forAccount }) {
+    return updatePrompts(forAccount, (db) => { db.library = db.library.map((e) => (e.id === id ? { ...e, synced: true } : e)); });
+  },
+
   deleteLibraryEntries({ ids, forAccount }) {
     return updatePrompts(forAccount, (db) => { db.library = db.library.filter((e) => !ids.includes(e.id)); });
   },
@@ -1316,9 +1321,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
 //          projects, currentProjectId
 //          contextMeta { ownerId, checkedAt, failed }  whose data this is, and the last refresh
 //          parkedContext { ownerId, blocks }  unsaved blocks of an account that signed out
-//          promptDb.library and promptDb.history [{ …, owner? }]  the account that saved the prompt or
+//          promptDb.library and promptDb.history [{ …, owner?, synced? }]  the account that saved the prompt or
 //          made the upgrade, null when signed out. Those from before this have no owner: the popup's
-//          merge decides by lastUserId.
+//          merge decides by lastUserId. `synced` is true once the account has it.
 // ═══════════════════════════════════════════════════════════════
 
 const CONTEXT_STALE_MS = 60 * 1000;
@@ -2339,6 +2344,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'SAVE_LIBRARY_ENTRY') {
     PromptDatabase.saveToLibrary(message.payload || {})
+      .then(sendResponse)
+      .catch((e) => sendResponse({ error: e.message }));
+    return true;
+  }
+
+  if (message.type === 'MARK_LIBRARY_SYNCED') {
+    PromptDatabase.markLibrarySynced(message.payload)
       .then(sendResponse)
       .catch((e) => sendResponse({ error: e.message }));
     return true;

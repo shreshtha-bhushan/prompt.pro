@@ -4,8 +4,9 @@ import { registerHooks } from "node:module";
 
 // The route, with stand-ins for sign-in, rate limit, CORS and database
 let dbError: { message: string } | null = null;
+let badTable = ""; // only this one fails
 let rows: Record<string, unknown>[] = [];
-const query = () => {
+const query = (table: string) => {
   const filters: [string, unknown[]][] = [];
   let deleting = false;
   const matches = (row: Record<string, unknown>) => filters.every(([column, values]) => values.includes(row[column]));
@@ -13,7 +14,8 @@ const query = () => {
     then: (done: (r: unknown) => void) => {
       const found = rows.filter(matches);
       if (deleting && !dbError) rows = rows.filter((row) => !matches(row));
-      done({ data: dbError ? null : found, error: dbError });
+      const error = table === badTable ? { message: "down" } : dbError;
+      done({ data: error ? null : found, error });
     },
   };
   for (const step of ["select", "order", "limit"]) q[step] = () => q;
@@ -89,8 +91,13 @@ it("reports a history deletion the database turned down, and one that names noth
   assert.equal((await send({ action: "deleteHistory", text: "a" })).status, 500);
 });
 
-it("does not answer with an empty library when the saved prompts can't be read", async (t) => {
+it("does not answer with an empty list when the prompts or the history can't be read", async (t) => {
   t.mock.method(console, "error", () => {});
-  dbError = { message: "down" };
-  assert.equal((await GET(new Request("https://x.test") as never)).status, 500);
+  dbError = null;
+  rows = [];
+  for (const [table, status] of [["", 200], ["snippets", 500], ["optimization_logs", 500]] as const) {
+    badTable = table;
+    assert.equal((await GET(new Request("https://x.test") as never)).status, status, table);
+  }
+  badTable = "";
 });
