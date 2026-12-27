@@ -34,8 +34,12 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
   // The account's saved prompts. `ok` false is no answer at all, `refuse` turns down deletions, `refuseMerge` uploads.
   const synced = []; const pushed = []; const upgrades = []; const sync = { ok: true, refuse: false, refuseMerge, library: structuredClone(library), history: structuredClone(logs) };
   let release; const held = new Promise((r) => { release = r; }); let holding = holdMerge;
+  // Work under way in the popup: requests being answered, and calls to the extension. A wait that a test asked for is not work.
+  let busy = 0; let reads = 0;
+  const working = (fn) => async (...args) => { busy++; try { return await fn(...args); } finally { busy--; } };
+  const pause = async (promise) => { busy--; try { await promise; } finally { busy++; } };
   const add = ({ title, text }) => sync.library.push({ id: uuid(900 + synced.length + sync.library.length), title, text });
-  await context.route('**/*', async (route) => {
+  await context.route('**/*', working(async (route) => {
     const url = new URL(route.request().url());
     if (url.hostname === 'ext.test') {
       const file = path.join(root, url.pathname);
@@ -49,12 +53,12 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type' };
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     const body = route.request().postDataJSON();
-    if (body) synced.push(body);
+    if (body) synced.push(body); else reads++;
     if (body?.library) {
       const account = JSON.parse(Buffer.from(route.request().headers().authorization.split('.')[1], 'base64url')).sub;
       pushed.push([account, body.library.map((l) => l.title)]); upgrades.push([account, body.history.map((h) => h.text)]);
     }
-    if (body?.action !== 'bulkMerge') await sync.wait; // a slow server: set to a promise
+    if (body?.action !== 'bulkMerge') await pause(sync.wait); // a slow server: set to a promise
     let status = sync.ok ? 200 : 500;
     if (body && status === 200) {
       const badId = body.id !== undefined && !UUID.test(body.id);
@@ -70,14 +74,27 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
     }
     // What the old route still returns: context blocks among the rest
     const answer = JSON.stringify({ success: true, history: sync.history, library: sync.library, contextBlocks: [{ id: 'old', title: 'From old sync', content: 'x' }] });
-    if (!body && holding) { holding = false; await held; } // an answer read before what happens meanwhile
+    if (!body && holding) { holding = false; await pause(held); } // an answer read before what happens meanwhile
     return route.fulfill({ status, headers, contentType: 'application/json', body: answer });
-  });
+  }));
   const page = await context.newPage();
+  /** Waits at least `ms`, and then until the popup has had nothing to do for a while. A slow computer needs longer than any fixed time. */
+  const settle = async (ms) => {
+    await page.waitForTimeout(ms);
+    for (let quiet = 0, i = 0; quiet < 4 && i < 200; i++) {
+      await page.evaluate(() => new Promise((r) => setTimeout(r, 40))); // the page's own turn, after what it had queued
+      quiet = busy ? 0 : quiet + 1;
+    }
+  };
+  /** After the popup opens: until it has asked for the account's data, when it is going to */
+  const opened = async (before, ms) => {
+    for (let i = 0; i < 100 && worker.store.authSession && !worker.store.authExpired && reads === before; i++) await page.waitForTimeout(50);
+    await settle(ms);
+  };
   page.setDefaultTimeout(20000); // a busy computer can take seconds to draw the page
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  await page.exposeFunction('__send', (m) => worker.send(m.type, m.payload));
-  await page.exposeFunction('__storage', (op, arg) => worker.local[op](arg));
+  await page.exposeFunction('__send', working((m) => worker.send(m.type, m.payload)));
+  await page.exposeFunction('__storage', working((op, arg) => worker.local[op](arg)));
   await page.addInitScript(() => {
     // Keeps what the popup asked for, and lets a test make it shorter
     const timeout = AbortSignal.timeout.bind(AbortSignal);
@@ -95,9 +112,9 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
   worker.onStorage((changes) => { page.evaluate((c) => window.__changed(c), JSON.parse(JSON.stringify(changes))).catch(() => {}); });
   await page.goto('https://ext.test/popup/popup.html', { timeout: 20000 });
   await page.locator('.bottom-nav__item[data-tab="context"]').click();
-  await page.waitForTimeout(500);
+  await opened(0, 500);
   return {
-    page, worker, server, synced, pushed, upgrades, sync, errors, release,
+    page, settle, worker, server, synced, pushed, upgrades, sync, errors, release,
     saved: () => worker.store.promptDb.library.map((l) => l.title),
     history: () => worker.store.promptDb.history.map((h) => h.text),
     prompts: () => page.getByTitle('Delete saved prompt').evaluateAll((buttons) => buttons.map((b) => b.closest('#library-content > *').querySelector('[class*=title]')?.textContent)),
@@ -106,26 +123,26 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
       await page.locator('.bottom-nav__item[data-tab="history"]').click();
       await page.locator('.popup__history-row').first().click(); await before();
       const button = page.getByLabel('Delete from history');
-      await button.click(); await button.click(); await page.waitForTimeout(500);
+      await button.click(); await button.click(); await settle(300);
     },
-    reopen: async () => { await page.reload(); await page.waitForTimeout(800); },
+    reopen: async () => { const before = reads; await page.reload(); await opened(before, 500); },
     savePrompt: async (title) => {
       await page.locator('.bottom-nav__item[data-tab="library"]').click();
       await page.fill('#library-title', title); await page.fill('#library-text', `${title} text`);
-      await page.click('#library-add-btn'); await page.waitForTimeout(500);
+      await page.click('#library-add-btn'); await settle(300);
     },
     upgradesShown: () => page.locator('.popup__history-body').allTextContents(),
     /** `before` runs while the popup asks "Delete saved prompt?" */
     deletePrompt: async (before = () => {}) => {
       await page.locator('.bottom-nav__item[data-tab="library"]').click();
       await page.getByTitle('Delete saved prompt').first().click(); await before();
-      await page.locator('.confirm-drawer--open #confirm-drawer-ok').click(); await page.waitForTimeout(500);
+      await page.locator('.confirm-drawer--open #confirm-drawer-ok').click(); await settle(300);
     },
     rows: () => page.locator('#context-list .popup__context-title').allTextContents(),
     row: (title) => page.locator('#context-list .popup__context-row', { hasText: title }),
     fill: async (title, body) => { await page.click('#context-add-open'); await page.fill('#context-title', title); await page.fill('#context-body', body); },
-    save: async () => { await page.click('#context-add-btn'); await page.waitForTimeout(300); },
-    confirm: async () => { await page.locator('.confirm-drawer--open #confirm-drawer-ok').click(); await page.waitForTimeout(500); },
+    save: async () => { await page.click('#context-add-btn'); await settle(200); },
+    confirm: async () => { await page.locator('.confirm-drawer--open #confirm-drawer-ok').click(); await settle(300); },
     text: (selector) => page.locator(selector).innerText(),
     shot: async (name) => { if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(process.env.SHOTS, `${name}.png`) }); } },
     mine: () => server.of('user_1'),
@@ -197,7 +214,7 @@ const tests = {
   }],
   'a prompt saved in the popup while the account is being read is kept': [{ ...empty, holdMerge: true }, async (p) => {
     await p.savePrompt('Mine');
-    p.release(); await p.page.waitForTimeout(800);
+    p.release(); await p.settle(800);
     assert.deepStrictEqual([p.saved(), p.sync.library.map((l) => l.title)], [['Mine'], ['Mine']]);
   }],
   'a prompt missing from a full answer is kept, but not sent again': [{ store: both(uuid(7), uuid(5)), library: Array.from({ length: 499 }, (_, n) => ({ id: uuid(1000 + n), title: `P${n}`, text: 'x' })) }, async (p) => { // and one context note
@@ -206,7 +223,7 @@ const tests = {
   'signing out does not send back what the dashboard deleted': [{ ...empty, library: [inAccount], logs: [LOG] }, async (p) => {
     p.sync.library = []; p.sync.history = [];
     await p.page.evaluate(() => { window.__signOut(); });
-    await p.confirm(); await p.page.waitForTimeout(1000);
+    await p.confirm(); await p.settle(1000);
     assert.deepStrictEqual([p.sync.library, p.sync.history, p.worker.store.authSession], [[], [], undefined]);
   }],
   'deleting a history item removes it from the account': [{ ...empty, logs: [LOG] }, async (p) => {
@@ -226,11 +243,11 @@ const tests = {
   }],
   'a history item deleted while a merge is running does not come back': [{ ...upgraded(), logs: [LOG], holdMerge: true }, async (p) => {
     await p.deleteUpgrade();
-    p.release(); await p.page.waitForTimeout(800);
+    p.release(); await p.settle(800);
     assert.deepStrictEqual([p.history(), await p.upgradesShown(), p.sync.history], [[], [], []]);
   }],
   'a history item is not deleted from an account that signed in meanwhile': [{ ...empty, logs: [LOG] }, async (p) => {
-    await p.deleteUpgrade(async () => { await dashboardSignIn(p.worker, 'user_2'); await p.page.waitForTimeout(500); }); // it has the same upgrade
+    await p.deleteUpgrade(async () => { await dashboardSignIn(p.worker, 'user_2'); await p.settle(500); }); // it has the same upgrade
     assert.deepStrictEqual(deletions(p), []);
     await upgradeKept(p);
   }],
@@ -256,17 +273,17 @@ const tests = {
     p.sync.ok = false; await p.deletePrompt(); await kept(p);
   }],
   'with an expired session the prompt is kept': [{ ...empty, library: [inAccount] }, async (p) => {
-    await p.worker.local.set({ authExpired: true }); await p.page.waitForTimeout(400);
+    await p.worker.local.set({ authExpired: true }); await p.settle(400);
     await p.deletePrompt(); await kept(p, /Couldn't delete\. Sign in again and try again\./);
   }],
   'a prompt that never reached the account is deleted on the device': [empty, async (p) => {
-    await p.worker.local.set({ promptDb: local().store.promptDb }); await p.page.waitForTimeout(400);
+    await p.worker.local.set({ promptDb: local().store.promptDb }); await p.settle(400);
     await p.deletePrompt();
     assert.deepStrictEqual([p.saved(), deletions(p)], [[], []]);
   }],
   'a prompt deleted while a merge is running does not come back': [{ ...local(), library: [inAccount], holdMerge: true }, async (p) => {
     await p.deletePrompt();
-    p.release(); await p.page.waitForTimeout(800);
+    p.release(); await p.settle(800);
     assert.deepStrictEqual([p.saved(), await p.prompts(), p.sync.library], [[], [], []]);
   }],
   'deleting a prompt the dashboard made a context note removes the pushed copy, by its words': [{ ...empty, library: [inAccount] }, async (p) => {
@@ -280,7 +297,7 @@ const tests = {
     await p.deletePrompt();
     assert.deepStrictEqual(await delButton(p), ['Deleting\u2026', true]);
     await p.shot('popup-deleting');
-    answer(); await p.page.waitForTimeout(800);
+    answer(); await p.settle(800);
     assert.deepStrictEqual([p.saved(), await p.prompts(), p.sync.library], [[], [], []]);
   }],
   'a server that never answers times out, and the row comes back': [{ ...empty, library: [inAccount] }, async (p) => {
@@ -288,7 +305,7 @@ const tests = {
     stall(p);
     await p.deletePrompt();
     assert.deepStrictEqual(await delButton(p), ['Deleting\u2026', true]);
-    await p.page.waitForTimeout(1800);
+    await p.settle(1800);
     await kept(p);
     assert.deepStrictEqual(await delButton(p), ['\u2715', false]);
     assert.strictEqual((await p.page.evaluate(() => window.__timeouts))[0], 30000);
@@ -299,30 +316,30 @@ const tests = {
     await p.page.evaluate(() => { window.__signOut(); });
     await p.confirm();
     assert(p.worker.store.authSession, 'signed out while the deletion was under way');
-    answer(); await p.page.waitForTimeout(1500);
+    answer(); await p.settle(1500);
     assert.deepStrictEqual([p.sync.library, p.worker.store.authSession], [[], undefined]);
   }],
   'a session that ends while the deletion waits does not leave a deletion on the device only': [{ ...local(), library: [inAccount], holdMerge: true }, async (p) => {
     await p.deletePrompt();
-    await p.worker.local.remove('authSession'); await p.page.waitForTimeout(300);
-    p.release(); await p.page.waitForTimeout(800);
+    await p.worker.local.remove('authSession'); await p.settle(300);
+    p.release(); await p.settle(800);
     assert.match(await p.text('.popup-toast'), /Couldn't delete/);
     assert.strictEqual(p.sync.library.length, 1);
   }],
   'a deletion that waits while another account signs in is not made in that account': [{ ...local(), library: [inAccount], holdMerge: true }, async (p) => {
     await p.deletePrompt();
-    await dashboardSignIn(p.worker, 'user_2'); await p.page.waitForTimeout(300); // it has the same prompt
-    p.release(); await p.page.waitForTimeout(1200);
+    await dashboardSignIn(p.worker, 'user_2'); await p.settle(300); // it has the same prompt
+    p.release(); await p.settle(1200);
     assert.deepStrictEqual(deletions(p), []);
     await kept(p);
   }],
   'nor is one confirmed after the account changed': [{ ...empty, library: [inAccount] }, async (p) => {
-    await p.deletePrompt(async () => { await dashboardSignIn(p.worker, 'user_2'); await p.page.waitForTimeout(500); });
+    await p.deletePrompt(async () => { await dashboardSignIn(p.worker, 'user_2'); await p.settle(500); });
     assert.deepStrictEqual(deletions(p), []);
     await kept(p);
   }],
   'nor one asked for signed out': [{ ...local(), signedIn: false, library: [inAccount] }, async (p) => {
-    await p.deletePrompt(async () => { await dashboardSignIn(p.worker, 'user_2'); await p.page.waitForTimeout(500); });
+    await p.deletePrompt(async () => { await dashboardSignIn(p.worker, 'user_2'); await p.settle(500); });
     assert.deepStrictEqual(deletions(p), []);
     await kept(p);
   }],
@@ -347,8 +364,8 @@ const tests = {
     assert.deepStrictEqual([p.pushed, p.saved()], [[['user_2', ['Signed out']]], ['Signed out']]);
   }],
   'a merge under way when another account signs in sends and keeps nothing of the first': [{ ...local(), holdMerge: true }, async (p) => {
-    await dashboardSignIn(p.worker, 'user_2'); await saveInChat(p.worker, 'Mine'); await p.page.waitForTimeout(300);
-    p.release(); await p.page.waitForTimeout(1200);
+    await dashboardSignIn(p.worker, 'user_2'); await saveInChat(p.worker, 'Mine'); await p.settle(300);
+    p.release(); await p.settle(1200);
     assert.deepStrictEqual([p.pushed, p.saved(), p.worker.store.lastUserId], [[['user_2', ['Mine']]], ['Mine'], 'user_2']);
   }],
   'an upgrade never reaches the next account, though the popup was never opened': [{ store: { ...empty.store, lastUserId: undefined }, before: async (w) => {
@@ -386,7 +403,7 @@ const tests = {
   }],
   'the project menu shows that project, then General': [{ account: three() }, async (p) => {
     assert.deepStrictEqual(await p.rows(), ['Playbook']);
-    await p.page.selectOption('#context-project', { label: 'Acme Co' }); await p.page.waitForTimeout(300);
+    await p.page.selectOption('#context-project', { label: 'Acme Co' }); await p.settle(300);
     assert.deepStrictEqual(await p.rows(), ['Voice', 'Playbook']);
     assert.match(await p.text('#context-list'), /Used with every project/);
     assert.strictEqual(p.worker.store.currentProjectId, ACME.id);
@@ -396,7 +413,7 @@ const tests = {
     assert.match(await p.text('#context-list'), /Save your brand voice, rules or decisions once, then add them to any chat\./);
     await p.shot('popup-empty');
     await p.page.selectOption('#context-project', { label: 'New project…' });
-    await p.page.fill('#context-project-name', 'Acme Co'); await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(300);
+    await p.page.fill('#context-project-name', 'Acme Co'); await p.page.keyboard.press('Enter'); await p.settle(300);
     assert.match(await p.text('#context-list'), /No context in Acme Co yet\./);
     await p.fill('Voice', 'Warm'); await p.save();
     assert.strictEqual(p.mine().blocks[0].projectId, p.mine().projects[0].id);
@@ -405,14 +422,14 @@ const tests = {
   }],
   'a name that is taken is explained and stays in the field': [{ account: three() }, async (p) => {
     await p.page.selectOption('#context-project', { label: 'New project…' });
-    await p.page.fill('#context-project-name', 'acme co'); await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(300);
+    await p.page.fill('#context-project-name', 'acme co'); await p.page.keyboard.press('Enter'); await p.settle(300);
     assert.match(await p.text('#tab-context'), /You already have a project called acme co\./);
     assert.strictEqual(await p.page.inputValue('#context-project-name'), 'acme co');
   }],
   'a project can be renamed, and deleting it says how many blocks go': [{ account: three(), store: { currentProjectId: ACME.id, projects: [ACME, BETA] } }, async (p) => {
     await p.page.click('#context-project-rename');
     assert.strictEqual(await p.page.inputValue('#context-project-name'), 'Acme Co');
-    await p.page.fill('#context-project-name', 'Acme Inc'); await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(300);
+    await p.page.fill('#context-project-name', 'Acme Inc'); await p.page.keyboard.press('Enter'); await p.settle(300);
     assert.strictEqual(p.mine().projects[0].name, 'Acme Inc');
     await p.page.click('#context-project-delete');
     assert.match(await p.text('#confirm-drawer-root'), /Delete Acme Inc and its 1 block\?\s+This can't be undone\. Move it first to keep it\./);
@@ -422,7 +439,7 @@ const tests = {
     assert.deepStrictEqual(p.mine().blocks.map((b) => b.title), ['Beta notes', 'Playbook']);
   }],
   'a block can be ticked, edited, moved and deleted': [{ account: three() }, async (p) => {
-    await p.row('Playbook').locator('input[type=checkbox]').check(); await p.page.waitForTimeout(300);
+    await p.row('Playbook').locator('input[type=checkbox]').check(); await p.settle(300);
     assert.strictEqual(p.worker.store.promptDb.contextBlocks.find((b) => b.title === 'Playbook').active, true);
     await p.row('Playbook').getByRole('button', { name: 'Edit' }).click();
     assert.strictEqual(await p.page.inputValue('#context-body'), 'Playbook text');
@@ -432,7 +449,7 @@ const tests = {
     const saved = p.mine().blocks.find((b) => b.id === uuid(3));
     assert.deepStrictEqual([saved.content, saved.projectId, p.mine().blocks.length], ['New text', BETA.id, 3]);
     assert.deepStrictEqual(await p.rows(), []);
-    await p.page.selectOption('#context-project', { label: 'Beta' }); await p.page.waitForTimeout(300);
+    await p.page.selectOption('#context-project', { label: 'Beta' }); await p.settle(300);
     await p.row('Playbook').getByRole('button', { name: 'Delete' }).click(); await p.confirm();
     assert.deepStrictEqual(await p.rows(), ['Beta notes']);
     assert.strictEqual(p.mine().blocks.length, 2);
@@ -449,7 +466,7 @@ const tests = {
   'text being typed survives a refresh': [{ account: three() }, async (p) => {
     await p.fill('Half', 'typed');
     p.mine().blocks.push(B(4, 'From dashboard'));
-    await p.worker.send('GET_CONTEXT', { refresh: 'always' }); await p.page.waitForTimeout(400);
+    await p.worker.send('GET_CONTEXT', { refresh: 'always' }); await p.settle(400);
     assert.deepStrictEqual(await p.rows(), ['Playbook', 'From dashboard']);
     assert.strictEqual(await p.page.inputValue('#context-body'), 'typed');
   }],
@@ -478,12 +495,12 @@ const tests = {
   }],
   'a refresh that fails says so and keeps the blocks': [{ account: three() }, async (p) => {
     p.server.hook = () => ({ status: 503, body: {} });
-    await p.worker.send('GET_CONTEXT', { refresh: 'always' }); await p.page.waitForTimeout(400);
+    await p.worker.send('GET_CONTEXT', { refresh: 'always' }); await p.settle(400);
     assert.match(await p.text('#tab-context'), /Couldn't refresh/);
     assert.deepStrictEqual(await p.rows(), ['Playbook']);
   }],
   'block text is shown as text, never as HTML': [{ account: { projects: [{ ...ACME, name: '<img src=x onerror=window.__x=1>' }], blocks: [{ ...B(1, '<img src=x onerror=window.__x=1>'), content: '<b>x</b>' }] } }, async (p) => {
-    await p.page.selectOption('#context-project', { index: 1 }); await p.page.waitForTimeout(300);
+    await p.page.selectOption('#context-project', { index: 1 }); await p.settle(300);
     assert.strictEqual(await p.page.evaluate(() => window.__x), undefined);
     assert.match(await p.text('#context-list'), /<b>x<\/b>/);
   }],

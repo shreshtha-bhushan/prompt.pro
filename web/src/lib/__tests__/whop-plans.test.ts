@@ -45,6 +45,10 @@ describe("content security policy", () => {
     assert.ok(sources("frame-src").includes("https://cdn.whop.com"));
   });
 
+  it("lets Clerk's background worker start", () => {
+    assert.ok(sources("worker-src").includes("blob:"));
+  });
+
   it("lets Clerk load with test keys and with live ones", () => {
     for (const name of ["script-src", "connect-src", "frame-src"]) {
       assert.ok(sources(name).includes("https://*.clerk.accounts.dev"), name);

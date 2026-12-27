@@ -1,13 +1,12 @@
 import { cache } from 'react'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { auth } from '@clerk/nextjs/server'
+import { supabaseTokenOptions } from '@/lib/clerk-env'
 
 /** Asked for once per page render and shared by the layout and the page */
 export const getSupabaseToken = cache(async () => {
   const { getToken } = await auth()
-
-  // The template name must match the one you create in Clerk Dashboard -> Integrations -> Supabase
-  return getToken({ template: 'supabase' })
+  return getToken(supabaseTokenOptions())
 })
 
 export const createClient = cache(async () => {

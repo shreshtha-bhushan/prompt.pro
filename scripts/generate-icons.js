@@ -130,7 +130,7 @@ function createPNG(size) {
 
 [16, 32, 48, 128].forEach(size => {
   const pngBuf = createPNG(size);
-  const outPath = path.join(__dirname, `icon${size}.png`);
+  const outPath = path.join(__dirname, '../assets/icons', `icon${size}.png`);
   fs.writeFileSync(outPath, pngBuf);
   console.log(`Generated professional smooth icon: ${outPath}`);
 });

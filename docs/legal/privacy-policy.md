@@ -4,7 +4,7 @@
 
 This policy explains what PromptPro collects, why, who receives it, and the choices you have. It covers our website (promptpro.one), our web app (app.promptpro.one) and our Chrome extension. Together we call these the "Service".
 
-PromptPro is operated by **[LEGAL NAME]**, based in **[COUNTRY]** ("PromptPro", "we", "us"). We are responsible for the personal data described here. Contact us at **shreshthabhushan19@gmail.com**.
+PromptPro is operated by **[LEGAL NAME]**, based in **[COUNTRY]** ("PromptPro", "we", "us"). We are responsible for the personal data described here. Contact us at **[CONTACT EMAIL]**.
 
 ## The short version
 
@@ -141,7 +141,7 @@ After you ask us to delete your account, we delete or anonymize your personal da
 - limit how we use it, or stop a particular use; or
 - withdraw a consent you gave earlier.
 
-Email **shreshthabhushan19@gmail.com** from the address on your account. We may need to confirm it's you. We'll reply within 30 days, and we won't treat you differently for asking.
+Email **[CONTACT EMAIL]** from the address on your account. We may need to confirm it's you. We'll reply within 30 days, and we won't treat you differently for asking.
 
 **To delete your account and everything linked to it, email us.** Removing the extension or disconnecting Google doesn't delete data already in your account.
 
@@ -173,4 +173,4 @@ We may update this policy. We'll change the date at the top, and if the change i
 
 ## 14. Contact
 
-Questions, requests or complaints: **shreshthabhushan19@gmail.com**
+Questions, requests or complaints: **[CONTACT EMAIL]**

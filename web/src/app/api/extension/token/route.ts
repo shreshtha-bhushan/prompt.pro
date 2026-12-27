@@ -11,6 +11,7 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { clerkClient, verifyToken } from "@clerk/nextjs/server";
+import { clerkAuthorizedParties } from "@/lib/clerk-env";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
 import { handleExtensionToken } from "@/lib/extension-token";
 import { rateLimit } from "@/lib/ratelimit";
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest) {
       secret,
       verifySessionToken: async (token) => {
         try {
-          const claims = await verifyToken(token, { secretKey: secret });
+          const claims = await verifyToken(token, { secretKey: secret, authorizedParties: clerkAuthorizedParties() });
           return claims.sub && claims.sid ? { userId: claims.sub, sessionId: claims.sid } : null;
         } catch {
           return null;

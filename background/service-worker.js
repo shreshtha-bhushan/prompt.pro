@@ -2460,7 +2460,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           linkedAt: Date.now()
         };
         chrome.storage.local.set({ authSession, authExpired: false, skipLogin: false }, () => {
-          console.log('[PromptPro] Extension synced with Clerk session for:', user.email, 'apiBase:', authSession.apiBase);
+          console.log('[PromptPro] Extension synced with Clerk session, apiBase:', authSession.apiBase);
           ensureRefreshToken(token, apiBase);
         });
 
@@ -2552,7 +2552,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   };
 
   chrome.storage.local.set({ authSession, authExpired: false, skipLogin: false }, () => {
-    console.log('[PromptPro] Extension linked successfully for:', payload.email);
+    console.log('[PromptPro] Extension linked successfully');
     ensureRefreshToken(token, authSession.apiBase);
     // Do NOT close the tab — user stays on the PromptPro dashboard
   });
