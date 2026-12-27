@@ -273,6 +273,7 @@ const chatgpt = {
     const { set } = p.worker.local;
     p.worker.local.set = () => Promise.reject(new Error('disk full'));
     await p.save();
+    await p.form.getByText(OFFLINE).waitFor(); // the disk works again only once the save has failed
     p.worker.local.set = set;
     assert.match(await p.form.innerText(), new RegExp(OFFLINE.replace(/\./g, '\\.')));
     assert.strictEqual(await p.field('text').inputValue(), REPLY);
