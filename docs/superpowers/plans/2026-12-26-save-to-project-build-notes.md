@@ -5,7 +5,7 @@ Built 27 December 2026 on `feat/save-to-project`, on top of `feat/project-picker
 ## Before release
 
 1. Merge the project picker first. This branch is built on it.
-2. Run both database migrations, in this order: `20261227090000_projects.sql`, `20261228090000_snippet_source.sql`. If the web app goes first, the extension's context requests fail with a 503.
+2. Done on 27 December 2026: both database migrations are on the live database (`20261227074240_projects.sql`, `20261227074245_snippet_source.sql`). The files were renamed to the versions Supabase recorded, so older documents call them `20261227090000` and `20261228090000`.
 3. Deploy the web app, with the new privacy text.
 4. Test by hand (below) with the unpacked extension.
 5. Release the extension. If it went out before the web app, chat links saved in between would be lost.
