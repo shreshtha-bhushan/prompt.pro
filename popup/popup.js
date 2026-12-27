@@ -833,83 +833,6 @@
   });
 
   // ═══════════════════════════════════════════════════════════════
-  // JWT DECODE (for popup-side token extraction fallback)
-  // ═══════════════════════════════════════════════════════════════
-
-  function decodeJWTPayload(token) {
-    try {
-      const parts = token.split('.');
-      if (parts.length !== 3) return null;
-      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-      const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
-      return JSON.parse(atob(padded));
-    } catch (e) {
-      return null;
-    }
-  }
-
-  /**
-   * Fallback: check active tab URL for extensionToken param.
-   * This handles the case where the service worker missed the
-   * chrome.tabs.onUpdated event (e.g. old SW code was cached).
-   * Also re-checks storage in case SW stored it between popup close/open.
-   */
-  function tryExtractTokenFromTab() {
-    return new Promise((resolve) => {
-      // First: re-check storage (SW may have stored it while popup was closed)
-      chrome.storage.local.get(['authSession'], (result) => {
-        if (result.authSession && result.authSession.token) {
-          authSession = result.authSession;
-          resolve(true);
-          return;
-        }
-
-        // Second: check active tab URL for extensionToken
-        chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-          if (!tabs || !tabs[0] || !tabs[0].url) {
-            resolve(false);
-            return;
-          }
-          try {
-            const url = new URL(tabs[0].url);
-            const token = url.searchParams.get('extensionToken');
-            if (!token || !isAllowedApiBase(url.origin)) {
-              resolve(false);
-              return;
-            }
-
-            const payload = decodeJWTPayload(token);
-            if (!payload || !payload.sub) {
-              resolve(false);
-              return;
-            }
-
-            // Store the auth session
-            authSession = {
-              token: token,
-              user: {
-                id: payload.sub,
-                email: payload.email || '',
-                name: payload.name || '',
-                picture: payload.picture || null
-              },
-              apiBase: url.origin,
-              linkedAt: Date.now()
-            };
-            authExpired = false;
-            chrome.storage.local.set({ authSession, authExpired: false, skipLogin: false }, () => {
-              console.log('[PromptPro Popup] Extracted token from active tab for:', payload.email);
-              resolve(true);
-            });
-          } catch (e) {
-            resolve(false);
-          }
-        });
-      });
-    });
-  }
-
-  // ═══════════════════════════════════════════════════════════════
   // INITIALIZATION
   // ═══════════════════════════════════════════════════════════════
 
@@ -937,76 +860,9 @@
       // Fetch and merge cloud data in the background
       mergeCloudAndLocal();
     } else {
-      // Not authenticated — try fallback: check active tab for extensionToken
-      tryExtractTokenFromTab().then((extracted) => {
-        if (extracted) {
-          // Token found and stored — update UI
-          hideAuthScreen();
-          updateHeaderForAuth();
-          // Identify newly linked user in analytics
-          if (authSession && authSession.user && authSession.user.id && typeof identifyUser === 'function') {
-            identifyUser(authSession.user.id, { email: authSession.user.email });
-            if (typeof track === 'function') track('extension_authenticated', { clerk_user_id: authSession.user.id });
-          }
-          mergeCloudAndLocal();
-        } else if (!skipLogin) {
-          // Show login screen on first use / not skipped
-          showAuthScreen();
-        } else {
-          // User skipped login
-          hideAuthScreen();
-        }
-      });
+      if (skipLogin) hideAuthScreen();
+      else showAuthScreen();
     }
-
-    // ── Settings Initialization (unchanged logic) ──
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      let siteId = null;
-      if (tabs && tabs[0] && tabs[0].url) {
-        const url = tabs[0].url;
-        if (url.includes('chatgpt.com') || url.includes('chat.openai.com')) siteId = 'chatgpt';
-        else if (url.includes('claude.ai')) siteId = 'claude';
-        else if (url.includes('gemini.google.com')) siteId = 'gemini';
-        else if (url.includes('grok.com')) siteId = 'grok';
-      }
-
-      let activeToneValue = settings.defaultTone || 'professional';
-      let activeStrategyValue = settings.defaultStrategy || 'enhance';
-
-      if (settings.siteMemory && siteId && settings.sites?.[siteId]) {
-        if (settings.sites[siteId].defaultTone !== undefined) {
-          activeToneValue = settings.sites[siteId].defaultTone;
-        }
-        if (settings.sites[siteId].defaultStrategy !== undefined) {
-          activeStrategyValue = settings.sites[siteId].defaultStrategy;
-        }
-      }
-
-      if (enabledToggle) enabledToggle.checked = settings.enabled !== false;
-      if (scoreToggle) scoreToggle.checked = settings.showScoreBadge !== false;
-      if (noFluffToggle) noFluffToggle.checked = !!settings.noFluff;
-      if (lowTokenToggle) lowTokenToggle.checked = !!settings.lowTokenEnabled;
-      if (autocompleteToggle) autocompleteToggle.checked = settings.autocompleteEnabled !== false;
-      if (siteMemoryToggle) siteMemoryToggle.checked = settings.siteMemory !== false;
-
-      const targetRadio = Array.from(strategyInputs).find((r) => r.value === activeStrategyValue);
-      if (targetRadio) targetRadio.checked = true;
-
-      const activeToneItem = toneSelector?.querySelector(`[data-value="${activeToneValue}"]`);
-      if (activeToneItem && toneDisplay) {
-        toneDisplay.textContent = activeToneItem.querySelector('span').textContent;
-        toneSelector.querySelectorAll('.popup__dropdown-item').forEach((b) => b.classList.remove('popup__dropdown-item--active'));
-        activeToneItem.classList.add('popup__dropdown-item--active');
-      }
-
-      if (aiEngineToggle) {
-        aiEngineToggle.checked = !!settings.openrouterEnabled;
-      }
-
-      renderTabContent('history');
-      renderTabContent('library');
-      renderTabContent('context');
-    });
   });
 
   // ═══════════════════════════════════════════════════════════════

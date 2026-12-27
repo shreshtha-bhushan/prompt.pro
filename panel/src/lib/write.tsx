@@ -67,13 +67,13 @@ export function useWrite() {
     return {
       put,
       undo,
-      /** Puts a text in the open chat, in place of what is in its box. `done` gets the Undo. */
-      async insert(text: string, done: (undo: () => void, site: string) => void) {
+      /** Puts a text in the open chat, in place of what is in its box, or of `over` only. `done` gets the Undo. */
+      async insert(text: string, done: (undo: () => void, site: string) => void, over?: string) {
         const { tabId, site, send } = now.current;
         const read = await send<{ text: string; url: string }>('PANEL_READ');
         if (!read.ok || tabId === null) return toast("Couldn't reach the chat. Reload the page and try again.", undefined, 'bad');
         const place = { tabId, url: read.url, site };
-        return put({ place, text, expected: read.text, why: 'You wrote in the chat just now. Inserting removes that.', label: 'Insert anyway' }, (w) => done(undo(place, w), site ? SITES[site] : ''));
+        return put({ place, text, expected: over ?? read.text, why: 'You wrote in the chat just now. Inserting removes that.', label: 'Insert anyway' }, (w) => done(undo(place, w), site ? SITES[site] : ''));
       },
       /** Asks for the {{blanks}} in a text first, when it has any. */
       fill(text: string, button: string, run: (text: string) => void) {

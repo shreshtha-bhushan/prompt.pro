@@ -1837,7 +1837,7 @@ function refreshEntitlement(userId) {
   });
 }
 
-importScripts('account-sync.js', 'upgrades.js');
+importScripts('account-sync.js', 'upgrades.js', 'sign-in.js');
 
 // ═══════════════════════════════════════════════════════════════
 // MESSAGE HANDLER
@@ -2225,7 +2225,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  const ownMessage = { ...ACCOUNT_MESSAGES, ...UPGRADE_MESSAGES }[message.type];
+  const ownMessage = { ...ACCOUNT_MESSAGES, ...UPGRADE_MESSAGES, ...SIGN_IN_MESSAGES }[message.type];
   if (ownMessage) {
     if (!isOwnPage(sender)) {
       sendResponse(contextError('REFUSED'));
@@ -2259,7 +2259,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'ADD_HISTORY') {
     if (message.payload?.text) {
       PromptDatabase.addHistory(message.payload)
-        .then((res) => sendResponse(res.ok ? { success: true } : res))
+        .then((res) => {
+          if (res.ok) noteUpgrade();
+          sendResponse(res.ok ? { success: true } : res);
+        })
         .catch(err => sendResponse({ error: err.message }));
       return true;
     }
@@ -2379,6 +2382,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (oldSession && oldSession.token === token && (!apiBase || oldSession.apiBase === apiBase)) {
           // Token and apiBase are the same, do nothing to prevent infinite onChanged loops
           ensureRefreshToken(token, apiBase);
+          endSignIn();
           sendResponse({ success: true });
           return;
         }
@@ -2392,6 +2396,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         chrome.storage.local.set({ authSession, authExpired: false, skipLogin: false }, () => {
           console.log('[PromptPro] Extension synced with Clerk session, apiBase:', authSession.apiBase);
           ensureRefreshToken(token, apiBase);
+          endSignIn();
         });
 
         // Track extension authentication — user linked dashboard session to extension
@@ -2424,6 +2429,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // ═══════════════════════════════════════════════════════════════
 
 chrome.runtime.onInstalled.addListener((details) => {
+  noteInstall(details.reason);
   if (details.reason === 'install') {
     chrome.storage.local.set({
       settings: {
@@ -2439,52 +2445,3 @@ chrome.runtime.onInstalled.addListener((details) => {
     swTrack('extension_installed', { extension_version: _SW_VERSION });
   }
 });
-
-// ═══════════════════════════════════════════════════════════════
-// AUTH CALLBACK — Watch for dashboard URL with extensionToken param
-// ═══════════════════════════════════════════════════════════════
-
-
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (changeInfo.status !== 'complete') return;
-  if (!tab.url) return;
-
-  let token = null;
-  let callbackOrigin = null;
-  try {
-    const url = new URL(tab.url);
-    if (!isAllowedApiBase(url.origin)) return;
-    token = url.searchParams.get('extensionToken') || url.searchParams.get('token');
-    if (!token) return;
-    callbackOrigin = url.origin;
-  } catch (e) {
-    return;
-  }
-
-  console.log('[PromptPro] Auth callback detected — linking extension...');
-
-  const payload = decodeJWTPayload(token);
-  if (!payload || !payload.sub) {
-    console.warn('[PromptPro] Invalid auth token payload');
-    return;
-  }
-
-  const authSession = {
-    token: token,
-    user: {
-      id: payload.sub,
-      email: payload.email || '',
-      name: payload.name || '',
-      picture: payload.picture || null
-    },
-    apiBase: safeApiBase(callbackOrigin),
-    linkedAt: Date.now()
-  };
-
-  chrome.storage.local.set({ authSession, authExpired: false, skipLogin: false }, () => {
-    console.log('[PromptPro] Extension linked successfully');
-    ensureRefreshToken(token, authSession.apiBase);
-    // Do NOT close the tab — user stays on the PromptPro dashboard
-  });
-});
-

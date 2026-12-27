@@ -49,6 +49,9 @@ export interface Settings {
   sites?: Record<string, { defaultStrategy?: Strategy; defaultTone?: string }>;
 }
 
+/** Someone waits for the website to sign them in. See background/sign-in.js */
+export interface SignIn { state: 'waiting' | 'late'; tabId: number; windowId: number; backTo: number | null; startedAt: number }
+
 /** An upgrade the service worker keeps until its result has been used. See background/upgrades.js */
 export interface RunningUpgrade {
   id: string;

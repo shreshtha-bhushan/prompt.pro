@@ -70,6 +70,7 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, c
   };
   const event = (list) => ({ addListener: (l) => list.push(l) });
   const waiting = new Set(); const startupListeners = []; const onlineListeners = []; const moved = []; const closed = [];
+  const tabUpdated = []; const tabRemoved = []; const installed = [];
   const now = () => Date.now() + ahead;
   class Clock extends Date { constructor(...args) { if (args.length) super(...args); else super(now()); } static now() { return now(); } }
   const later = (fn, ms = 0, ...args) => {
@@ -88,10 +89,11 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, c
     ahead += Math.max(0, end - now()); await tick(); await tick();
   };
   const chrome = {
-    runtime: { id: 'ext', getManifest: () => ({ version: '1', ...(storeBuild ? { update_url: 'x' } : {}) }), onMessage: event(messageListeners), onInstalled: event([]), onStartup: event(startupListeners), getURL: (p) => `chrome-extension://ext/${p}` },
+    runtime: { id: 'ext', getManifest: () => ({ version: '1', ...(storeBuild ? { update_url: 'x' } : {}) }), onMessage: event(messageListeners), onInstalled: event(installed), onStartup: event(startupListeners), getURL: (p) => `chrome-extension://ext/${p}` },
     storage: { local, onChanged: event(storageListeners) },
     tabs: {
-      onUpdated: event([]),
+      onUpdated: event(tabUpdated),
+      onRemoved: event(tabRemoved),
       create: ({ url }, cb) => { opened.push(url); const tab = { id: 1000 + opened.length, url }; cb?.(tab); return Promise.resolve(tab); },
       query: (_q, cb) => { cb?.(tabs); return Promise.resolve(tabs); },
       update: (id, { url }) => { moved.push([id, url]); return Promise.resolve(); },
@@ -125,6 +127,8 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, c
   return {
     send, store, db, calls, opened, moved, closed, events, local, onStorage: (l) => storageListeners.push(l), wait, now,
     stop: () => { stopped = true; storageListeners.length = 0; },
+    install: (reason = 'install') => installed.forEach((l) => l({ reason })),
+    tabShows: (id, url) => tabUpdated.forEach((l) => l(id, { status: 'complete' }, { id, url })), tabCloses: (id) => tabRemoved.forEach((l) => l(id, {})),
     chromeStarts: () => startupListeners.forEach((l) => l()), online: () => onlineListeners.forEach((l) => l())
   };
 }

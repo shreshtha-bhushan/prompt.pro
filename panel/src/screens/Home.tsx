@@ -9,7 +9,9 @@ import { MODES, MODE_KEYS } from '../lib/modes';
 import { PLANS, planWith } from '../lib/plans';
 import { choicesFor, saveSettings, STRATEGIES, TONES } from '../lib/settings';
 import { blocksInUse } from '../lib/shared';
+import { backLabel, useSignIn } from '../lib/signIn';
 import { useStore } from '../lib/store';
+import { useWrite } from '../lib/write';
 import { Collapse } from '../ui/Collapse';
 import { Icon, type IconName } from '../ui/icons';
 import { Menu } from '../ui/Menu';
@@ -17,6 +19,7 @@ import { ModeSlider } from '../ui/ModeSlider';
 import { Segments } from '../ui/Segments';
 import { Star } from '../ui/Star';
 import { useSheet } from '../ui/surfaces';
+import { useToast } from '../ui/Toast';
 import { Swap } from '../ui/Swap';
 import { SwitchRow } from '../ui/Switch';
 import { useNotes } from './notes';
@@ -24,6 +27,7 @@ import { Bones } from './parts';
 import { ProjectSheet } from './ProjectSheet';
 import { ToneSheet } from './ToneSheet';
 
+const EXAMPLE = 'write landing page copy for my scheduling tool';
 const OPEN: Record<SiteId, string> = { chatgpt: 'https://chatgpt.com/', claude: 'https://claude.ai/new', gemini: 'https://gemini.google.com/app', grok: 'https://grok.com/' };
 
 /** `active` is false while another tab or a page covers it. */
@@ -86,18 +90,27 @@ export function Home({ active }: { active: boolean }) {
   </>;
 }
 
-const Sites = () => (
-  <div className="card msgc">
-    <h2>Open a chat to start</h2>
-    <div className="grp sites">
-      {(Object.keys(OPEN) as SiteId[]).map((id) => (
-        <button key={id} type="button" className="row" onClick={() => { void chrome.tabs.create({ url: OPEN[id] }); }}>
-          <span className="tx"><b>{SITES[id]}</b></span><span className="ico"><Icon name="out" size={18} /></span>
-        </button>
-      ))}
+function Sites() {
+  const { back } = useSignIn();
+  if (back) return (
+    <div className="card msgc">
+      <h2>You are signed in</h2>
+      <button type="button" className="cta wide" onClick={back.go}>{backLabel(back.site)}</button>
     </div>
-  </div>
-);
+  );
+  return (
+    <div className="card msgc">
+      <h2>Open a chat to start</h2>
+      <div className="grp sites">
+        {(Object.keys(OPEN) as SiteId[]).map((id) => (
+          <button key={id} type="button" className="row" onClick={() => { void chrome.tabs.create({ url: OPEN[id] }); }}>
+            <span className="tx"><b>{SITES[id]}</b></span><span className="ico"><Icon name="out" size={18} /></span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /** Our code gets into a page when the page loads. This one was open before PromptPro was installed or updated. */
 function Reload() {
@@ -113,7 +126,7 @@ function Reload() {
 
 /** The message in the open chat, with the two things people do to it: add notes and upgrade. */
 function Message({ text, cost, mode, onUpgrade }: { text: string; cost: ReturnType<typeof upgradeCost>; mode: Mode; onUpgrade: (basic: boolean) => void }) {
-  const { project, blocks, plan, settings } = useStore();
+  const { project, blocks, plan, settings, firstUse } = useStore();
   const { site, page } = useChat();
   const go = useGo();
   const sheet = useSheet();
@@ -150,7 +163,23 @@ function Message({ text, cost, mode, onUpgrade }: { text: string; cost: ReturnTy
         <button type="button" className="cta wide" onClick={go.signIn}>{cost.label}</button>
         <p className="why">Your session ended. <button type="button" className="link" disabled={!text} onClick={() => onUpgrade(true)}>Use the basic rewrite</button></p>
       </>}
+      {box && !firstUse.upgraded && <Tip text={text} site={SITES[site!]} />}
     </section>
+  );
+}
+
+/** What to do next, until the first upgrade has worked */
+function Tip({ text, site }: { text: string; site: string }) {
+  const { firstUse } = useStore();
+  const write = useWrite();
+  const toast = useToast();
+  if (text) return (
+    <p className="tip"><span>Press Upgrade. Your message changes only when you say so.</span>
+      <button type="button" className="link" onClick={() => { void chrome.storage.local.set({ firstUse: { ...firstUse, upgraded: true } }); }}>Hide tip</button></p>
+  );
+  return (
+    <p className="tip"><span>Write anything in {site}. No idea?</span>
+      <button type="button" className="link" onClick={() => { void write.insert(EXAMPLE, (undo) => toast('Example added', undo), ''); }}>Use an example</button></p>
   );
 }
 

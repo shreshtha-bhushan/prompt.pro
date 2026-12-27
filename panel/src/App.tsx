@@ -4,6 +4,7 @@ import { ask } from './lib/chrome';
 import { GoProvider, useWays } from './lib/go';
 import { followKeyboard } from './lib/motion';
 import { planName } from './lib/plans';
+import { SignInProvider, useSignIn } from './lib/signIn';
 import { StoreProvider, useStore } from './lib/store';
 import { Context } from './screens/Context';
 import { History } from './screens/History';
@@ -16,24 +17,62 @@ import { Icon, Mark } from './ui/icons';
 import { MenuProvider } from './ui/Menu';
 import { NavBar, TABS, type Tab } from './ui/NavBar';
 import { SurfacesProvider, usePage } from './ui/surfaces';
-import { ToastProvider } from './ui/Toast';
+import { ToastProvider, useToast } from './ui/Toast';
+import { count } from './lib/format';
+import { useWelcome, Welcome } from './screens/Welcome';
 
 export function App() {
-  return <StoreProvider><ChatProvider><ForAccount /></ChatProvider></StoreProvider>;
+  return <StoreProvider><ChatProvider><SignInProvider><ForAccount /></SignInProvider></ChatProvider></StoreProvider>;
 }
 
-/** Another account starts with a new app, so that nothing of the first one can stay on the screen. */
+/**
+ * When an account goes away or another one comes, the app starts again, so that nothing of the first one can stay on the
+ * screen. It also does after a sign-in that this window waited for. A guest who gets an account otherwise loses nothing.
+ */
 function ForAccount() {
-  const { account } = useStore();
-  const id = account?.id;
+  const store = useStore();
+  const { done } = useSignIn();
+  const id = store.account?.id ?? null;
+  const view = useWelcome();
+  const [was, setWas] = useState(id);
+  const [start, setStart] = useState(0);
+  const guest = store.loading || id ? '' : list([[store.history.length, 'upgrade'], [store.library.length, 'prompt'], [store.blocks.length, 'note']]);
+  const [guests, setGuests] = useState('');
+  const [added, setAdded] = useState('');
+  if (!id && guest !== guests) setGuests(guest);
+  if (was !== id) {
+    setWas(id);
+    if (was) { setStart(start + 1); setAdded(''); }
+  }
   useEffect(followKeyboard, []);
   // Without an account nothing is sent
-  useEffect(() => { if (id) { void syncAccount(); void ask('REFRESH_ENTITLEMENT'); } }, [id]);
+  useEffect(() => {
+    if (!id) return;
+    void syncAccount().then((ok) => { if (ok && guests) setAdded(guests); setGuests(''); });
+    void ask('REFRESH_ENTITLEMENT');
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps -- what the guest had when the account came
   return (
-    <div className="pp" key={id ?? 'guest'}>
-      <ToastProvider><GoProvider><MenuProvider><SurfacesProvider><Tabs /></SurfacesProvider></MenuProvider></GoProvider></ToastProvider>
+    <div className="pp" key={`${start}.${done}`}>
+      <ToastProvider><GoProvider><MenuProvider>
+        {store.loading || store.firstUse.welcomed ? <div className="all" inert={!!view} aria-hidden={!!view || undefined}><SurfacesProvider><Tabs /></SurfacesProvider></div> : null}
+        <Welcome view={view} />
+        {!view && added && <Added what={added} />}
+      </MenuProvider></GoProvider></ToastProvider>
     </div>
   );
+}
+
+/** "3 upgrades, 1 prompt and 2 notes", without what there is none of */
+const list = (things: [number, string][]) => {
+  const all = things.filter(([n]) => n).map(([n, thing]) => count(n, thing));
+  return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0] ?? '';
+};
+
+/** Says once where the things made without an account are now. */
+function Added({ what }: { what: string }) {
+  const toast = useToast();
+  useEffect(() => { toast(`Added to your account: ${what}`); }, [toast, what]);
+  return null;
 }
 
 function Tabs() {
@@ -45,9 +84,10 @@ function Tabs() {
   const place = project?.name ?? 'General';
   const { isOpen: covered } = usePage();
   const upgrade = useUpgrades();
+  const signIn = useSignIn();
   useRefused();
   const go = (next: Tab) => { setTab(next); setSeen((all) => (all.includes(next) ? all : [...all, next])); };
-  useWays({ tab: go, upgrade, signIn: () => {}, plans: () => { void ask('OPEN_UPGRADE'); } });
+  useWays({ tab: go, upgrade, signIn: signIn.start, plans: () => { void ask('OPEN_UPGRADE'); } });
   // What was pressed may be on the tab that has just gone
   useEffect(() => {
     if (document.activeElement?.closest('[inert]')) document.querySelector<HTMLElement>('.nav [aria-selected=true]')?.focus({ preventScroll: true });

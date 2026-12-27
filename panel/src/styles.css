@@ -49,6 +49,7 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 
 .pp{position:relative;height:100%;overflow:clip;background:var(--canvas);container-type:size;isolation:isolate}
 .app{position:absolute;inset:0}
+.all{display:contents}
 .pane,.push{position:absolute;inset:0;overflow:hidden auto;scrollbar-width:none;overscroll-behavior:contain}
 .pane{padding:0 var(--g) 112px;scroll-padding:64px 0 100px;transition:opacity .16s ease}
 .pane[inert]{opacity:0;visibility:hidden}
@@ -325,11 +326,16 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .start .cta,.start .ghost{width:100%}
 .start .ghost{margin-top:8px;background:none;color:var(--soft)}
 .top{display:flex;align-items:center;min-height:40px}
+.top.name{gap:8px;font-size:15px;font-weight:600}
+.top.name svg{fill:currentColor;stroke:none}
+.start>.air{flex:1 0 180px}
+.start h1:focus{outline:0}
 .top .link{margin-left:auto;text-decoration:none;color:var(--soft);padding:10px 0}
 .pips{display:flex;gap:6px}
 .pips i{width:6px;height:6px;border-radius:3px;background:#ffffff40}
 .pips i.on{background:var(--ink);width:20px}
-.art{flex:1;display:grid;align-content:center;gap:10px;padding:20px 0;min-height:220px}
+.start>*{flex-shrink:0}
+.art{flex:1 0 auto;display:grid;align-content:center;gap:10px;padding:20px 0;min-height:220px}
 .bit{padding:14px 16px;border-radius:20px;background:var(--surface);font-size:15px;line-height:22px}
 .bit small{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;line-height:18px;margin-bottom:4px}
 .bit.new{background:var(--picked);color:#111}

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Account, Block, Mode, PendingDelete, Plan, Project, Prompt, RunningUpgrade, Settings, Upgraded } from './chrome';
+import type { Account, Block, Mode, PendingDelete, Plan, Project, Prompt, RunningUpgrade, Settings, SignIn, Upgraded } from './chrome';
 
 export interface Store {
   loading: boolean;
@@ -18,6 +18,9 @@ export interface Store {
   project: Project | null;
   pendingDeletes: PendingDelete[];
   upgrades: RunningUpgrade[];
+  signIn: SignIn | null;
+  /** What a new user has done. The line about the first upgrade shows until `upgraded`. */
+  firstUse: { welcomed: boolean; upgraded: boolean };
   sync: { state: 'synced' | 'syncing' | 'error' | 'offline'; at: number } | null;
 }
 
@@ -28,7 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 const KEYS = [
   'authSession', 'authExpired', 'skipLogin', 'entitlementSnapshot', 'settings', 'selectedOptimizeMode', 'promptDb', 'projects',
-  'currentProjectId', 'contextMeta', 'pendingDeletes', 'syncStatus', 'upgrades'
+  'currentProjectId', 'contextMeta', 'pendingDeletes', 'syncStatus', 'upgrades', 'signIn', 'firstUse'
 ];
 const NO_PLAN: Plan = { known: false, tier: 'free', isAdmin: false, creditsBalance: 0, monthlyCredits: 0, creditsResetAt: null, allowedModes: ['quick'], limits: null };
 
@@ -48,6 +51,7 @@ export function toStore(raw: Raw): Store {
   const plan: Plan = account && snapshot && snapshot.owner === id ? { ...NO_PLAN, ...snapshot, known: true } : NO_PLAN;
   const allowed = plan.isAdmin ? (['quick', 'advanced', 'max'] as Mode[]) : plan.allowedModes;
   const contextIsOurs = (raw.contextMeta?.ownerId ?? null) === id;
+  const known = !!account || !!raw.skipLogin; // from before there was a welcome
   const projects: Project[] = contextIsOurs ? raw.projects ?? [] : [];
 
   return {
@@ -65,6 +69,8 @@ export function toStore(raw: Raw): Store {
     project: projects.find((p) => p.id === raw.currentProjectId) ?? null,
     pendingDeletes: mine(raw.pendingDeletes),
     upgrades: mine(raw.upgrades),
+    signIn: raw.signIn ?? null,
+    firstUse: raw.firstUse ?? { welcomed: known, upgraded: known },
     sync: raw.syncStatus ?? null
   };
 }

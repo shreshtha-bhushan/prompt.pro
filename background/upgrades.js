@@ -277,6 +277,7 @@ async function finishUpgrade(id, { rewritten }) {
     handOver(u, s);
   });
   if (!ended) return;
+  await noteUpgrade();
   swTrack('optimization_run', { mode: ended.mode, source: 'panel', is_local: ended.basic, strategy: ended.strategy, tone: ended.tone });
   if (!ended.basic) await refreshEntitlement(ended.owner);
 }
