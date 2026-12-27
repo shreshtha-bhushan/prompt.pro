@@ -30,8 +30,8 @@ export async function createContextDb(): Promise<PGlite> {
     );
   `);
   await db.exec(snippetsRules());
-  await db.exec(migration("20261227090000_projects.sql"));
-  await db.exec(migration("20261228090000_snippet_source.sql"));
+  await db.exec(migration("20261227074240_projects.sql"));
+  await db.exec(migration("20261227074245_snippet_source.sql"));
   return db;
 }
 
