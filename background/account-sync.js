@@ -352,15 +352,17 @@ function clearAllHistory({ forAccount }) {
   });
 }
 
-/** Sends everything that is only on this device. False when something did not get through. */
+/** Sends everything that is only on this device. False when something did not get through, or an upgrade still runs. */
 async function sendUnsaved(userId) {
   const deleted = await sendDeletes({ all: true });
+  const { upgrades = [] } = await chrome.storage.local.get(['upgrades']);
+  const running = upgrades.some((u) => u.owner === userId && (u.state === 'ready' || u.state === 'sent'));
   const db = await PromptDatabase.getDB();
   const unsent = (items = []) => items.filter((item) => isOwnedBy(userId)(item) && !wasInAccount(item));
   const [history, library] = [unsent(db.history), unsent(db.library)];
   const pushed = history.length || library.length ? await pushToAccount(userId, history, library) : {};
   const notes = await ContextStore.flush();
-  return deleted && !pushed.code && notes.ok;
+  return deleted && !pushed.code && notes.ok && !running;
 }
 
 async function signOut({ discard = false } = {}) {
@@ -376,6 +378,7 @@ async function signOut({ discard = false } = {}) {
       s.promptDb.history = [];
       s.promptDb.library = [];
       s.pendingDeletes = s.pendingDeletes.filter((p) => p.owner !== userId);
+      s.upgrades = s.upgrades.filter((u) => u.owner !== userId);
     });
     await ContextStore.clear();
     return { ok: true };

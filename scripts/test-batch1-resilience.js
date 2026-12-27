@@ -131,7 +131,7 @@ const modelCallerUsesClient = /export function modelCaller\([\s\S]*?\bcallOpenRo
 
 check(
   'upgrade/route.ts: imports resolveRequestId',
-  upgradeRoute.includes('import { resolveRequestId, logPrefix }')
+  upgradeRoute.includes('import { resolveRequestId, logPrefix')
 );
 
 check(
@@ -218,8 +218,8 @@ check(
 );
 
 check(
-  'service-worker.js: forwards X-Request-Id header',
-  serviceWorker.includes("'X-Request-Id': requestId")
+  'upgrades.js: forwards X-Request-Id header',
+  fs.readFileSync('background/upgrades.js', 'utf8').includes("'X-Request-Id': requestId")
 );
 
 // ─── 7. CORS module allows x-request-id header ─────────────────

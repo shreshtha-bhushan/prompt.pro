@@ -1329,7 +1329,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 const CONTEXT_STALE_MS = 60 * 1000;
 const CONTEXT_TIMEOUT_MS = 15 * 1000;
 const CONTEXT_MAX_CONTENT = 20000;
-const CONTEXT_KEYS = ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext', 'pendingDeletes', 'authSession', 'authExpired', 'lastUserId'];
+const CONTEXT_KEYS = ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext', 'pendingDeletes', 'upgrades', 'authSession', 'authExpired', 'lastUserId'];
 // Older versions put these in every new install
 const OLD_EXAMPLE_BLOCKS = {
   ctx_react: 'Using React 18, Tailwind, TypeScript.',
@@ -1424,6 +1424,7 @@ function applyOwner(s) {
       .filter((item) => !item.owner || item.owner === userId)
       .map((item) => (item.owner === null ? { ...item, owner: userId } : item));
   }
+  if (userId) s.upgrades = (s.upgrades || []).map((u) => (u.owner === null ? { ...u, owner: userId } : u));
   // Signed out there is no server copy to match old blocks with
   if (!userId) blocks = blocks.map(adoptOldBlock).filter(Boolean);
 
@@ -1442,11 +1443,12 @@ function withContext(change = () => {}) {
     s.projects ??= [];
     s.currentProjectId ??= null;
     s.pendingDeletes ??= [];
+    s.upgrades ??= [];
     const result = await change(s);
     if (!s.projects.some((p) => p.id === s.currentProjectId)) s.currentProjectId = null;
 
     const changed = {};
-    for (const key of ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext', 'pendingDeletes', 'lastUserId']) {
+    for (const key of ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext', 'pendingDeletes', 'upgrades', 'lastUserId']) {
       if (JSON.stringify(s[key]) !== before[key]) changed[key] = s[key];
     }
     if (Object.keys(changed).length) await chrome.storage.local.set(changed);
@@ -1514,7 +1516,7 @@ async function callAccountApi(path, userId, action = null) {
       resp = await send(renewed);
     }
     if (resp.status === 409) return { code: (await resp.json()).code };
-    if (!resp.ok) return { code: { 400: 'REFUSED', 413: 'REFUSED', 429: 'BUSY' }[resp.status] || 'OFFLINE' };
+    if (!resp.ok) return { code: { 400: 'REFUSED', 413: 'REFUSED', 429: 'BUSY' }[resp.status] || 'OFFLINE', status: resp.status };
     return { data: await resp.json() };
   } catch (_e) {
     return { code: 'OFFLINE', noConnection: true };
@@ -1751,10 +1753,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
   const signedInAgain = changes.authExpired?.oldValue && !changes.authExpired.newValue;
   if (switched && newValue) ContextStore.refresh(newValue.user?.id);
   else if (signedInAgain) ContextStore.get({ refresh: 'always' });
-  if ((switched && newValue) || signedInAgain) resumeDeletes(); // what this account deleted before
+  if ((switched && newValue) || signedInAgain) { // what this account left unfinished
+    resumeDeletes();
+    resumeUpgrades();
+  }
 });
-
-importScripts('account-sync.js');
 
 // ═══════════════════════════════════════════════════════════════
 // THE PLAN AND THE BALANCE
@@ -1785,6 +1788,56 @@ function saveEntitlement(userId, pick, more = {}) {
     return true;
   });
 }
+
+/** One at a time, so that of two answers the later one stays */
+const inEntitlementQueue = createQueue();
+
+/**
+ * Reads the plan and the balance from the server. Answers with what is stored now: another account's when
+ * someone else signed in meanwhile. With `userId`, does nothing when that account is not the one signed in.
+ */
+function refreshEntitlement(userId) {
+  return inEntitlementQueue(async () => {
+    const { authSession: session } = await chrome.storage.local.get(['authSession']);
+    const finish = async (pick, more = {}) => {
+      const saved = await saveEntitlement(session?.user?.id, pick, more);
+      const now = await chrome.storage.local.get(['entitlementSnapshot', 'authExpired']);
+      const expired = saved ? !!more.authExpired : !!now.authExpired;
+      return { success: !expired, authExpired: expired, snapshot: now.entitlementSnapshot || NO_PLAN };
+    };
+    if (userId && session?.user?.id !== userId) return null;
+    if (!session?.token) return finish(() => NO_PLAN, { authExpired: false });
+
+    const primaryBase = safeApiBase(session.apiBase);
+    const token = await resolveFreshToken(session, primaryBase);
+    if (!token) return finish(() => NO_PLAN, { authExpired: true });
+
+    const endpoints = [primaryBase];
+    // Any program can listen on this port, so a store build must never send a token there
+    if (isDevBuild() && !session.apiBase) endpoints.push('http://localhost:3000');
+    for (const base of endpoints) {
+      try {
+        const resp = await fetch(`${base}/api/entitlement`, {
+          headers: { 'Authorization': `Bearer ${token}` },
+          signal: AbortSignal.timeout(CONTEXT_TIMEOUT_MS)
+        });
+        if (resp.ok) {
+          // Admin status is determined exclusively by the server-returned snapshot.
+          // publicMetadata.role is set via Clerk Dashboard only — never trust client-side signals.
+          const snapshot = await resp.json();
+          return finish(() => snapshot, { authExpired: false });
+        }
+        // Clear a stale snapshot (e.g. old ADMIN badge) so the popup matches the inline popover's 401 state
+        if (resp.status === 401) return finish(() => NO_PLAN, { authExpired: true });
+      } catch (_e) {
+        // try next endpoint only on network error
+      }
+    }
+    return finish((now) => now || NO_PLAN);
+  });
+}
+
+importScripts('account-sync.js', 'upgrades.js');
 
 // ═══════════════════════════════════════════════════════════════
 // MESSAGE HANDLER
@@ -1831,65 +1884,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
    * Called on popup open and after every optimize response.
    */
   if (message.type === 'REFRESH_ENTITLEMENT') {
-    chrome.storage.local.get(['authSession'], async (result) => {
-      const session = result.authSession;
-      /** Answers with the plan as it is stored now: another account's when someone else signed in meanwhile. */
-      const finish = async (pick, more = {}) => {
-        const saved = await saveEntitlement(session?.user?.id, pick, more);
-        const now = await chrome.storage.local.get(['entitlementSnapshot', 'authExpired']);
-        const expired = saved ? !!more.authExpired : !!now.authExpired;
-        sendResponse({ success: !expired, authExpired: expired, snapshot: now.entitlementSnapshot || NO_PLAN });
-      };
-
-      if (!session || !session.token) {
-        await finish(() => NO_PLAN, { authExpired: false });
-        return;
-      }
-
-      const primaryBase = safeApiBase(session.apiBase);
-      const token = await resolveFreshToken(session, primaryBase);
-      if (!token) {
-        await finish(() => NO_PLAN, { authExpired: true });
-        return;
-      }
-
-      const endpoints = [primaryBase];
-      // Any program can listen on this port, so a store build must never send a token there
-      if (isDevBuild() && !session.apiBase) endpoints.push('http://localhost:3000');
-
-      let snapshot = null;
-      let gotUnauthorized = false;
-      for (const base of endpoints) {
-        try {
-          const resp = await fetch(`${base}/api/entitlement`, {
-            headers: {
-              'Authorization': `Bearer ${token}`
-            }
-          });
-          if (resp.ok) {
-            snapshot = await resp.json();
-            break;
-          }
-          if (resp.status === 401) {
-            gotUnauthorized = true;
-            break;
-          }
-        } catch (e) {
-          // try next endpoint only on network error
-        }
-      }
-
-      // Admin status is determined exclusively by the server-returned snapshot.
-      // publicMetadata.role is set via Clerk Dashboard only — never trust client-side signals.
-      if (snapshot) {
-        await finish(() => snapshot, { authExpired: false });
-      } else if (gotUnauthorized) {
-        // Clear stale snapshot (e.g. old ADMIN badge) so popup matches inline popover 401 state
-        await finish(() => NO_PLAN, { authExpired: true });
-      } else {
-        await finish((now) => now || NO_PLAN);
-      }
-    });
+    refreshEntitlement().then(sendResponse);
     return true; // async
   }
 
@@ -2068,7 +2063,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const settings = result.settings || {};
       const session = result.authSession || {};
       const selectedMode = result.selectedOptimizeMode || 'quick';
-      const openrouterEnabled = settings.openrouterEnabled !== false;
+      const openrouterEnabled = settings.openrouterEnabled !== false; // the name is older than our own server
       const noFluff = settings.noFluff !== false;
       const lowTokenEnabled = !!settings.lowTokenEnabled;
       const apiBase = safeApiBase(session.apiBase);
@@ -2084,107 +2079,39 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       let rewrittenPromise;
 
       if (openrouterEnabled && !basic) {
-        // Call backend upgrade API (handles both localhost dev and production)
-        // All AI optimizations run through server-side OPENROUTER_API_KEY
-        const apiUrl = `${apiBase}/api/upgrade`;
-        console.log('[PromptPro] Sending request to upgrade API...', apiUrl);
-
+        // All AI optimizations run on the server, with its own key. The request ID is the credit reservation's too.
         rewrittenPromise = (async () => {
-          let tokenToSend = await resolveFreshToken(session, apiBase);
-          if (!tokenToSend) {
-            tokenToSend = await getCookieToken(apiBase);
-          }
-
-          // Generate client-side request ID for end-to-end trace correlation
-          const requestId = 'pp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
-
-          const headers = {
-            'Content-Type': 'application/json',
-            'X-Request-Id': requestId,
-            ...(tokenToSend ? { 'Authorization': `Bearer ${tokenToSend}` } : {})
-          };
-
-          const body = JSON.stringify({
-            text: text,
-            strategy: strategy,
-            tone: tone,
-            style: style,
-            site: siteId || null,
-            contextBlocks: safeContextBlocks,
-            lowTokenEnabled: lowTokenEnabled,
-            noFluff: noFluff,
-            mode: selectedMode
+          const local = () => ({ text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' });
+          const { data, status, payload } = await requestUpgrade({
+            session,
+            apiBase,
+            requestId: 'pp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10),
+            body: { text, strategy, tone, style, site: siteId || null, contextBlocks: safeContextBlocks, lowTokenEnabled, noFluff, mode: selectedMode }
           });
 
-          let response;
-          try {
-            response = await fetch(apiUrl, { method: 'POST', headers, body });
-          } catch (netErr) {
-            console.warn('[PromptPro] Primary API fetch failed with network error:', netErr);
-            if (!apiUrl.startsWith(PROD_API_BASE)) {
-              try {
-                response = await fetch(`${PROD_API_BASE}/api/upgrade`, { method: 'POST', headers, body });
-              } catch (_fbErr) {
-                return { text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' };
-              }
-            } else {
-              return { text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' };
-            }
-          }
-
-          // Transparent 401 retry: Check fresh cookie if token expired mid-session
-          if (response.status === 401) {
-            console.warn('[PromptPro] UPGRADE_PROMPT 401 received, checking for fresh session cookie...');
-            const freshToken = await getNewToken(session, apiBase, tokenToSend);
-            if (freshToken) {
-              tokenToSend = freshToken;
-              headers['Authorization'] = `Bearer ${freshToken}`;
-              try {
-                response = await fetch(apiUrl, { method: 'POST', headers, body });
-              } catch (_retryErr) {}
-            }
-          }
-
           // Never silently swallow auth/billing/tier/rate-limit errors behind local fallback
-          if ([401, 402, 403, 413, 429].includes(response.status)) {
-            const errPayload = await response.json().catch(() => ({}));
-            if (response.status === 401) {
-              // Keep popup and inline popover in sync when session expires/invalidates
-              await saveEntitlement(session.user?.id, () => NO_PLAN, { authExpired: true });
-            }
-            const defaultMsgs = {
-              401: 'Please sign in to PromptPro to optimize prompts.',
-              402: 'You are out of credits for this billing period.',
-              403: 'This optimization mode requires a higher plan tier.',
-              413: 'This prompt is too long for this mode on your plan.',
-              429: 'Rate limit reached. Please wait a moment and try again.'
-            };
+          if (UPGRADE_REFUSALS[status]) {
+            // Keep popup and inline popover in sync when session expires/invalidates
+            if (status === 401) await saveEntitlement(session.user?.id, () => NO_PLAN, { authExpired: true });
             return {
-              error: errPayload.code || errPayload.error || `HTTP_${response.status}`,
-              status: response.status,
-              message: errPayload.message || defaultMsgs[response.status],
-              balance: errPayload.balance,
-              required: errPayload.required,
-              requiredTier: errPayload.requiredTier,
-              retryAfter: errPayload.retryAfter,
+              error: payload.code || payload.error || `HTTP_${status}`,
+              status,
+              message: payload.message || UPGRADE_REFUSALS[status],
+              balance: payload.balance,
+              required: payload.required,
+              requiredTier: payload.requiredTier,
+              retryAfter: payload.retryAfter,
               path: 'error'
             };
           }
-
-          if (!response.ok) {
-            console.warn(`[PromptPro] API returned HTTP ${response.status}, gracefully falling back to local optimization engine`);
-            return { text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' };
-          }
-
-          const data = await response.json();
-          if (!data.success && !data.rewritten) {
-            return { text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' };
+          if (!data) {
+            console.warn(`[PromptPro] No upgrade from the server (${status || 'no connection'}), using the local optimization engine`);
+            return local();
           }
           if (data.creditsBalance !== undefined) {
             saveEntitlement(session.user?.id, (now) => now && { ...now, creditsBalance: data.creditsBalance, checkedAt: new Date().toISOString() });
           }
-          const resultPath = data.path === 'v4' ? 'v4' : 'legacy';
-          return { text: data.rewritten, isLlmApi: true, path: resultPath };
+          return { text: data.rewritten, isLlmApi: true, path: data.path === 'v4' ? 'v4' : 'legacy' };
         })();
       } else {
         console.log('[PromptPro] Using local engine');
@@ -2298,12 +2225,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (Object.hasOwn(ACCOUNT_MESSAGES, message.type)) {
+  const ownMessage = { ...ACCOUNT_MESSAGES, ...UPGRADE_MESSAGES }[message.type];
+  if (ownMessage) {
     if (!isOwnPage(sender)) {
       sendResponse(contextError('REFUSED'));
       return true;
     }
-    ACCOUNT_MESSAGES[message.type](message.payload || {})
+    ownMessage(message.payload || {})
       .then(sendResponse)
       .catch(() => sendResponse(contextError('OFFLINE')));
     return true;

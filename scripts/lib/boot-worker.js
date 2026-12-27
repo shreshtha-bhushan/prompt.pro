@@ -45,15 +45,19 @@ function fakeIndexedDB(data) {
  * `tabs` are the open tabs; what the worker does with them is in `opened`, `moved` and `closed`.
  */
 function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, clock = false, ahead = 0, tabs = [] }) {
+  let stopped = false;
   const db = new Map(refresh ? [['current', refresh]] : []);
   const calls = []; const opened = []; const events = []; const messageListeners = []; const storageListeners = [];
   const notify = (changes) => storageListeners.forEach((l) => l(changes, 'local'));
+  const over = () => new Promise(() => {}); // a stopped worker does nothing more
   const local = {
     get(keys, cb) {
+      if (stopped) return over();
       const out = {}; for (const k of [].concat(keys)) if (k in store) out[k] = structuredClone(store[k]);
       return cb ? void setTimeout(() => cb(out), 0) : Promise.resolve(out);
     },
     set(values, cb) {
+      if (stopped) return over();
       const changes = {};
       for (const [k, v] of Object.entries(values)) { changes[k] = { oldValue: store[k], newValue: v }; store[k] = structuredClone(v); }
       notify(changes); cb?.(); return Promise.resolve();
@@ -65,7 +69,7 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, c
     }
   };
   const event = (list) => ({ addListener: (l) => list.push(l) });
-  let stopped = false; const waiting = new Set(); const startupListeners = []; const onlineListeners = []; const moved = []; const closed = [];
+  const waiting = new Set(); const startupListeners = []; const onlineListeners = []; const moved = []; const closed = [];
   const now = () => Date.now() + ahead;
   class Clock extends Date { constructor(...args) { if (args.length) super(...args); else super(now()); } static now() { return now(); } }
   const later = (fn, ms = 0, ...args) => {
@@ -100,9 +104,10 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, c
       events.push(...JSON.parse(init.body).batch);
       return { ok: true, status: 200, json: async () => ({}) };
     }
-    const call = { url: String(url), auth: init.headers?.Authorization, body: init.body ? JSON.parse(init.body) : null, canStop: !!init.signal };
+    const call = { url: String(url), auth: init.headers?.Authorization, body: init.body ? JSON.parse(init.body) : null, canStop: !!init.signal, method: init.method || 'GET', id: init.headers?.['X-Request-Id'] };
     calls.push(call);
     const { status, body } = await server(call);
+    if (stopped) return over();
     return { ok: status < 400, status, json: async () => body };
   };
   const quiet = { log() {}, warn() {}, error() {} };

@@ -24,7 +24,7 @@ import { modelCaller, readUpgradeStatus, upgradeDeps, upgradeResponse } from "@/
 import { rateLimit, buildRateLimitResponse } from "@/lib/ratelimit";
 import { upgradeSchema } from "@/lib/validations/api";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
-import { isRequestId, resolveRequestId, logPrefix } from "@/lib/request-id";
+import { resolveRequestId, logPrefix, isRequestId } from "@/lib/request-id";
 import { estimateTokens, type ModelSlot } from "@/lib/models";
 import { runUpgradeModel } from "@/lib/run-upgrade";
 import { isEngineV4Enabled } from "@/lib/engine";

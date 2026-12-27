@@ -58,8 +58,8 @@ check(
 );
 
 check(
-  'service-worker.js: UPGRADE_PROMPT has transparent 401 cookie retry',
-  swCode.includes('UPGRADE_PROMPT 401 received, checking for fresh session cookie')
+  'upgrades.js: an upgrade has transparent 401 cookie retry',
+  fs.readFileSync('background/upgrades.js', 'utf8').includes('const renewed = await getNewToken(session, apiBase, token);')
 );
 
 // ─── 2. Risk R-2: 180-Day Data Retention Policy & Automated Pruning ──
