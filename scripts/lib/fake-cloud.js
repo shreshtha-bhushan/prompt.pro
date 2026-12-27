@@ -1,4 +1,4 @@
-/** A stand-in for /api/extension/context, for the service worker tests. */
+/** A stand-in for /api/extension/context and /api/extension/sync, for the service worker tests. */
 const assert = require('assert');
 const { jwt, PROD } = require('./boot-worker');
 
@@ -6,17 +6,35 @@ const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const session = (id = 'user_1', token = jwt({ sub: id })) => ({ token, user: { id, email: `${id}@example.test` }, apiBase: PROD });
 
-/** The context route's rules in memory. `hook(call)` may answer first, wait, or throw to be offline. */
+/** The sync route: an account's upgrades and saved prompts. Upgrades are deleted by their text, all with the same text at once. */
+function sync(mine, a, id) {
+  mine.history ??= []; mine.library ??= [];
+  const add = ({ title, text }) => mine.library.push({ id: id(), title, text });
+  if (!a) return { status: 200, body: { success: true, history: structuredClone(mine.history), library: structuredClone(mine.library), contextBlocks: [] } };
+  if (a.action === 'bulkMerge') {
+    for (const l of a.library) if (!mine.library.some((m) => m.title === l.title && m.text === l.text)) add(l);
+    for (const h of a.history) if (!mine.history.some((m) => m.text === h.text)) mine.history.push({ ...h, id: id(), createdAt: '2026-01-01T00:00:00Z' });
+  } else if (a.action === 'saveLibrary') add(a);
+  else if (a.action === 'clearHistory') mine.history = [];
+  else if (a.action === 'deleteLibrary') { assert.match(a.id, UUID); mine.library = mine.library.filter((l) => l.id !== a.id); }
+  else if (a.action === 'deleteHistory') { if (a.id) assert.match(a.id, UUID); mine.history = mine.history.filter((h) => h.id !== a.id && h.text !== a.text); }
+  else return { status: 400, body: {} };
+  return { status: 200, body: { success: true } };
+}
+
+/** The routes' rules in memory. `hook(call)` may answer first, wait, or throw to be offline. */
 function cloud(accounts = {}) {
   const c = { accounts, complete: true, hook: null };
   c.of = (id) => accounts[id] ??= { projects: [], blocks: [] };
   c.server = async (call) => {
     const answer = await c.hook?.(call);
     if (answer) return answer;
-    if (!call.url.endsWith('/api/extension/context')) return { status: 401, body: {} };
+    const isSync = call.url.endsWith('/api/extension/sync');
+    if (!isSync && !call.url.endsWith('/api/extension/context')) return { status: 401, body: {} };
     const claims = JSON.parse(Buffer.from(call.auth.split('.')[1], 'base64url'));
     if (claims.exp * 1000 < Date.now()) return { status: 401, body: {} };
     const mine = c.of(claims.sub); const a = call.body;
+    if (isSync) return sync(mine, a, () => uuid(5000 + (c.made = (c.made || 0) + 1)));
     if (!a) return { status: 200, body: { ...structuredClone(mine), complete: c.complete } };
     const put = (list, row) => { const i = list.findIndex((r) => r.id === row.id); if (i < 0) list.push({ createdAt: new Date().toISOString(), ...row }); else list[i] = { ...list[i], ...row }; };
     if (a.action === 'saveProject') {

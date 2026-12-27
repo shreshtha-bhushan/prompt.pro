@@ -902,11 +902,11 @@ const PromptDatabase = {
 const UPGRADE_CACHE_MAX = 64;
 const upgradeResultCache = new Map();
 
-function upgradeCacheKey(text, strategy, tone, noFluff, lowTokenEnabled, contextBlocks, siteId) {
+function upgradeCacheKey(text, mode, strategy, tone, noFluff, lowTokenEnabled, contextBlocks, siteId) {
   const ctxKey = Array.isArray(contextBlocks)
     ? contextBlocks.map((b) => `${b?.title || ''}:${b?.content || ''}`).join('\x01')
     : '';
-  return `${siteId || ''}\0${strategy}\0${tone == null ? '' : String(tone)}\0${noFluff}\0${lowTokenEnabled}\0${ctxKey}\0${text}`;
+  return `${siteId || ''}\0${mode}\0${strategy}\0${tone == null ? '' : String(tone)}\0${noFluff}\0${lowTokenEnabled}\0${ctxKey}\0${text}`;
 }
 
 // The server's limits (web/src/lib/engine/types.ts). It rejects a request above any of them.
@@ -1329,7 +1329,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 const CONTEXT_STALE_MS = 60 * 1000;
 const CONTEXT_TIMEOUT_MS = 15 * 1000;
 const CONTEXT_MAX_CONTENT = 20000;
-const CONTEXT_KEYS = ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext', 'authSession', 'authExpired', 'lastUserId'];
+const CONTEXT_KEYS = ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext', 'pendingDeletes', 'authSession', 'authExpired', 'lastUserId'];
 // Older versions put these in every new install
 const OLD_EXAMPLE_BLOCKS = {
   ctx_react: 'Using React 18, Tailwind, TypeScript.',
@@ -1341,7 +1341,9 @@ const CONTEXT_ERRORS = {
   ACCOUNT_CHANGED: "You've switched accounts. Select the text again to save it.",
   OFFLINE: "Couldn't save. Check your connection and try again.",
   REFUSED: "PromptPro couldn't accept this. Shorten it and try again.",
-  BUSY: 'Too many changes at once. Try again in a minute.'
+  BUSY: 'Too many changes at once. Try again in a minute.',
+  TOO_LATE: 'This is deleted already.',
+  UNSAVED: "Some changes haven't reached your account yet."
 };
 
 /** Changes that need the server run one at a time, so a refresh never meets a half-finished save. */
@@ -1439,11 +1441,12 @@ function withContext(change = () => {}) {
     applyOwner(s);
     s.projects ??= [];
     s.currentProjectId ??= null;
+    s.pendingDeletes ??= [];
     const result = await change(s);
     if (!s.projects.some((p) => p.id === s.currentProjectId)) s.currentProjectId = null;
 
     const changed = {};
-    for (const key of ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext']) {
+    for (const key of ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext', 'pendingDeletes', 'lastUserId']) {
       if (JSON.stringify(s[key]) !== before[key]) changed[key] = s[key];
     }
     if (Object.keys(changed).length) await chrome.storage.local.set(changed);
@@ -1480,13 +1483,15 @@ async function updatePrompts(forAccount, change) {
   return res.ok ? { ok: true, promptDb } : res;
 }
 
-/** Calls the context route as `userId`. Resolves to { data } or { code }. */
-async function callContextApi(userId, action = null) {
+const callContextApi = (userId, action = null) => callAccountApi('/api/extension/context', userId, action);
+
+/** Calls a route as `userId`. Resolves to { data } or { code }, with `noConnection` when nothing answered. */
+async function callAccountApi(path, userId, action = null) {
   const { authSession: session } = await chrome.storage.local.get(['authSession']);
   // The account may have changed since this change was asked for
   if (!userId || session?.user?.id !== userId) return { code: 'SIGNED_OUT' };
   const apiBase = safeApiBase(session.apiBase);
-  const send = (token) => fetch(`${apiBase}/api/extension/context`, {
+  const send = (token) => fetch(`${apiBase}${path}`, {
     method: action ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
     ...(action ? { body: JSON.stringify(action) } : {}),
@@ -1512,7 +1517,7 @@ async function callContextApi(userId, action = null) {
     if (!resp.ok) return { code: { 400: 'REFUSED', 413: 'REFUSED', 429: 'BUSY' }[resp.status] || 'OFFLINE' };
     return { data: await resp.json() };
   } catch (_e) {
-    return { code: 'OFFLINE' };
+    return { code: 'OFFLINE', noConnection: true };
   }
 }
 
@@ -1563,7 +1568,7 @@ async function refreshContext() {
     if (s.contextMeta.ownerId !== userId) return; // another account's answer
     s.contextMeta.failed = !valid;
     if (!valid) return;
-    s.promptDb.contextBlocks = mergeContext(s.promptDb.contextBlocks, data);
+    s.promptDb.contextBlocks = mergeContext(s.promptDb.contextBlocks, { ...data, blocks: withoutDeleted(s, 'note', data.blocks) });
     s.projects = data.projects;
   });
   if (!valid) return false;
@@ -1746,7 +1751,40 @@ chrome.storage.onChanged.addListener((changes, area) => {
   const signedInAgain = changes.authExpired?.oldValue && !changes.authExpired.newValue;
   if (switched && newValue) ContextStore.refresh(newValue.user?.id);
   else if (signedInAgain) ContextStore.get({ refresh: 'always' });
+  if ((switched && newValue) || signedInAgain) resumeDeletes(); // what this account deleted before
 });
+
+importScripts('account-sync.js');
+
+// ═══════════════════════════════════════════════════════════════
+// THE PLAN AND THE BALANCE
+// ═══════════════════════════════════════════════════════════════
+
+/** Shown until the server says more */
+const NO_PLAN = {
+  tier: 'free',
+  planStatus: 'none',
+  creditsBalance: 50,
+  monthlyCredits: 50,
+  creditsResetAt: null,
+  allowedModes: ['quick'],
+  isAdmin: false
+};
+
+/**
+ * Stores what `userId` (nobody when signed out) got from the server, unless another account signed in
+ * meanwhile. `pick` makes the new snapshot from the one stored for this account; nothing leaves it as it is.
+ */
+function saveEntitlement(userId, pick, more = {}) {
+  const owner = userId || null;
+  return inStorageQueue(async () => {
+    const { authSession, entitlementSnapshot: now } = await chrome.storage.local.get(['authSession', 'entitlementSnapshot']);
+    if ((authSession?.user?.id || null) !== owner) return false;
+    const next = pick(now && (now.owner === undefined || now.owner === owner) ? now : null);
+    await chrome.storage.local.set({ ...(next ? { entitlementSnapshot: { ...next, owner } } : {}), ...more });
+    return true;
+  });
+}
 
 // ═══════════════════════════════════════════════════════════════
 // MESSAGE HANDLER
@@ -1793,31 +1831,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
    * Called on popup open and after every optimize response.
    */
   if (message.type === 'REFRESH_ENTITLEMENT') {
-    chrome.storage.local.get(['authSession', 'entitlementSnapshot'], async (result) => {
+    chrome.storage.local.get(['authSession'], async (result) => {
       const session = result.authSession;
-      const defaultSnapshot = {
-        tier: 'free',
-        planStatus: 'none',
-        creditsBalance: 50,
-        monthlyCredits: 50,
-        creditsResetAt: null,
-        allowedModes: ['quick'],
-        isAdmin: false
+      /** Answers with the plan as it is stored now: another account's when someone else signed in meanwhile. */
+      const finish = async (pick, more = {}) => {
+        const saved = await saveEntitlement(session?.user?.id, pick, more);
+        const now = await chrome.storage.local.get(['entitlementSnapshot', 'authExpired']);
+        const expired = saved ? !!more.authExpired : !!now.authExpired;
+        sendResponse({ success: !expired, authExpired: expired, snapshot: now.entitlementSnapshot || NO_PLAN });
       };
 
       if (!session || !session.token) {
-        chrome.storage.local.set({ entitlementSnapshot: defaultSnapshot, authExpired: false }, () => {
-          sendResponse({ success: true, snapshot: defaultSnapshot, authExpired: false });
-        });
+        await finish(() => NO_PLAN, { authExpired: false });
         return;
       }
 
       const primaryBase = safeApiBase(session.apiBase);
       const token = await resolveFreshToken(session, primaryBase);
       if (!token) {
-        chrome.storage.local.set({ entitlementSnapshot: defaultSnapshot, authExpired: true }, () => {
-          sendResponse({ success: false, authExpired: true, snapshot: defaultSnapshot });
-        });
+        await finish(() => NO_PLAN, { authExpired: true });
         return;
       }
 
@@ -1850,19 +1882,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // Admin status is determined exclusively by the server-returned snapshot.
       // publicMetadata.role is set via Clerk Dashboard only — never trust client-side signals.
       if (snapshot) {
-        chrome.storage.local.set({ entitlementSnapshot: snapshot, authExpired: false }, () => {
-          sendResponse({ success: true, snapshot, authExpired: false });
-        });
+        await finish(() => snapshot, { authExpired: false });
       } else if (gotUnauthorized) {
         // Clear stale snapshot (e.g. old ADMIN badge) so popup matches inline popover 401 state
-        chrome.storage.local.set({ entitlementSnapshot: defaultSnapshot, authExpired: true }, () => {
-          sendResponse({ success: false, authExpired: true, snapshot: defaultSnapshot });
-        });
+        await finish(() => NO_PLAN, { authExpired: true });
       } else {
-        const fallback = result.entitlementSnapshot || defaultSnapshot;
-        chrome.storage.local.set({ entitlementSnapshot: fallback }, () => {
-          sendResponse({ success: true, snapshot: fallback, authExpired: false });
-        });
+        await finish((now) => now || NO_PLAN);
       }
     });
     return true; // async
@@ -1874,16 +1899,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
    */
   if (message.type === 'GET_ENTITLEMENT_CACHE') {
     chrome.storage.local.get(['entitlementSnapshot'], (result) => {
-      const defaultSnapshot = {
-        tier: 'free',
-        planStatus: 'none',
-        creditsBalance: 50,
-        monthlyCredits: 50,
-        creditsResetAt: null,
-        allowedModes: ['quick'],
-        isAdmin: false
-      };
-      sendResponse(result.entitlementSnapshot || defaultSnapshot);
+      sendResponse(result.entitlementSnapshot || NO_PLAN);
     });
     return true;
   }
@@ -1910,7 +1926,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true;
     }
 
-    chrome.storage.local.get(['authSession', 'entitlementSnapshot'], async (result) => {
+    chrome.storage.local.get(['authSession'], async (result) => {
       const session = result.authSession || {};
       const API_BASE = PROD_API_BASE;
 
@@ -1997,13 +2013,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
 
         // Update cached credit balance from the response (no second fetch needed)
-        const cached = result.entitlementSnapshot || {};
-        const updatedSnapshot = {
-          ...cached,
-          creditsBalance: payload.creditsBalance,
-          checkedAt: new Date().toISOString()
-        };
-        chrome.storage.local.set({ entitlementSnapshot: updatedSnapshot });
+        saveEntitlement(session.user?.id, (now) => ({ ...now, creditsBalance: payload.creditsBalance, checkedAt: new Date().toISOString() }));
 
         swTrack('optimization_run', { mode, source: 'extension', credits_balance: payload.creditsBalance });
 
@@ -2031,7 +2041,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       strategy = 'enhance',
       tone = null,
       style = null,
-      contextBlocks = []
+      contextBlocks = [],
+      basic = false // rewritten on this device: free, and no server call
     } = message.payload || {};
 
     if (!text || typeof text !== 'string' || text.trim().length === 0) {
@@ -2063,7 +2074,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const apiBase = safeApiBase(session.apiBase);
       const fallbackText = appendContextBlocksForFallback(text, safeContextBlocks);
 
-      const cKey = upgradeCacheKey(text, strategy, tone, noFluff, lowTokenEnabled, safeContextBlocks, siteId);
+      const cKey = upgradeCacheKey(text, basic ? 'basic' : selectedMode, strategy, tone, noFluff, lowTokenEnabled, safeContextBlocks, siteId);
       const cached = cacheUpgradeGet(cKey);
       if (cached) {
         sendResponse(cached);
@@ -2072,7 +2083,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       let rewrittenPromise;
 
-      if (openrouterEnabled) {
+      if (openrouterEnabled && !basic) {
         // Call backend upgrade API (handles both localhost dev and production)
         // All AI optimizations run through server-side OPENROUTER_API_KEY
         const apiUrl = `${apiBase}/api/upgrade`;
@@ -2139,18 +2150,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             const errPayload = await response.json().catch(() => ({}));
             if (response.status === 401) {
               // Keep popup and inline popover in sync when session expires/invalidates
-              chrome.storage.local.set({
-                authExpired: true,
-                entitlementSnapshot: {
-                  tier: 'free',
-                  planStatus: 'none',
-                  creditsBalance: 50,
-                  monthlyCredits: 50,
-                  creditsResetAt: null,
-                  allowedModes: ['quick'],
-                  isAdmin: false
-                }
-              });
+              await saveEntitlement(session.user?.id, () => NO_PLAN, { authExpired: true });
             }
             const defaultMsgs = {
               401: 'Please sign in to PromptPro to optimize prompts.',
@@ -2181,23 +2181,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return { text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' };
           }
           if (data.creditsBalance !== undefined) {
-            chrome.storage.local.get(['entitlementSnapshot'], (snRes) => {
-              if (snRes.entitlementSnapshot) {
-                chrome.storage.local.set({
-                  entitlementSnapshot: {
-                    ...snRes.entitlementSnapshot,
-                    creditsBalance: data.creditsBalance,
-                    checkedAt: new Date().toISOString()
-                  }
-                });
-              }
-            });
+            saveEntitlement(session.user?.id, (now) => now && { ...now, creditsBalance: data.creditsBalance, checkedAt: new Date().toISOString() });
           }
           const resultPath = data.path === 'v4' ? 'v4' : 'legacy';
           return { text: data.rewritten, isLlmApi: true, path: resultPath };
         })();
       } else {
-        console.log('[PromptPro] Using local fallback engine (Pro Optimization disabled in settings)');
+        console.log('[PromptPro] Using local engine');
         rewrittenPromise = Promise.resolve({
           text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled),
           isLlmApi: false,
@@ -2248,7 +2238,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             ...(contextNotice ? { contextNotice } : {})
           };
           console.log(`[PromptPro] Optimization completed via path=${resultPath} mode=${selectedMode}`);
-          cacheUpgradeSet(cKey, payload);
+          // An answer made here because the server didn't reply must not stand in the way of the next try
+          if (isLlmApi || basic) cacheUpgradeSet(cKey, payload);
           swTrack('optimization_run', { mode: selectedMode, source: 'extension', is_local: !isLlmApi, path: resultPath, strategy, tone });
           sendResponse(payload);
         })
@@ -2304,6 +2295,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       chrome.tabs.create({ url: `${safeApiBase(authSession?.apiBase)}${page}` });
       sendResponse({ success: true });
     });
+    return true;
+  }
+
+  if (Object.hasOwn(ACCOUNT_MESSAGES, message.type)) {
+    if (!isOwnPage(sender)) {
+      sendResponse(contextError('REFUSED'));
+      return true;
+    }
+    ACCOUNT_MESSAGES[message.type](message.payload || {})
+      .then(sendResponse)
+      .catch(() => sendResponse(contextError('OFFLINE')));
     return true;
   }
 

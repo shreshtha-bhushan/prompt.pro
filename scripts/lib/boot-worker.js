@@ -1,6 +1,6 @@
 /** Runs the real background/service-worker.js against a fake browser and server. */
 const fs = require('fs'); const path = require('path'); const vm = require('vm');
-const source = fs.readFileSync(path.join(__dirname, '../..', 'background/service-worker.js'), 'utf8');
+const read = (file) => fs.readFileSync(path.join(__dirname, '../../background', file), 'utf8');
 const PROD = 'https://app.promptpro.one';
 const tick = () => new Promise((r) => setTimeout(r, 80));
 
@@ -38,8 +38,13 @@ function fakeIndexedDB(data) {
   };
 }
 
-/** server(url, init) returns { status, body }, or throws for a network error. */
-function boot({ store = {}, refresh, cookie = null, server, storeBuild = true }) {
+/**
+ * server(url, init) returns { status, body }, or throws for a network error.
+ * With `clock`, waits of a second or more happen only when the test calls wait(ms), which moves the time on.
+ * To start the worker again as Chrome does, call stop() and boot with the same `store`, `ahead` by the time that passed.
+ * `tabs` are the open tabs; what the worker does with them is in `opened`, `moved` and `closed`.
+ */
+function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, clock = false, ahead = 0, tabs = [] }) {
   const db = new Map(refresh ? [['current', refresh]] : []);
   const calls = []; const opened = []; const events = []; const messageListeners = []; const storageListeners = [];
   const notify = (changes) => storageListeners.forEach((l) => l(changes, 'local'));
@@ -60,10 +65,34 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true })
     }
   };
   const event = (list) => ({ addListener: (l) => list.push(l) });
+  let stopped = false; const waiting = new Set(); const startupListeners = []; const onlineListeners = []; const moved = []; const closed = [];
+  const now = () => Date.now() + ahead;
+  class Clock extends Date { constructor(...args) { if (args.length) super(...args); else super(now()); } static now() { return now(); } }
+  const later = (fn, ms = 0, ...args) => {
+    if (!clock || ms < 1000) return setTimeout(() => { if (!stopped) fn(...args); }, ms);
+    const timer = { at: now() + ms, run: () => fn(...args) }; waiting.add(timer); return timer;
+  };
+  const forget = (timer) => { if (!waiting.delete(timer)) clearTimeout(timer); };
+  const wait = async (ms) => {
+    await tick(); // what was asked for just before
+    const end = now() + ms;
+    for (;;) {
+      const next = [...waiting].filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!next || stopped) break;
+      waiting.delete(next); ahead += Math.max(0, next.at - now()); next.run(); await tick();
+    }
+    ahead += Math.max(0, end - now()); await tick(); await tick();
+  };
   const chrome = {
-    runtime: { id: 'ext', getManifest: () => ({ version: '1', ...(storeBuild ? { update_url: 'x' } : {}) }), onMessage: event(messageListeners), onInstalled: event([]) },
+    runtime: { id: 'ext', getManifest: () => ({ version: '1', ...(storeBuild ? { update_url: 'x' } : {}) }), onMessage: event(messageListeners), onInstalled: event([]), onStartup: event(startupListeners), getURL: (p) => `chrome-extension://ext/${p}` },
     storage: { local, onChanged: event(storageListeners) },
-    tabs: { onUpdated: event([]), create: ({ url }) => { opened.push(url); } },
+    tabs: {
+      onUpdated: event([]),
+      create: ({ url }, cb) => { opened.push(url); const tab = { id: 1000 + opened.length, url }; cb?.(tab); return Promise.resolve(tab); },
+      query: (_q, cb) => { cb?.(tabs); return Promise.resolve(tabs); },
+      update: (id, { url }) => { moved.push([id, url]); return Promise.resolve(); },
+      remove: (id) => { closed.push(id); return Promise.resolve(); }
+    },
     cookies: { get: (_q, cb) => cb(cookie && { value: cookie }), getAll: (_q, cb) => cb([]) }
   };
   const fetch = async (url, init = {}) => {
@@ -77,11 +106,22 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true })
     return { ok: status < 400, status, json: async () => body };
   };
   const quiet = { log() {}, warn() {}, error() {} };
-  vm.runInNewContext(source, { chrome, fetch, URL, atob, btoa, setTimeout, clearTimeout, console: quiet, indexedDB: fakeIndexedDB(db), structuredClone, crypto, AbortSignal });
-  const send = (type, payload, sender = {}) => new Promise((resolve) => {
-    messageListeners[0]({ type, payload }, { id: 'ext', ...sender }, resolve);
+  const context = vm.createContext({
+    chrome, fetch, URL, atob, btoa, setTimeout: later, clearTimeout: forget, console: quiet, indexedDB: fakeIndexedDB(db), structuredClone, crypto, AbortSignal,
+    ...(clock ? { Date: Clock } : {}),
+    importScripts: (...files) => files.forEach((file) => vm.runInContext(read(file), context, { filename: file })),
+    addEventListener: (type, l) => { if (type === 'online') onlineListeners.push(l); }
   });
-  return { send, store, db, calls, opened, events, local, onStorage: (l) => storageListeners.push(l) };
+  vm.runInContext(read('service-worker.js'), context, { filename: 'service-worker.js' });
+  // Not answered at all: `undefined` when the worker does not know the message, as Chrome does
+  const send = (type, payload, sender = {}) => new Promise((resolve) => {
+    if (messageListeners[0]({ type, payload }, { id: 'ext', ...sender }, resolve) === false) setTimeout(() => resolve(undefined), 0);
+  });
+  return {
+    send, store, db, calls, opened, moved, closed, events, local, onStorage: (l) => storageListeners.push(l), wait, now,
+    stop: () => { stopped = true; storageListeners.length = 0; },
+    chromeStarts: () => startupListeners.forEach((l) => l()), online: () => onlineListeners.forEach((l) => l())
+  };
 }
 
 module.exports = { boot, jwt, expired, tick, PROD };
