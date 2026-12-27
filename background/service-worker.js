@@ -854,10 +854,10 @@ const PromptDatabase = {
     });
   },
 
-  saveToLibrary(title, text, tags = []) {
-    return this.update((db) => {
+  saveToLibrary({ title, text, tags = [], forAccount }) {
+    return updatePrompts(forAccount, (db, owner) => {
       db.library = [
-        { id: `lib_${Date.now()}`, title: String(title || '').trim() || 'Untitled', text: String(text || ''), tags: Array.isArray(tags) ? tags : [] },
+        { id: `lib_${Date.now()}`, title: String(title || '').trim() || 'Untitled', text: String(text || ''), tags: Array.isArray(tags) ? tags : [], owner },
         ...(db.library || [])
       ];
     });
@@ -871,11 +871,14 @@ const PromptDatabase = {
     return this.update((db) => { db.history = []; });
   },
 
-  /** For the popup's merge with the account. Its copy of the context blocks may be old, so it is ignored. */
-  saveHistoryAndLibrary({ history, library }) {
-    return this.update((db) => {
+  /**
+   * For the popup's merge with the account. Its copy of the context blocks may be old, so it is ignored.
+   * With `forAccount`, the prompts are that account's.
+   */
+  saveHistoryAndLibrary({ history, library, forAccount }) {
+    return updatePrompts(forAccount, (db, owner) => {
       if (Array.isArray(history)) db.history = history;
-      if (Array.isArray(library)) db.library = library;
+      if (Array.isArray(library)) db.library = forAccount ? library.map((l) => ({ ...l, owner })) : library;
     });
   }
 };
@@ -1203,7 +1206,8 @@ async function postExtensionToken(apiBase, { token = null, refreshToken = null }
       'Content-Type': 'application/json',
       ...(token ? { 'Authorization': `Bearer ${token}` } : {})
     },
-    body: JSON.stringify(refreshToken ? { refreshToken } : {})
+    body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+    signal: AbortSignal.timeout(CONTEXT_TIMEOUT_MS) // the popup's merges and sign-out wait for this
   });
 }
 
@@ -1301,10 +1305,12 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // Projects and blocks belong to the account and are saved on the server first; ticks and
 // the current project stay on this device.
 //
-// Storage: promptDb.contextBlocks [{ id, title, content, projectId, active, createdAt, pending? }]
+// Storage: promptDb.contextBlocks [{ id, title, content, projectId, active, createdAt, source?, pending? }]
 //          projects, currentProjectId
 //          contextMeta { ownerId, checkedAt, failed }  whose data this is, and the last refresh
 //          parkedContext { ownerId, blocks }  unsaved blocks of an account that signed out
+//          promptDb.library [{ …, owner? }]  the account that saved the prompt, null when signed out.
+//          Prompts from before this have no owner: the popup's merge decides by lastUserId.
 // ═══════════════════════════════════════════════════════════════
 
 const CONTEXT_STALE_MS = 60 * 1000;
@@ -1319,6 +1325,7 @@ const OLD_EXAMPLE_BLOCKS = {
 const CONTEXT_ERRORS = {
   PROJECT_GONE: 'That project no longer exists. Choose another.',
   SIGNED_OUT: 'Sign in to use projects.',
+  ACCOUNT_CHANGED: "You've switched accounts. Select the text again to save it.",
   OFFLINE: "Couldn't save. Check your connection and try again.",
   REFUSED: "PromptPro couldn't accept this. Shorten it and try again.",
   BUSY: 'Too many changes at once. Try again in a minute.'
@@ -1393,6 +1400,13 @@ function applyOwner(s) {
     if (s.parkedContext.ownerId === userId) blocks = [...s.parkedContext.blocks, ...blocks];
     s.parkedContext = null;
   }
+  // The popup sends saved prompts to the account later, so none may be left for another one.
+  // Those saved signed out go to whoever signs in, as the blocks do.
+  if (userId) {
+    s.promptDb.library = (s.promptDb.library || [])
+      .filter((l) => !l.owner || l.owner === userId)
+      .map((l) => (l.owner === null ? { ...l, owner: userId } : l));
+  }
   // Signed out there is no server copy to match old blocks with
   if (!userId) blocks = blocks.map(adoptOldBlock).filter(Boolean);
 
@@ -1425,6 +1439,7 @@ function withContext(change = () => {}) {
       userId: s.contextMeta.ownerId,
       checkedAt: s.contextMeta.checkedAt,
       state: {
+        accountId: s.contextMeta.ownerId,
         projects: s.projects,
         currentProjectId: s.currentProjectId,
         blocks: s.promptDb.contextBlocks,
@@ -1433,6 +1448,21 @@ function withContext(change = () => {}) {
       }
     };
   });
+}
+
+/**
+ * Changes history and saved prompts. `forAccount` is the account the change was made for, null when
+ * signed out; it is checked in the same job as the write. Without it, any account will do.
+ */
+async function updatePrompts(forAccount, change) {
+  let promptDb;
+  const res = await withContext((s) => {
+    const owner = s.contextMeta.ownerId;
+    if (forAccount !== undefined && forAccount !== owner) return contextError('ACCOUNT_CHANGED');
+    change(s.promptDb, owner);
+    promptDb = s.promptDb;
+  });
+  return res.ok ? { ok: true, promptDb } : res;
 }
 
 /** Calls the context route as `userId`. Resolves to { data } or { code }. */
@@ -1476,7 +1506,8 @@ const saveBlockAction = (b) => ({
   id: b.id,
   title: String(b.title || '').trim().slice(0, 200) || 'Context',
   content: b.content,
-  projectId: b.projectId ?? null
+  projectId: b.projectId ?? null,
+  source: b.source ?? null
 });
 
 /** Sends the blocks that exist only on this device. False when one did not get through. */
@@ -1600,13 +1631,16 @@ const ContextStore = {
     });
   },
 
-  async saveBlock({ id, title, content, projectId = null }) {
+  async saveBlock({ id, title, content, projectId = null, source, active, forAccount }) {
     const text = String(content || '').trim();
     if (!text) return contextError('INVALID', 'Add some text first.');
     if (text.length > CONTEXT_MAX_CONTENT) return contextError('INVALID', 'Context can be up to 20,000 characters.');
     return inContextQueue(async () => {
       await ensureNoOldBlocks();
       const { userId, state } = await withContext();
+      // Checked here, in this save's own turn: the account may change while it waits in the queue.
+      // null means "asked while signed out"; the popup leaves it out.
+      if (forAccount !== undefined && forAccount !== userId) return contextError('ACCOUNT_CHANGED');
       const old = id && state.blocks.find((b) => b.id === id || b.oldId === id);
       const block = {
         id: old?.id || (isUuid(id) ? id : crypto.randomUUID()),
@@ -1614,7 +1648,8 @@ const ContextStore = {
         content: text,
         // Signed out there are no projects
         projectId: userId ? projectId || null : null,
-        createdAt: old?.createdAt || new Date().toISOString()
+        createdAt: old?.createdAt || new Date().toISOString(),
+        source: old?.source ?? source ?? null // where it first came from
       };
 
       const { data, code } = await callContextApi(userId, saveBlockAction(block));
@@ -1626,12 +1661,13 @@ const ContextStore = {
       else if (!data) return contextError(code);
 
       return withContext((s) => {
-        if (s.contextMeta.ownerId !== userId) return contextError('SIGNED_OUT');
+        if (s.contextMeta.ownerId !== userId) return contextError(forAccount === undefined ? 'SIGNED_OUT' : 'ACCOUNT_CHANGED');
         const blocks = s.promptDb.contextBlocks;
         const index = blocks.findIndex((b) => b.id === block.id);
         const now = blocks[index];
         const moved = !now || (now.projectId ?? null) !== block.projectId;
-        block.active = moved ? !!block.projectId : !!now.active;
+        if (typeof active === 'boolean') block.active = active;
+        else block.active = moved ? !!block.projectId : !!now.active;
         if (now) blocks[index] = block;
         else blocks.push(block);
       });
@@ -1713,7 +1749,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   /**
    * GET_AUTH_TOKEN — A working session token for the popup, or null when the user has
-   * to sign in. `rejected` is a token the server just refused.
+   * to sign in. `rejected` is a token the server just refused. With `forAccount`, never
+   * the token of another account.
    */
   if (message.type === 'GET_AUTH_TOKEN') {
     // Content scripts run inside chat sites and never need the token
@@ -1721,8 +1758,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ token: null });
       return false;
     }
-    const rejected = message.payload?.rejected || null;
+    const { rejected = null, forAccount } = message.payload || {};
     chrome.storage.local.get(['authSession'], async ({ authSession: session }) => {
+      if (forAccount !== undefined && session?.user?.id !== forAccount) {
+        sendResponse({ token: null });
+        return;
+      }
       const apiBase = safeApiBase(session?.apiBase);
       const token = rejected
         ? await getNewToken(session, apiBase, rejected)
@@ -2242,9 +2283,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message.type === 'OPEN_LIBRARY') {
+  if (message.type === 'OPEN_LIBRARY' || message.type === 'OPEN_UPGRADE') {
+    const page = message.type === 'OPEN_LIBRARY' ? '/dashboard/library' : '/upgrade';
     chrome.storage.local.get(['authSession'], ({ authSession }) => {
-      chrome.tabs.create({ url: `${safeApiBase(authSession?.apiBase)}/dashboard/library` });
+      chrome.tabs.create({ url: `${safeApiBase(authSession?.apiBase)}${page}` });
       sendResponse({ success: true });
     });
     return true;
@@ -2259,7 +2301,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'SAVE_HISTORY_LIBRARY') {
     PromptDatabase.saveHistoryAndLibrary(message.payload || {})
-      .then((db) => sendResponse({ ok: true, promptDb: db }))
+      .then(sendResponse)
       .catch((e) => sendResponse({ error: e.message }));
     return true;
   }
@@ -2287,9 +2329,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'SAVE_LIBRARY_ENTRY') {
-    const { title, text, tags } = message.payload || {};
-    PromptDatabase.saveToLibrary(title, text, tags)
-      .then((db) => sendResponse({ ok: true, promptDb: db }))
+    PromptDatabase.saveToLibrary(message.payload || {})
+      .then(sendResponse)
       .catch((e) => sendResponse({ error: e.message }));
     return true;
   }

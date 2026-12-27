@@ -71,7 +71,7 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true })
       events.push(...JSON.parse(init.body).batch);
       return { ok: true, status: 200, json: async () => ({}) };
     }
-    const call = { url: String(url), auth: init.headers?.Authorization, body: init.body ? JSON.parse(init.body) : null };
+    const call = { url: String(url), auth: init.headers?.Authorization, body: init.body ? JSON.parse(init.body) : null, canStop: !!init.signal };
     calls.push(call);
     const { status, body } = await server(call);
     return { ok: status < 400, status, json: async () => body };

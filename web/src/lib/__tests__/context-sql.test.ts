@@ -73,3 +73,42 @@ describe("projects migration", () => {
     assert.deepEqual(left.rows, [{ title: "outside" }]);
   });
 });
+
+describe("snippet source migration", () => {
+  let db: PGlite;
+
+  beforeEach(async () => { db = await createContextDb(); });
+
+  const save = (site: string | null, url: string | null) =>
+    asUser(db, "A", (tx) =>
+      tx.query("insert into snippets (user_id, title, content, type, source_site, source_url) values ('A', 't', 'c', 'context', $1, $2)", [site, url]));
+
+  it("accepts a chat link on each of the four sites", async () => {
+    await save("chatgpt", "https://chatgpt.com/c/1");
+    await save("chatgpt", "https://chat.openai.com/c/1");
+    await save("claude", "https://claude.ai/chat/1");
+    await save("gemini", "https://gemini.google.com/app/1");
+    await save("grok", "https://grok.com/c/1");
+    await save("claude", null);
+  });
+
+  it("refuses javascript:, http:, other sites, chatgpt.com.evil.example, and links with ? or #", async () => {
+    for (const url of [
+      "javascript:alert(1)",
+      "http://chatgpt.com/c/1",
+      "https://www.perplexity.ai/search/1",
+      "https://chatgpt.com.evil.example/c/1",
+      "https://chatgpt.com/c/1?model=x",
+      "https://chatgpt.com/c/1#top",
+      "https://chatgpt.com/c/1 2",
+      `https://chatgpt.com/${"x".repeat(481)}`,
+    ]) {
+      await assert.rejects(save("chatgpt", url), /snippets_source_url_safe/, url);
+    }
+  });
+
+  it("refuses a link without a site, and an unknown site", async () => {
+    await assert.rejects(save(null, "https://chatgpt.com/c/1"), /snippets_source_url_safe/);
+    await assert.rejects(save("perplexity", null), /snippets_source_site_known/);
+  });
+});

@@ -1716,12 +1716,27 @@
       openLibrary: () => chrome.runtime.sendMessage({ type: 'OPEN_LIBRARY' }),
       toast: showToast,
       isDark: isDarkPage,
-      onOpen: () => { if (STATE.isOpen) closePopover(); },
+      onOpen: () => { saver?.close(); if (STATE.isOpen) closePopover(); },
       onChange: () => {
         if (STATE.isOpen && blocksKey(blocksForUpgrade()) !== STATE.blocksSent) scheduleRefreshPreview(adapter);
       }
     }) || null;
     return picker;
+  }
+
+  let saver = null;
+
+  /** The "Save to project" button by selected chat text, and its form. One for the page. */
+  function startSaving(adapter) {
+    saver ??= globalThis.PromptProSaveSelection?.start({
+      siteId: adapter.siteId,
+      getInput: () => cachedQuery(adapter, 'input'),
+      getBox: () => getComposerRect(cachedQuery(adapter, 'input')),
+      panelRoot: () => ensurePromptProHost() || document.body,
+      toast: showToast,
+      isDark: isDarkPage,
+      onOpen: () => { picker?.close(); if (STATE.isOpen) closePopover(); }
+    }) || null;
   }
 
   /** Attached context goes with the user's text as blocks; otherwise the blocks in use that the text does not hold. */
@@ -1749,6 +1764,14 @@
     ctx.fillRect(0, 0, 1, 1);
     const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
     return r * 0.299 + g * 0.587 + b * 0.114 > 128;
+  }
+
+  /** The rounded box around the message field, which our menu and buttons are placed by. */
+  function getComposerRect(input) {
+    for (let el = input, i = 0; el && el !== document.body && i < 10; el = el.parentElement, i++) {
+      if (parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 12) return el.getBoundingClientRect();
+    }
+    return (input.closest('form') || input).getBoundingClientRect();
   }
 
   function createUIElements(adapter) {
@@ -2142,6 +2165,7 @@
     container.style.margin = '0 4px';
     const projects = getPicker(adapter);
     if (projects) container.appendChild(projects.button);
+    startSaving(adapter);
     container.appendChild(btn);
 
     // Keep popover attached directly to Shadow DOM root (hidden), NOT inside container/<form>
@@ -2266,6 +2290,7 @@
   }
 
   function openPopover(adapter) {
+    saver?.close();
     // Clear any inline autocomplete ghost text before reading the prompt.
     document.getElementById('promptpro-ghost-overlay')?.remove();
 
@@ -3594,14 +3619,6 @@
         insertTextAtCursor(newText);
       }
 
-      /** The rounded box around the message field, which the menu lines up with. */
-      function getComposerRect(input) {
-        for (let el = input, i = 0; el && el !== document.body && i < 10; el = el.parentElement, i++) {
-          if (parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 12) return el.getBoundingClientRect();
-        }
-        return (input.closest('form') || input).getBoundingClientRect();
-      }
-
       function positionSlashMenu(input) {
         const box = getComposerRect(input);
         const gap = 8;
@@ -3618,6 +3635,7 @@
 
       function renderSlashMenu(input, trigger) {
         if (!slashMenu) {
+          saver?.close();
           slashMenu = document.createElement('div');
           slashMenu.id = 'promptpro-slash-menu';
           slashMenu.className = 'promptpro-slash-menu';
@@ -4114,6 +4132,7 @@
   let activeVariablesModal = null;
 
   function openVariablesModal(title, templateText, variables, onComplete) {
+    saver?.close();
     if (activeVariablesModal) activeVariablesModal.remove();
 
     const backdrop = document.createElement('div');

@@ -10,7 +10,7 @@
 const assert = require('assert'); const path = require('path');
 const { boot, PROD } = require('./lib/boot-worker');
 const { cloud, session, uuid } = require('./lib/fake-cloud');
-const { sites, launch, openSite } = require('./lib/open-site');
+const { sites, launch, openSite, connectWorker } = require('./lib/open-site');
 
 const ACME = { id: uuid(100), name: 'Acme Co', createdAt: '2026-01-01T00:00:00Z' };
 const BETA = { id: uuid(101), name: 'Beta', createdAt: '2026-01-02T00:00:00Z' };
@@ -41,21 +41,7 @@ async function open(browser, site, { blocks = BLOCKS, projects = [ACME, BETA], c
       ...(signedIn ? { authSession: session('user_1'), lastUserId: 'user_1' } : {}),
     },
   });
-  const ui = await openSite(browser, site, { ...options, editor, connect: async (page) => {
-    await page.exposeFunction('__send', (m) => worker.send(m.type, m.payload));
-    await page.exposeFunction('__storage', (op, arg) => worker.local[op](arg));
-    await page.evaluate(() => {
-      const listeners = []; window.__changed = (c) => listeners.forEach((l) => l(c, 'local'));
-      const call = (op) => (arg, cb) => { const p = window.__storage(op, arg); if (cb) p.then(cb); return p; };
-      const event = { addListener() {}, removeListener() {} };
-      window.chrome = {
-        runtime: { id: 'ext', getManifest: () => ({ version: '1' }), onMessage: event, getURL: (p) => `https://ext.invalid/${p}`,
-          sendMessage: (m, cb) => { const p = window.__send(m); if (cb) p.then(cb); return p; } },
-        storage: { local: { get: call('get'), set: call('set'), remove: call('remove') }, onChanged: { addListener: (l) => listeners.push(l) } },
-      };
-    });
-    worker.onStorage((changes) => { page.evaluate((c) => window.__changed?.(c), JSON.parse(JSON.stringify(changes))).catch(() => {}); });
-  } });
+  const ui = await openSite(browser, site, { ...options, editor, connect: connectWorker(worker) });
   if (prompt) await ui.type(prompt);
   await ui.page.waitForTimeout(300);
   const panel = ui.page.locator('.promptpro-picker');

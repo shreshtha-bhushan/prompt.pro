@@ -9,7 +9,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ContextAction } from "./validations/api.ts";
 
 export type Project = { id: string; name: string; createdAt: string };
-export type Block = { id: string; title: string; content: string; projectId: string | null; createdAt: string };
+export type Source = { site: "chatgpt" | "claude" | "gemini" | "grok"; url: string | null };
+export type Block = { id: string; title: string; content: string; projectId: string | null; createdAt: string; source: Source | null };
 /** `complete` is false when there were more rows than returned: a missing row was then not deleted. */
 export type ContextData = { projects: Project[]; blocks: Block[]; complete: boolean };
 export type ContextCode = "NAME_TAKEN" | "PROJECT_GONE" | "ID_TAKEN";
@@ -32,7 +33,7 @@ export async function readContext(client: Client, userId: string): Promise<Conte
       .limit(MAX_ROWS),
     client
       .from("snippets")
-      .select("id, title, content, project_id, created_at", { count: "exact" })
+      .select("id, title, content, project_id, created_at, source_site, source_url", { count: "exact" })
       .eq("user_id", userId)
       .eq("type", "context")
       .order("created_at", { ascending: false })
@@ -46,7 +47,14 @@ export async function readContext(client: Client, userId: string): Promise<Conte
   return {
     projects: projects.data.map((p) => ({ id: p.id, name: p.name, createdAt: p.created_at })).reverse(),
     blocks: blocks.data
-      .map((b) => ({ id: b.id, title: b.title, content: b.content, projectId: b.project_id, createdAt: b.created_at }))
+      .map((b) => ({
+        id: b.id,
+        title: b.title,
+        content: b.content,
+        projectId: b.project_id,
+        createdAt: b.created_at,
+        source: b.source_site ? { site: b.source_site, url: b.source_url } : null,
+      }))
       .reverse(),
     complete: projects.count === projects.data.length && blocks.count === blocks.data.length,
   };
@@ -93,7 +101,10 @@ export async function changeContext(client: Client, userId: string, action: Cont
   if (updated.error) return fail(updated.error);
   if (updated.data.length > 0) return { ok: true };
 
-  const { error } = await client.from(table).insert({ ...own, ...values });
+  // The source is written here only, so that an edit keeps where the block first came from
+  const source = action.action === "saveBlock" ? action.source : null;
+  const origin = source ? { source_site: source.site, source_url: source.url } : {};
+  const { error } = await client.from(table).insert({ ...own, ...values, ...origin });
   if (!error) return { ok: true };
   if (toCode(error) !== "ID_TAKEN") return fail(error);
 

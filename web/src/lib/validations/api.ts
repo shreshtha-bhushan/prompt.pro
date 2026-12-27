@@ -120,7 +120,7 @@ export const saveLibrarySchema = z.object({
 
 export const deleteLibrarySchema = z.object({
   action: z.literal("deleteLibrary"),
-  id: z.string().min(1, "id is required"),
+  id: z.string().uuid("id must be a saved prompt's id"),
 });
 
 export const addContextSchema = z.object({
@@ -156,6 +156,16 @@ export const syncActionSchema = z.discriminatedUnion("action", [
 export type SyncActionInput = z.infer<typeof syncActionSchema>;
 
 // ── /api/extension/context Schemas ─────────────────────────────
+/** The chat a block was saved from. The pattern matches the database rule for source_url. */
+const sourceSchema = z.object({
+  site: z.enum(["chatgpt", "claude", "gemini", "grok"]),
+  url: z
+    .string()
+    .max(500, "source url cannot exceed 500 characters")
+    .regex(/^https:\/\/(chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com|grok\.com)\/[^?#\s]*$/, "source url must be a chat link")
+    .nullable(),
+});
+
 export const contextActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("saveProject"),
@@ -169,6 +179,7 @@ export const contextActionSchema = z.discriminatedUnion("action", [
     title: z.string().min(1, "title is required").max(200, "title cannot exceed 200 characters"),
     content: z.string().min(1, "content is required").max(MAX_SNIPPET_CONTENT_LENGTH, `content cannot exceed ${MAX_SNIPPET_CONTENT_LENGTH} characters`),
     projectId: z.uuid("projectId must be a UUID").nullable(),
+    source: sourceSchema.nullable().optional(),
   }),
   z.object({ action: z.literal("deleteBlock"), id: z.uuid("id must be a UUID") }),
 ]);

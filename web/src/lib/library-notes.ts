@@ -9,12 +9,30 @@ export type Note = {
   content?: string | null;
   project_id?: string | null;
   created_at?: string | null;
+  source_site?: string | null;
+  source_url?: string | null;
 };
 /** projectId: "all" for every note, null for context blocks shared by all projects, or a project's id. */
 export type NoteFilter = { category: string; projectId: string | null; query: string };
 
 export function isContextNote(note: Pick<Note, "type" | "title">): boolean {
   return note.type === "context";
+}
+
+const SITE_NAMES = new Map([
+  ["chatgpt", "ChatGPT"],
+  ["claude", "Claude"],
+  ["gemini", "Gemini"],
+  ["grok", "Grok"],
+]);
+
+/** "From ChatGPT, 26 Dec", on the viewer's own day like the other Library dates. Null without a known site. */
+export function sourceLabel(note: Note): { text: string; href: string | null } | null {
+  const site = SITE_NAMES.get(note.source_site ?? "");
+  if (!site) return null;
+  const saved = new Date(note.created_at || Date.now());
+  const month = saved.toLocaleDateString("en-US", { month: "short" });
+  return { text: `From ${site}, ${saved.getDate()} ${month}`, href: note.source_url ?? null };
 }
 
 export function filterNotes<T extends Note>(notes: T[], { category, projectId, query }: NoteFilter): T[] {

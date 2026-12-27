@@ -318,18 +318,24 @@
   // ═══════════════════════════════════════════════════════════════
 
   /** The service worker renews the token when the stored one is too old. */
-  function getSessionToken(rejected = null) {
+  function getSessionToken(forAccount, rejected = null) {
     return new Promise((resolve) => {
-      chrome.runtime.sendMessage({ type: 'GET_AUTH_TOKEN', payload: { rejected } }, (res) => {
+      chrome.runtime.sendMessage({ type: 'GET_AUTH_TOKEN', payload: { forAccount, rejected } }, (res) => {
         resolve(chrome.runtime.lastError ? null : res?.token || null);
       });
     });
   }
 
-  async function cloudFetch(path, options = {}) {
-    if (!isAuthenticated()) return null;
+  // A large merge takes seconds. Past this the server or the connection is stuck.
+  const CLOUD_TIMEOUT_MS = 30000;
+
+  /** Null unless it was sent as `account`: another one may sign in while we wait. */
+  async function cloudFetch(path, options = {}, account = authSession?.user?.id) {
+    const switched = () => authSession?.user?.id !== account;
+    if (!isAuthenticated() || switched()) return null;
     const send = (token) => fetch(`${getActiveApiBase()}${path}`, {
       ...options,
+      signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`,
@@ -337,13 +343,14 @@
       }
     });
     try {
-      const token = (await getSessionToken()) || authSession?.token;
-      if (!token) return null;
+      const token = (await getSessionToken(account)) || authSession?.token;
+      if (!token || switched()) return null;
       let resp = await send(token);
       if (resp.status === 401) {
-        const newToken = await getSessionToken(token);
+        const newToken = await getSessionToken(account, token);
         if (newToken) resp = await send(newToken);
       }
+      if (switched()) return null;
       if (resp.status === 401) {
         authExpired = true;
         chrome.storage.local.set({ authExpired: true });
@@ -360,15 +367,15 @@
     }
   }
 
-  async function fetchCloudData() {
-    return cloudFetch('/api/extension/sync');
+  async function fetchCloudData(account) {
+    return cloudFetch('/api/extension/sync', {}, account);
   }
 
-  async function cloudWrite(action, data) {
+  async function cloudWrite(action, data, account) {
     return cloudFetch('/api/extension/sync', {
       method: 'POST',
       body: JSON.stringify({ action, ...data })
-    });
+    }, account);
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -388,11 +395,14 @@
     };
   }
 
+  /** False for a prompt of another account. One saved signed out (null), or by an older version, has no owner. */
+  const isOurs = (l) => l.owner == null || l.owner === authSession?.user?.id;
+
   /** Returns false when there is local data that did not reach the cloud. The service worker sends context itself. */
   async function flushLocalToCloud() {
     const db = promptDb || { history: [], library: [] };
     const history = (db.history || []).map(toCloudHistory);
-    const library = (db.library || []).map(l => ({ title: l.title, text: l.text }));
+    const library = (db.library || []).filter(isOurs).map(l => ({ title: l.title, text: l.text }));
     if (history.length === 0 && library.length === 0) return true;
     const saved = await cloudWrite('bulkMerge', { history, library, contextBlocks: [] });
     return saved?.success === true;
@@ -403,16 +413,24 @@
   // ═══════════════════════════════════════════════════════════════
 
   /** The service worker writes promptDb, because it also holds the context blocks. */
-  async function saveHistoryAndLibrary(history, library) {
-    const res = await sendBackground('SAVE_HISTORY_LIBRARY', { history, library });
+  async function saveHistoryAndLibrary(history, library, forAccount) {
+    const res = await sendBackground('SAVE_HISTORY_LIBRARY', { history, library, forAccount });
     mergeDb(res.promptDb);
   }
 
   let mergeInFlight = null;
 
+  let libraryDelete = Promise.resolve();
+
   /** One merge at a time: two would each add the same local items to the cloud. */
   function mergeCloudAndLocal() {
-    mergeInFlight ??= runMerge().finally(() => { mergeInFlight = null; });
+    mergeInFlight ??= libraryDelete.then(async () => {
+      let account;
+      do { // again when another account signed in meanwhile
+        account = authSession?.user?.id;
+        await runMerge();
+      } while (authSession?.user?.id !== account);
+    }).finally(() => { mergeInFlight = null; });
     return mergeInFlight;
   }
 
@@ -422,22 +440,23 @@
     updateSyncStatus('syncing', 'Syncing…');
     loadContext('always');
 
-    const cloudData = await fetchCloudData();
+    const currentUserId = authSession.user && authSession.user.id;
+    const cloudData = await fetchCloudData(currentUserId);
     if (!cloudData || !cloudData.success) {
       updateSyncStatus('error', 'Sync failed');
       return;
     }
 
     // ── User-switch detection: wipe local DB if a different user signs in ──
-    const currentUserId = authSession.user && authSession.user.id;
     const storedData = await new Promise((resolve) =>
       chrome.storage.local.get(['lastUserId'], resolve)
     );
     const lastUserId = storedData.lastUserId || null;
 
     if (currentUserId && lastUserId && lastUserId !== currentUserId) {
-      // Different user — discard all previous local data
-      await saveHistoryAndLibrary([], []);
+      // Different user — discard all previous local data, but not what this user saved in a chat
+      const saved = (promptDb?.library || []).filter((l) => l.owner !== undefined && isOurs(l));
+      await saveHistoryAndLibrary([], saved, currentUserId);
     }
 
     // Record the current user so we can detect future switches
@@ -455,7 +474,8 @@
     const localOnlyHistory = (localDb.history || []).filter(h => !cloudHistoryTexts.has(h.text));
 
     const cloudLibraryKeys = new Set((cloudData.library || []).map(l => `${l.title}||${l.text}`));
-    const localOnlyLibrary = (localDb.library || []).filter(l => !cloudLibraryKeys.has(`${l.title}||${l.text}`));
+    const isLocalOnly = (l) => isOurs(l) && !cloudLibraryKeys.has(`${l.title}||${l.text}`);
+    const localOnlyLibrary = (localDb.library || []).filter(isLocalOnly);
 
     // Push items to cloud (bulk merge) — send ALL local history so the server
     // can update stale records (e.g. site='extension') with correct site names
@@ -467,7 +487,7 @@
         history: allLocalHistory.map(toCloudHistory),
         library: localOnlyLibrary.map(l => ({ title: l.title, text: l.text })),
         contextBlocks: []
-      });
+      }, currentUserId);
       pushed = saved?.success === true;
     }
 
@@ -493,16 +513,62 @@
         text: l.text,
         tags: l.tags || []
       })),
-      ...localOnlyLibrary
+      ...(promptDb?.library || []).filter(isLocalOnly) // as it is now: a chat may have saved one meanwhile
     ];
 
-    await saveHistoryAndLibrary(mergedHistory, mergedLibrary);
+    await saveHistoryAndLibrary(mergedHistory, mergedLibrary, currentUserId);
 
     renderTabContent('history');
     renderTabContent('library');
 
     if (pushed) updateSyncStatus('synced', 'Synced');
     else updateSyncStatus('error', 'Sync failed', 'Some items are only on this device');
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // DELETING A SAVED PROMPT
+  // ═══════════════════════════════════════════════════════════════
+
+  const promptKey = (item) => `${item.title}||${item.text}`;
+  const deletingPrompts = new Set(); // kept here because a merge redraws the list
+
+  /** The ids the account no longer has, or null when it could not be reached or refused. */
+  async function deleteFromAccount(item) {
+    const data = await fetchCloudData();
+    if (!data?.success) return null;
+    // By its words too: the popup may hold a local id, or one that is now a context note's
+    const ids = new Set((data.library || []).filter((l) => promptKey(l) === promptKey(item)).map((l) => l.id));
+    if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.id)) ids.add(item.id);
+    for (const id of ids) {
+      if ((await cloudWrite('deleteLibrary', { id }))?.success !== true) return null;
+    }
+    return [...ids];
+  }
+
+  /** The account goes first: a prompt removed only here would come back with the next merge. */
+  function deleteSavedPrompt(item) {
+    // An expired session still has an account behind it. Signed out has none. Read now: a session
+    // that ends while we wait must fail the deletion, not leave it on the device only.
+    const signedIn = !!authSession?.token;
+    deletingPrompts.add(promptKey(item));
+    renderTabContent('library');
+    // A merge in progress has read the account already and would put the prompt back
+    const run = Promise.allSettled([mergeInFlight, libraryDelete]).then(async () => {
+      const ids = signedIn ? await deleteFromAccount(item) : [];
+      if (!ids) {
+        showPopupToast(authExpired ? "Couldn't delete. Sign in again and try again." : "Couldn't delete. Check your connection and try again.", 'error');
+        return;
+      }
+      // The merge may have replaced the local id with the account's
+      const library = (promptDb.library || []).filter((l) => l.id !== item.id && !ids.includes(l.id));
+      await saveHistoryAndLibrary(undefined, library);
+      showPopupToast('Prompt Deleted', 'info');
+    }).finally(() => {
+      deletingPrompts.delete(promptKey(item));
+      renderTabContent('library');
+    });
+    libraryDelete = run.catch(() => {});
+    return run;
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -527,6 +593,7 @@
     // ── Step 1: Flush all local data to Supabase BEFORE clearing ──
     // This ensures the user's data is safely stored and restored on next sign-in.
     updateSyncStatus('syncing', 'Saving your data…');
+    await libraryDelete; // without the session it would remove only the copy on this device
     const savedAll = await Promise.all([
       flushLocalToCloud().catch(() => false),
       sendBackground('CONTEXT_FLUSH').then((res) => res.ok, () => false)
@@ -1938,7 +2005,7 @@
         return;
       }
       const libFrag = document.createDocumentFragment();
-      library.forEach((item, index) => {
+      library.forEach((item) => {
         const el = document.createElement('div');
         el.className = 'popup__library-row';
 
@@ -2016,6 +2083,10 @@
         delBtn.className = 'popup__context-del-btn';
         delBtn.textContent = '✕';
         delBtn.title = 'Delete saved prompt';
+        if (deletingPrompts.has(promptKey(item))) {
+          delBtn.disabled = true;
+          delBtn.textContent = 'Deleting…';
+        }
         delBtn.addEventListener('click', async (e) => {
           e.stopPropagation();
           const ok = await showConfirmDrawer({
@@ -2026,15 +2097,11 @@
             destructive: true
           });
           if (!ok) return;
-          promptDb.library.splice(index, 1);
           try {
-            await saveHistoryAndLibrary(undefined, promptDb.library);
-            renderTabContent('library');
-            showPopupToast('Prompt Deleted', 'info');
-            if (isAuthenticated() && item.id) {
-              cloudWrite('deleteSnippet', { id: item.id }).catch(() => {});
-            }
-          } catch (err) {}
+            await deleteSavedPrompt(item);
+          } catch (err) {
+            console.warn('[PromptPro]', err);
+          }
         });
 
         actions.appendChild(leftActions);
