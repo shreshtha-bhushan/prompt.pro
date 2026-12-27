@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { DRAWER, SPATIAL_MS, move, prefersCalm } from '../lib/motion';
 import { focusBack, keepTabInside } from './focus';
 import { Icon } from './icons';
+import { stage } from './stage';
 
 const CLOSE_PX = 120;
 const FLICK_PX_PER_S = 600;
@@ -48,6 +49,8 @@ function Drawer({ title, open, onClose, onBack, children }: Props) {
     opener.current = focusBack();
     el.current!.focus({ preventScroll: true });
   }, [open]);
+
+  useLayoutEffect(() => stage.moving(el.current!), [open]);
 
   // The next content, or the one before
   useLayoutEffect(() => {

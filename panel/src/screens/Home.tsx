@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { SITES, useChat, type SiteId } from '../lib/chat';
 import type { Mode } from '../lib/chrome';
 import { upgradeCost } from '../lib/cost';
@@ -21,6 +21,8 @@ import { Star } from '../ui/Star';
 import { useSheet } from '../ui/surfaces';
 import { useToast } from '../ui/Toast';
 import { Swap } from '../ui/Swap';
+import { Ticker } from '../ui/Ticker';
+import { Reveal } from '../ui/Reveal';
 import { SwitchRow } from '../ui/Switch';
 import { useNotes } from './notes';
 import { Bones } from './parts';
@@ -61,8 +63,10 @@ export function Home({ active }: { active: boolean }) {
   const waiting = store.loading || chat.loading;
   return <>
     <div className={`hero${small ? ' small' : ''}`}>
-      <Star place="home" />
-      <h1>{greeting()}{first ? ',' : '.'}{first && <><br /> {first}.</>}</h1>
+      <Star place="home" ready={!waiting} active={active} />
+      <h1>{store.loading ? <span style={{ visibility: 'hidden' }}>{greeting()}</span> : <>
+        <Reveal text={`${greeting()}${first ? ',' : '.'}`} />{first && <><br /> <Reveal text={`${first}.`} from={2} /></>}
+      </>}</h1>
       <p className="site">{!online ? <><span className="dot no" />Offline. Basic rewrites still work.</>
         : site ? <><span className={`dot${chat.state === 'reload' ? ' no' : ''}`} />{chat.state === 'reload' ? `${SITES[site]} needs a reload` : `Ready in ${SITES[site]}`}</>
           : !waiting && <><span className="dot no" />No supported chat in this tab</>}</p>
@@ -155,7 +159,7 @@ function Message({ text, cost, mode, onUpgrade }: { text: string; cost: ReturnTy
         <button type="button" className={page?.notes === 'added' ? 'in' : undefined} aria-label={says} title={says} disabled={!box && n > 0} onClick={does}><Icon name={icon} size={size} /></button>
       </div>
       {cost.kind !== 'none' ? (
-        <button type="button" className="cta wide" disabled={!text} onClick={() => onUpgrade(false)}><span>Upgrade</span><small>{cost.label}</small></button>
+        <button type="button" className="cta wide" disabled={!text} onClick={() => onUpgrade(false)}><span>Upgrade</span><small>{cost.kind === 'ai' ? <><Ticker value={cost.credits} /> {cost.credits === 1 ? 'credit' : 'credits'}</> : cost.label}</small></button>
       ) : cost.credits ? <>
         <button type="button" className="ghost wide" disabled={!text} onClick={() => onUpgrade(true)}>{cost.label}</button>
         <p className="why warn">{plan.creditsBalance > 0 ? `${MODES[mode].name} needs ${count(cost.credits, 'credit')} and you have ${plan.creditsBalance}.` : 'No credits left.'} {back}<button type="button" className="link" onClick={() => go.plans()}>See plans</button></p>
@@ -234,7 +238,7 @@ function CreditsRow() {
     <div className="grp">
       <button type="button" className="row credits" aria-haspopup="dialog" onClick={() => sheet.open('Credits', <CreditsSheet />)}>
         <span className="line">
-          <b>{plan.isAdmin ? 'Unlimited credits' : `${plan.creditsBalance.toLocaleString('en')} of ${plan.monthlyCredits.toLocaleString('en')} credits left`}</b>
+          <b>{plan.isAdmin ? 'Unlimited credits' : <><Ticker value={plan.creditsBalance} /> of {plan.monthlyCredits.toLocaleString('en')} credits left</>}</b>
           {when && !plan.isAdmin && <span>Resets {when}</span>}
         </span>
         {!plan.isAdmin && <span className={`meter${share <= LOW ? ' low' : ''}`}><i style={{ transform: `scaleX(${share})` }} /></span>}
@@ -247,10 +251,10 @@ export function CreditsSheet() {
   const { plan } = useStore();
   const go = useGo();
   const when = resets(plan.creditsResetAt);
-  const line = (name: string, value: string) => <div className="row" key={name}><span className="tx"><b>{name}</b></span><span className="val">{value}</span></div>;
+  const line = (name: string, value: ReactNode) => <div className="row" key={name}><span className="tx"><b>{name}</b></span><span className="val">{value}</span></div>;
   return <>
     <div className="grp">
-      {line('Left this month', plan.isAdmin ? 'Unlimited' : `${plan.creditsBalance.toLocaleString('en')} of ${plan.monthlyCredits.toLocaleString('en')}`)}
+      {line('Left this month', plan.isAdmin ? 'Unlimited' : <><Ticker value={plan.creditsBalance} /> of {plan.monthlyCredits.toLocaleString('en')}</>)}
       {when && !plan.isAdmin && line('Resets', when[0].toUpperCase() + when.slice(1))}
     </div>
     <h3 className="day">What an upgrade costs</h3>

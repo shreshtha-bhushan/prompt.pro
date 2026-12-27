@@ -69,6 +69,7 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .heat{position:absolute;inset:0;z-index:-1;pointer-events:none}
 .heat>div{position:absolute;inset:0;background:url(/star-tall.webp) 50% 50%/100% auto no-repeat}
 .heat.home>div{inset:50% 0 auto auto;width:400px;height:204px;transform:translateY(-50%);mask-image:linear-gradient(to right,transparent 13%,#000 52%);background:url(/star-home.webp) 0 0/400px 204px no-repeat}
+:is(.heat,.heat.home)>.live{inset:0;width:auto;height:auto;transform:none;mask-image:none;background:none}
 .heat::after{content:"";position:absolute;inset:0;background:linear-gradient(to right,#080808f2 0,#080808c4 38%,#08080840 70%,#0808081a),linear-gradient(to bottom,#08080899 0,#0808080d 34%,#08080840 68%,#080808)}
 .hero h1{font-size:28px;line-height:32px;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
 /* compact: for work already under way, and for short panels */
@@ -357,9 +358,10 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .roll,.roll>span[aria-hidden]{display:inline-flex;font-variant-numeric:tabular-nums}
 .roll{position:relative}
 .roll b{font-weight:inherit}
+.roll b::before{content:attr(data-c)}
 .roll i{display:block;height:1lh;overflow:clip;font-style:normal}
 .roll i::before{content:"0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";display:block;white-space:pre;transform:translateY(calc(var(--d)*-1lh));transition:transform .2s var(--out)}
-.rise{display:inline-block;animation:rise .4s var(--out) backwards;animation-delay:calc(var(--n)*60ms)}
+.rise{display:inline-block;animation:rise .3s var(--out) backwards;animation-delay:calc(var(--n)*60ms)}
 @keyframes rise{from{opacity:0;transform:translateY(40%);filter:blur(8px)}}
 .fold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s var(--drawer)}
 .fold.open{grid-template-rows:1fr}

@@ -36,6 +36,7 @@ describe('Library', () => {
     expect(p.box).toBe('Review the code below.');
     expect(p.card('Code reviewer').getByRole('button', { name: 'Inserted' })).toBeInTheDocument();
     expect(p.card('Client newsletter').getByRole('button', { name: 'Insert' })).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(450)); // the button is read first
     await p.user.click(screen.getByRole('button', { name: 'Undo' }));
     await p.c.settle();
     expect(p.box).toBe('hello');

@@ -1,6 +1,7 @@
 // Starts from beUI swipeable-list (beui.dev, MIT), taken 27 December 2026
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { DRAWER, byKeyboard, move, prefersCalm } from '../lib/motion';
+import { sound } from '../lib/sound';
 import { ENDS, isHandover, listen } from './gesture';
 
 type Run = () => unknown;
@@ -116,7 +117,9 @@ export function SwipeRow({ id, left, right, onMenu, children }: Props) {
       if (ms > 0) { g.v = (e.clientX - g.lx) / ms; g.lx = e.clientX; g.lt = e.timeStamp; }
       if (!side(to)) to *= 0.06;
       set(to);
-      row.classList.toggle('armed', Math.abs(to) > row.clientWidth * FAR);
+      const armed = Math.abs(to) > row.clientWidth * FAR;
+      if (armed !== row.classList.contains('armed')) sound.play('tick', armed ? 1.1 : 0.85);
+      row.classList.toggle('armed', armed);
     });
     const drop = (e: PointerEvent) => {
       if (!g || e.pointerId !== g.id || isHandover(e, row)) return;

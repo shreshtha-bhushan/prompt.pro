@@ -11,6 +11,7 @@ import { Menu, useMenu } from '../ui/Menu';
 import { PullToSync } from '../ui/PullToSync';
 import { useSheet } from '../ui/surfaces';
 import { Swap } from '../ui/Swap';
+import { Ticker } from '../ui/Ticker';
 import { SwipeRow } from '../ui/SwipeRow';
 import { Switch } from '../ui/Switch';
 import { useNotes } from './notes';
@@ -68,7 +69,7 @@ function Where({ own }: { own: Block[] }) {
   return <>
     <div className="grp stat">
       <button type="button" className="tx wrap" disabled={!n} aria-label="See what gets added" onClick={() => sheet.open(`What ${name ?? 'the AI'} gets`, <Preview used={used} read={read} />)}>
-        <b>{n} of {count(own.length, 'note')} on{n > 0 && <span className="more"><Icon name="next" size={14} /></span>}</b>
+        <b><Ticker value={n} /> of {count(own.length, 'note')} on{n > 0 && <span className="more"><Icon name="next" size={14} /></span>}</b>
         <small>{page?.notes === 'added' && n > 0 && <span className="yes"><Icon name="ok" size={15} /></span>}{says}</small>
       </button>
       {does && <button type="button" className={`${does === 'Remove' ? 'ghost' : 'cta'} sm`} onClick={run}><Swap text={does} /></button>}

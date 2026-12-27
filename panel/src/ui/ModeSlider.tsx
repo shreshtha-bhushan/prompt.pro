@@ -4,6 +4,7 @@ import type { Mode } from '../lib/chrome';
 import { clamp, count } from '../lib/format';
 import { MODES, MODE_KEYS } from '../lib/modes';
 import { move } from '../lib/motion';
+import { sound } from '../lib/sound';
 import { ENDS, isHandover, listen } from './gesture';
 
 interface Props {
@@ -56,6 +57,7 @@ export function ModeSlider(props: Props) {
       face.current!.textContent = i > lastStop() ? '🔒' : MODES[MODE_KEYS[i]].emoji;
       if (first) return;
       now.current.onShow?.(MODE_KEYS[i]);
+      sound.play('tick', 0.85 + (0.35 * i) / END);
       move(face.current, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], 160);
     };
     const choose = (i: number) => {

@@ -3,13 +3,16 @@ import { SITES, type SiteId } from '../lib/chat';
 import { ask, type Answer, type Upgraded } from '../lib/chrome';
 import { changes } from '../lib/diff';
 import { ago, count } from '../lib/format';
-import { prefersCalm } from '../lib/motion';
+import { move, prefersCalm } from '../lib/motion';
 import { useDelete } from '../lib/remove';
 import { STRATEGIES } from '../lib/settings';
 import { isLimitReached, limitOf, suggestTitle } from '../lib/shared';
+import { sound } from '../lib/sound';
 import { useStore } from '../lib/store';
 import { useInsert } from '../lib/write';
 import { Collapse } from '../ui/Collapse';
+import { flyStar } from '../ui/fly';
+import { stage } from '../ui/stage';
 import { CopyButton } from '../ui/CopyButton';
 import { Icon, Mark } from '../ui/icons';
 import { Menu } from '../ui/Menu';
@@ -103,22 +106,33 @@ function Editor({ text, onText, wait }: { text: string; onText: (text: string) =
     aria-label="Upgraded message, you can edit it" spellCheck={false} onInput={(e) => onText(e.currentTarget.textContent ?? '')} />;
 }
 
-/** The score counts up once, when it is new. */
+const CLIMB_MS = 600;
+/** The score counts up once, when it is new. The animation is only its clock. */
 function Climb({ from, to, run }: { from: number; to: number; run: boolean }) {
-  const [now, setNow] = useState(run && !prefersCalm() ? from : to);
+  const el = useRef<HTMLSpanElement>(null);
+  const [now, setNow] = useState(run ? from : to);
   const start = useRef(now);
   useEffect(() => {
-    if (start.current === to) return setNow(to);
-    const began = performance.now() + 160;
     const base = start.current;
-    let frame = requestAnimationFrame(function step(t) {
-      const k = Math.min(1, Math.max(0, (t - began) / 450));
-      setNow(Math.round(base + (to - base) * (1 - (1 - k) ** 3)));
-      if (k < 1) frame = requestAnimationFrame(step); else start.current = to;
+    if (base === to) return setNow(to);
+    let frame = 0;
+    let clock: Animation | null = null;
+    const end = () => { cancelAnimationFrame(frame); start.current = to; setNow(to); };
+    stage.run('signature', () => {
+      clock = move(el.current, [{ opacity: 1 }, { opacity: 1 }], CLIMB_MS);
+      if (!clock) { end(); return null; }
+      const time = clock;
+      time.finished.then(end, () => {});
+      frame = requestAnimationFrame(function step() {
+        const k = Math.max(0, (Number(time.currentTime ?? 0) / CLIMB_MS - 0.25) / 0.75); // the star goes out first
+        setNow(Math.round(base + (to - base) * (1 - (1 - Math.min(1, k)) ** 3)));
+        frame = requestAnimationFrame(step);
+      });
+      return clock;
     });
-    return () => cancelAnimationFrame(frame);
+    return () => { cancelAnimationFrame(frame); clock?.cancel(); };
   }, [to]);
-  return <><span aria-hidden="true">{now}</span><span className="sr">{to}</span></>;
+  return <><span ref={el} aria-hidden="true">{now}</span><span className="sr">{to}</span></>;
 }
 
 function Used({ notes }: { notes: { title: string; content: string }[] }) {
@@ -159,13 +173,21 @@ export function Result({ item }: { item: Upgraded }) {
   return <ResultView item={item} main={(shown) => <InsertButton text={shown} />} />;
 }
 
+/** Long enough to read the button before the message with Undo comes */
+const READ_MS = 420;
 /** Puts a text in the open chat, and says so. */
 export function InsertButton({ text, className = 'cta', label }: { text: string; className?: string; label?: string }) {
   const { ready, button, insert } = useInsert();
   const [state, setState] = useState<State>('');
+  const send = (from: HTMLElement) => insert(text, async () => {
+    await flyStar(from);
+    setState('ok');
+    sound.play('done');
+    await new Promise((r) => { setTimeout(r, READ_MS); });
+  });
   return (
     <StateButton once className={className} state={state} onSettled={() => setState('')} disabled={!ready} words={{ ok: 'Inserted' }}
-      icon={ready && <span className="go" aria-hidden="true"><Mark size={label ? 15 : 17} /></span>} onClick={() => insert(text, () => setState('ok'))}>
+      icon={ready && <span className="go" aria-hidden="true"><Mark size={label ? 15 : 17} /></span>} onClick={send}>
       {label ?? button}
     </StateButton>
   );

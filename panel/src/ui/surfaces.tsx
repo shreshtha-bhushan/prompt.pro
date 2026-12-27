@@ -3,6 +3,7 @@ import { prefersCalm } from '../lib/motion';
 import { focusBack, keepTabInside } from './focus';
 import { Icon } from './icons';
 import { Sheet } from './Sheet';
+import { stage } from './stage';
 import { useLowToast } from './Toast';
 
 /**
@@ -91,6 +92,7 @@ export function Page({ title, actions, foot, busy, behind, children }: PageProps
     opener.current = focusBack();
     el.current!.focus({ preventScroll: true });
   }, [open]);
+  useLayoutEffect(() => stage.moving(el.current!), [open]);
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); close(); } else keepTabInside(e, el.current!);
   };

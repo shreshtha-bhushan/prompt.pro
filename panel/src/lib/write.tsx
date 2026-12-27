@@ -48,7 +48,7 @@ export function useWrite() {
     }
 
     /** Resolves to what was written, also when the user had to say "anyway" first. Not at all when they keep their message. */
-    async function put(job: Put, done: (written: Written) => void): Promise<void> {
+    async function put(job: Put, done: (written: Written) => void | Promise<void>): Promise<void> {
       const { place, text, expected } = job;
       if (now.current.tabId !== place.tabId || bare(now.current.url) !== place.url) return elsewhere(place, text);
       const answer = await writeToChat({ ...place, text, expected });
@@ -68,7 +68,7 @@ export function useWrite() {
       put,
       undo,
       /** Puts a text in the open chat, in place of what is in its box, or of `over` only. `done` gets the Undo. */
-      async insert(text: string, done: (undo: () => void, site: string) => void, over?: string) {
+      async insert(text: string, done: (undo: () => void, site: string) => void | Promise<void>, over?: string) {
         const { tabId, site, send } = now.current;
         const read = await send<{ text: string; url: string }>('PANEL_READ');
         if (!read.ok || tabId === null) return toast("Couldn't reach the chat. Reload the page and try again.", undefined, 'bad');
@@ -91,9 +91,21 @@ export function useInsert() {
   const toast = useToast();
   const ready = site !== null && state === 'ready';
   const button = ready ? `Insert in ${SITES[site]}` : 'Open a chat to insert';
-  const insert = (text: string, done?: () => void) => write.fill(text, button, (filled) => {
-    void write.insert(filled, (undo, name) => { done?.(); toast(`Inserted in ${name}`, undo); });
-  });
+  /** `done` can say so in the button first. Undo comes when it has. */
+  const busy = useRef(false); // two quick presses are one: the second would undo to the first
+  const insert = (text: string, done?: () => void | Promise<void>) => {
+    if (busy.current) return;
+    write.fill(text, button, (filled) => {
+      const free = () => { busy.current = false; };
+      busy.current = true;
+      void write.insert(filled, async (undo, name) => {
+        busy.current = true; // also after someone was asked first
+        await done?.();
+        free();
+        toast(`Inserted in ${name}`, undo);
+      }).then(free, free);
+    });
+  };
   return { ready, button, insert };
 }
 

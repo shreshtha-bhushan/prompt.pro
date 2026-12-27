@@ -5,6 +5,7 @@ import { GoProvider, useWays } from './lib/go';
 import { followKeyboard } from './lib/motion';
 import { planName } from './lib/plans';
 import { SignInProvider, useSignIn } from './lib/signIn';
+import { sound } from './lib/sound';
 import { StoreProvider, useStore } from './lib/store';
 import { Context } from './screens/Context';
 import { History } from './screens/History';
@@ -47,6 +48,7 @@ function ForAccount() {
     if (was) { setStart(start + 1); setAdded(''); }
   }
   useEffect(followKeyboard, []);
+  useEffect(() => { sound.on = store.sounds; }, [store.sounds]);
   // Without an account nothing is sent
   useEffect(() => {
     if (!id) return;
@@ -56,7 +58,7 @@ function ForAccount() {
   return (
     <div className="pp" key={`${start}.${done}`}>
       <ToastProvider><GoProvider><MenuProvider>
-        {store.loading || store.firstUse.welcomed ? <div className="all" inert={!!view} aria-hidden={!!view || undefined}><SurfacesProvider><Tabs /></SurfacesProvider></div> : null}
+        {store.loading || store.firstUse.welcomed ? <div className="all" inert={!!view} aria-hidden={!!view || undefined}><SurfacesProvider><Tabs under={!!view} /></SurfacesProvider></div> : null}
         <Welcome view={view} />
         {!view && added && <Added what={added} />}
       </MenuProvider></GoProvider></ToastProvider>
@@ -71,7 +73,8 @@ function Added({ what }: { what: string }) {
   return null;
 }
 
-function Tabs() {
+/** `under`: the welcome or a sign-in lies over it. */
+function Tabs({ under }: { under: boolean }) {
   const { project } = useStore();
   const [tab, setTab] = useState<Tab>('home');
   /** A tab is made when it is first opened, and keeps its place after that. */
@@ -103,7 +106,7 @@ function Tabs() {
   }, [day]);
 
   const screens: Record<Tab, ReactNode> = {
-    home: <Home active={tab === 'home' && !covered} />,
+    home: <Home active={tab === 'home' && !covered && !under} />,
     history: <History day={day} everyDay={() => setDay(null)} />,
     library: <Library />,
     context: <Context />

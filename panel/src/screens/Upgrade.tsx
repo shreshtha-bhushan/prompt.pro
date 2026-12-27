@@ -6,9 +6,12 @@ import { useGo, type UpgradeChoices } from '../lib/go';
 import { useLater, useOnline } from '../lib/hooks';
 import { MODES } from '../lib/modes';
 import { planAfter } from '../lib/plans';
+import { sound } from '../lib/sound';
 import { useStore } from '../lib/store';
 import { siteIn, useWrite, type Place } from '../lib/write';
+import { flyStar } from '../ui/fly';
 import { Mark } from '../ui/icons';
+import { Reveal } from '../ui/Reveal';
 import { Star } from '../ui/Star';
 import { StateButton } from '../ui/StateButton';
 import { Status, type State } from '../ui/Status';
@@ -142,6 +145,14 @@ function UpgradePage({ job, begin, drop }: PageProps) {
   const vanished = !stored && !!now && running(now) && !over;
   useEffect(() => { if (vanished) { job.set({ over: true }); page.close(); } }, [vanished, job, page]);
 
+  const waits = !now || running(now);
+  const waited = useRef(false);
+  const done = now?.state === 'done';
+  useEffect(() => {
+    if (waits) waited.current = true;
+    else if (done && waited.current) { waited.current = false; sound.play('done'); }
+  }, [waits, done]);
+
   if (!now || running(now)) return <Waiting choices={choices} upgrade={now} />;
   if (now.state !== 'done' || !now.result) return <Problem job={job} upgrade={now} begin={begin} drop={drop} />;
   return <Fresh job={job} upgrade={now} change={upgrades.find((u) => u.id === changeId)} begin={begin} drop={drop} />;
@@ -158,7 +169,7 @@ function Waiting({ choices, upgrade }: { choices: UpgradeChoices | null; upgrade
   if (notes) facts.push(!notes.length ? 'Without notes' : `With ${notes.length > 2 ? `${notes.length} notes from ${upgrade.projectName || 'General'}` : notes.map((n) => n.title).join(' and ')}`);
   return (
     <Page title="" busy behind={<Star place="upgrade" />}>
-      <p className="say"><span className="sweep" role="status">Upgrading your message</span><span className="fact">{facts[at % facts.length]}</span></p>
+      <p className="say"><span className="sweep" role="status">Upgrading your message</span><span className="fact"><Reveal key={at % facts.length} text={facts[at % facts.length]} /></span></p>
     </Page>
   );
 }
@@ -264,13 +275,20 @@ function Fresh({ job, upgrade, change, begin, drop }: { upgrade: RunningUpgrade;
   }
 
   const place: Place = { tabId: upgrade.tabId, url: upgrade.url ?? '', site: siteIn(upgrade) };
-  const replace = () => write.fill(text, 'Replace message', (filled) => {
+  const away = useRef(false);
+  const replace = (from: HTMLElement) => write.fill(text, 'Replace message', (filled) => {
+    if (away.current) return;
+    away.current = true; // one press writes once
+    let done = false;
     void write.put({
       place, text: filled, expected: messageOf(upgrade), label: 'Replace anyway', why: 'You wrote in the chat after this upgrade started. Replacing removes that.'
-    }, (written) => {
+    }, async (written) => {
+      done = away.current = true;
+      await flyStar(from);
       setState('ok');
+      sound.play('done');
       later(() => { page.close(); toast('Message replaced', write.undo(place, written)); }, REPLACED_MS);
-    });
+    }).finally(() => { away.current = done; });
   });
 
   const ways: Partial<Record<Step, [string, () => void]>> = { plans: ['See plans', () => go.plans()], signIn: ['Sign in', () => { page.close(); go.signIn(); }] };

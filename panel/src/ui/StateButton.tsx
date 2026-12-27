@@ -19,7 +19,7 @@ interface Props {
   after?: ReactNode;
   disabled?: boolean;
   type?: 'button' | 'submit';
-  onClick?: () => void;
+  onClick?: (button: HTMLButtonElement) => void;
   /** With `once`: it is itself again */
   onSettled?: () => void;
 }
@@ -42,7 +42,7 @@ export function StateButton({ state, children, words, once, className = 'cta', i
   const still = state === 'busy' || shown === 'ok';
   return (
     <button type={type} className={className} data-s={shown || undefined} aria-busy={shown === 'busy' || undefined} aria-disabled={still || undefined} disabled={disabled}
-      onClick={(e) => { if (still) e.preventDefault(); else onClick?.(); }}>
+      onClick={(e) => { if (still) e.preventDefault(); else onClick?.(e.currentTarget); }}>
       <span className="slot"><Status state={shown || 'busy'} /></span>
       {!shown && icon}
       <Swap text={(shown && words?.[shown]) || children} />

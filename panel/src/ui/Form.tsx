@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import type { Refusal } from '../lib/chrome';
 import { useLater } from '../lib/hooks';
+import { sound } from '../lib/sound';
 import { StateButton, useAction } from './StateButton';
 
 export const Field = ({ label, ...input }: { label: string } & InputHTMLAttributes<HTMLInputElement>) => (
@@ -36,6 +37,7 @@ export function Form({ button, save, onSaved, focus, note, after, children }: Pr
       setProblem(refused.code === 'OFFLINE' ? "Couldn't save. Check your connection. Your text is still here." : refused.message || "Couldn't save. Your text is still here.");
       return false;
     }
+    sound.play('done');
     later(onSaved, 480); // long enough to read "Saved"
   });
   return (

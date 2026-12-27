@@ -1,5 +1,6 @@
 // Starts from beUI pull-to-refresh (beui.dev, MIT), taken 27 December 2026
 import { useLayoutEffect, useRef } from 'react';
+import { sound } from '../lib/sound';
 import { ENDS, isHandover, listen } from './gesture';
 import { Mark } from './icons';
 import { Status } from './Status';
@@ -33,6 +34,7 @@ export function PullToSync({ enabled, run }: { enabled: boolean; run: () => Prom
 
     const set = (d: number) => {
       y = 120 * (1 - Math.exp(-Math.max(0, d) / 120));
+      if (y >= MARK && !box.classList.contains('ready')) sound.play('tick');
       box.classList.toggle('ready', y >= MARK);
       pane.style.setProperty('--y', `${y}px`);
       pane.style.setProperty('--p', String(Math.min(1, y / MARK)));

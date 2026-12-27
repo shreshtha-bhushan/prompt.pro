@@ -26,7 +26,7 @@ beforeEach(() => { vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true); }
 describe('Home: every state', () => {
   it('greets by first name and says where it is ready', async () => {
     await open();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Good (morning|afternoon|evening), ?Asha\.$/);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleName(/^Good (morning|afternoon|evening), ?Asha\.$/);
     expect(screen.getByText('Ready in ChatGPT')).toBeInTheDocument();
   });
 

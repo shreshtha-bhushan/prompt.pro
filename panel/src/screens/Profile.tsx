@@ -4,6 +4,7 @@ import { ago, initials, listCounts, midnight } from '../lib/format';
 import { useGo } from '../lib/go';
 import { PLANS, planName } from '../lib/plans';
 import { saveSettings } from '../lib/settings';
+import { sound } from '../lib/sound';
 import { useStore } from '../lib/store';
 import { Activity } from '../ui/Activity';
 import { Icon } from '../ui/icons';
@@ -57,7 +58,7 @@ export function Profile() {
       <div className="grp">
         <Preference name="siteMemory" label="Remember each site" note="Keeps a separate strategy and tone for each AI site." />
         <Preference name="showScoreBadge" label="Score badge" note="Shows the prompt score beside the message box." />
-        <SwitchRow label="Sounds" note="Quiet ticks in this panel when you slide, switch and finish." checked={sounds} onChange={(on) => keep({ panelSounds: on })} />
+        <SwitchRow label="Sounds" note="Quiet ticks in this panel when you slide, switch and finish." checked={sounds} onChange={(on) => { sound.on = on; keep({ panelSounds: on }); }} />
       </div>
       <h2 className="lab">Privacy</h2>
       <div className="grp">
