@@ -1,5 +1,5 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
-import { clerkAuthorizedParties } from '@/lib/clerk-env'
+import { bearerAuthorizedParties } from '@/lib/clerk-env'
 
 // Public routes that don't require authentication
 const isPublicRoute = createRouteMatcher([
@@ -33,7 +33,7 @@ export const proxy = clerkMiddleware(async (auth, req) => {
     // For UI routes, protect() triggers a server-side redirect to /login — no flicker
     await auth.protect()
   }
-}, { authorizedParties: clerkAuthorizedParties() })
+}, (req) => ({ authorizedParties: bearerAuthorizedParties(req.headers.get('authorization')) }))
 
 export default proxy
 

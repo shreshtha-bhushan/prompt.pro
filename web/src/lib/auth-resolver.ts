@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { auth, verifyToken } from "@clerk/nextjs/server";
-import { clerkAuthorizedParties } from "@/lib/clerk-env";
+import { tokenAuthorizedParties } from "@/lib/clerk-env";
 
 /**
  * Resolves the authenticated Clerk userId across:
@@ -34,7 +34,7 @@ export async function resolveAuthUserId(request: NextRequest): Promise<string | 
         try {
           const verified = await verifyToken(rawToken, {
             secretKey,
-            authorizedParties: clerkAuthorizedParties(),
+            authorizedParties: tokenAuthorizedParties(rawToken),
           });
           if (verified?.sub && typeof verified.sub === "string" && verified.sub.startsWith("user_")) {
             return verified.sub;
