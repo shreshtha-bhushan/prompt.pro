@@ -248,6 +248,25 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true }, { headers: corsHeaders });
     }
 
+    if (actionData.action === "deleteHistory") {
+      const ids = new Set(actionData.id ? [actionData.id] : []);
+      if (actionData.text) {
+        // Compared here: as a filter, a long prompt would not fit in the request's address
+        const { data: logs, error } = await supabase
+          .from("optimization_logs")
+          .select("id, upgraded_prompt")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }); // at most 1,000 rows come back
+        if (error) throw error;
+        for (const log of logs || []) if (log.upgraded_prompt === actionData.text) ids.add(log.id);
+      }
+      if (ids.size > 0) {
+        const { error } = await supabase.from("optimization_logs").delete().eq("user_id", userId).in("id", [...ids]);
+        if (error) throw error;
+      }
+      return NextResponse.json({ success: true }, { headers: corsHeaders });
+    }
+
     if (actionData.action === "saveLibrary") {
       const { error } = await supabase.from("snippets").insert({
         user_id: userId,

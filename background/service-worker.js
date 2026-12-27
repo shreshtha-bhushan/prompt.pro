@@ -868,6 +868,11 @@ const PromptDatabase = {
     return updatePrompts(forAccount, (db) => { db.library = db.library.filter((e) => !ids.includes(e.id)); });
   },
 
+  /** By its words, as the account does: a merge may have changed its id. */
+  deleteHistoryEntries({ text, forAccount }) {
+    return updatePrompts(forAccount, (db) => { db.history = db.history.filter((h) => h.text !== text); });
+  },
+
   clearHistory() {
     return this.update((db) => { db.history = []; });
   },
@@ -2334,6 +2339,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'SAVE_LIBRARY_ENTRY') {
     PromptDatabase.saveToLibrary(message.payload || {})
+      .then(sendResponse)
+      .catch((e) => sendResponse({ error: e.message }));
+    return true;
+  }
+
+  if (message.type === 'DELETE_HISTORY_ENTRIES') {
+    PromptDatabase.deleteHistoryEntries(message.payload)
       .then(sendResponse)
       .catch((e) => sendResponse({ error: e.message }));
     return true;

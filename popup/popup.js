@@ -427,11 +427,11 @@
 
   let mergeInFlight = null;
 
-  let libraryDelete = Promise.resolve();
+  let lastDelete = Promise.resolve();
 
   /** One merge at a time: two would each add the same local items to the cloud. */
   function mergeCloudAndLocal() {
-    mergeInFlight ??= libraryDelete.then(async () => {
+    mergeInFlight ??= lastDelete.then(async () => {
       let account;
       do { // again when another account signed in meanwhile
         account = authSession?.user?.id;
@@ -533,11 +533,13 @@
   }
 
   // ═══════════════════════════════════════════════════════════════
-  // DELETING A SAVED PROMPT
+  // DELETING A SAVED PROMPT OR A HISTORY ITEM
   // ═══════════════════════════════════════════════════════════════
 
   const promptKey = (item) => `${item.title}||${item.text}`;
-  const deletingPrompts = new Set(); // kept here because a merge redraws the list
+  const isAccountId = (id) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+  // Kept here because a merge redraws the lists
+  const deleting = { library: new Set(), history: new Set() }; // prompts by promptKey, history by its text
 
   /** The ids `account` no longer has, or null when it could not be reached, refused or is not signed in now. */
   async function deleteFromAccount(item, account) {
@@ -545,7 +547,7 @@
     if (!data?.success) return null;
     // By its words too: the popup may hold a local id, or one that is now a context note's
     const ids = new Set((data.library || []).filter((l) => promptKey(l) === promptKey(item)).map((l) => l.id));
-    if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.id)) ids.add(item.id);
+    if (isAccountId(item.id)) ids.add(item.id);
     for (const id of ids) {
       if ((await cloudWrite('deleteLibrary', { id }, account))?.success !== true) return null;
     }
@@ -556,27 +558,44 @@
   const currentAccount = () => (authSession?.token && authSession.user?.id) || null;
 
   /**
-   * The account goes first: a prompt removed only here would come back with the next merge.
-   * `account` clicked Delete. If it is no longer the one signed in when our turn comes, the deletion fails.
+   * Runs `remove` when its turn comes, and says how it went. `remove` must do the account first: an
+   * item removed only here would come back with the next merge. It returns false when it failed, also
+   * because the account that clicked Delete is no longer the one signed in.
    */
-  function deleteSavedPrompt(item, account) {
-    deletingPrompts.add(promptKey(item));
-    renderTabContent('library');
-    // A merge in progress has read the account already and would put the prompt back
-    const run = Promise.allSettled([mergeInFlight, libraryDelete]).then(async () => {
-      const ids = account ? await deleteFromAccount(item, account) : [];
-      // The merge may have replaced the local id with the account's
-      if (!ids || !(await removeLocally('DELETE_LIBRARY_ENTRIES', { ids: [item.id, ...ids], forAccount: account }))) {
+  function deleteItem(tab, key, remove) {
+    deleting[tab].add(key);
+    renderTabContent(tab);
+    // A merge in progress has read the account already and would put the item back
+    const run = Promise.allSettled([mergeInFlight, lastDelete]).then(async () => {
+      if (!(await remove())) {
         showPopupToast(authExpired ? "Couldn't delete. Sign in again and try again." : "Couldn't delete. Check your connection and try again.", 'error');
         return;
       }
       showPopupToast('Prompt Deleted', 'info');
     }).finally(() => {
-      deletingPrompts.delete(promptKey(item));
-      renderTabContent('library');
+      deleting[tab].delete(key);
+      renderTabContent(tab);
     });
-    libraryDelete = run.catch(() => {});
+    lastDelete = run.catch(() => {});
     return run;
+  }
+
+  /** `account` is the one that clicked Delete. */
+  function deleteSavedPrompt(item, account) {
+    return deleteItem('library', promptKey(item), async () => {
+      const ids = account ? await deleteFromAccount(item, account) : [];
+      // The merge may have replaced the local id with the account's
+      return ids && removeLocally('DELETE_LIBRARY_ENTRIES', { ids: [item.id, ...ids], forAccount: account });
+    });
+  }
+
+  function deleteHistoryItem(item, account) {
+    return deleteItem('history', item.text, async () => {
+      // By its words too: the popup may hold a local id
+      const named = { ...(isAccountId(item.id) ? { id: item.id } : {}), text: item.text };
+      if (account && (await cloudWrite('deleteHistory', named, account))?.success !== true) return false;
+      return removeLocally('DELETE_HISTORY_ENTRIES', { text: item.text, forAccount: account });
+    });
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -601,7 +620,7 @@
     // ── Step 1: Flush all local data to Supabase BEFORE clearing ──
     // This ensures the user's data is safely stored and restored on next sign-in.
     updateSyncStatus('syncing', 'Saving your data…');
-    await libraryDelete; // without the session it would remove only the copy on this device
+    await lastDelete; // without the session it would remove only the copy on this device
     const savedAll = await Promise.all([
       flushLocalToCloud().catch(() => false),
       sendBackground('CONTEXT_FLUSH').then((res) => res.ok, () => false)
@@ -1676,7 +1695,7 @@
 
     if (tabId === 'history' && historyContent) {
       historyContent.innerHTML = '';
-      const history = promptDb.history || [];
+      const history = (promptDb.history || []).filter((h) => !deleting.history.has(h.text));
       if (history.length === 0) {
         historyContent.innerHTML = `
           <div class="popup__empty-state">
@@ -1698,7 +1717,8 @@
         return;
       }
 
-      function openDetailDrawer({ badgeText, timeText, originalText, upgradedText, historyIndex, historyItem }) {
+      function openDetailDrawer({ badgeText, timeText, originalText, upgradedText, historyItem }) {
+        const account = currentAccount(); // whose item this is: it may change while the drawer is open
         const drawerRoot = document.getElementById('detail-drawer-root');
         const badgeEl = document.getElementById('detail-drawer-badge');
         const timeEl = document.getElementById('detail-drawer-time');
@@ -1883,16 +1903,8 @@
           } else {
             // Second click: delete item
             disarmDelete();
-            if (typeof historyIndex === 'number' && promptDb.history) {
-              promptDb.history.splice(historyIndex, 1);
-              saveHistoryAndLibrary(promptDb.history).catch(() => {});
-              if (isAuthenticated() && historyItem && historyItem.id) {
-                cloudWrite('deleteHistory', { id: historyItem.id }).catch(() => {});
-              }
-            }
             closeDrawer();
-            renderTabContent('history');
-            showPopupToast('Prompt Deleted', 'info');
+            deleteHistoryItem(historyItem, account).catch((err) => console.warn('[PromptPro]', err));
           }
         });
         deleteWrap.appendChild(deleteBtn);
@@ -1915,7 +1927,7 @@
       }
 
       const historyFrag = document.createDocumentFragment();
-      history.slice(0, 15).forEach((item, index) => {
+      history.slice(0, 15).forEach((item) => {
         const el = document.createElement('div');
         el.className = 'popup__history-row';
 
@@ -1989,7 +2001,6 @@
             timeText: timeStr,
             originalText: originalText,
             upgradedText: upgradedText,
-            historyIndex: index,
             historyItem: item
           });
         });
@@ -2091,7 +2102,7 @@
         delBtn.className = 'popup__context-del-btn';
         delBtn.textContent = '✕';
         delBtn.title = 'Delete saved prompt';
-        if (deletingPrompts.has(promptKey(item))) {
+        if (deleting.library.has(promptKey(item))) {
           delBtn.disabled = true;
           delBtn.textContent = 'Deleting…';
         }

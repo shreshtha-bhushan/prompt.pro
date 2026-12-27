@@ -138,6 +138,15 @@ export const clearHistorySchema = z.object({
   action: z.literal("clearHistory"),
 });
 
+/** Older extensions send only the id. The words find copies the device knows under another id. */
+export const deleteHistorySchema = z
+  .object({
+    action: z.literal("deleteHistory"),
+    id: z.string().uuid("id must be a history item's id").optional(),
+    text: z.string().min(1).max(MAX_PROMPT_LENGTH * 10).optional(), // an upgrade can be longer than a prompt
+  })
+  .refine((item) => item.id || item.text, { message: "id or text is required" });
+
 export const toggleContextSchema = z.object({
   action: z.literal("toggleContext"),
   id: z.string().optional(),
@@ -150,6 +159,7 @@ export const syncActionSchema = z.discriminatedUnion("action", [
   addContextSchema,
   deleteContextSchema,
   clearHistorySchema,
+  deleteHistorySchema,
   toggleContextSchema,
 ]);
 
