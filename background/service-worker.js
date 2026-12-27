@@ -864,8 +864,8 @@ const PromptDatabase = {
     });
   },
 
-  deleteLibraryEntry(id) {
-    return this.update((db) => { db.library = (db.library || []).filter((e) => e.id !== id); });
+  deleteLibraryEntries({ ids, forAccount }) {
+    return updatePrompts(forAccount, (db) => { db.library = db.library.filter((e) => !ids.includes(e.id)); });
   },
 
   clearHistory() {
@@ -2339,10 +2339,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message.type === 'DELETE_LIBRARY_ENTRY') {
-    const { id } = message.payload || {};
-    PromptDatabase.deleteLibraryEntry(id)
-      .then((db) => sendResponse({ ok: true, promptDb: db }))
+  if (message.type === 'DELETE_LIBRARY_ENTRIES') {
+    PromptDatabase.deleteLibraryEntries(message.payload)
+      .then(sendResponse)
       .catch((e) => sendResponse({ error: e.message }));
     return true;
   }

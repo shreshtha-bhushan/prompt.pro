@@ -418,6 +418,13 @@
     mergeDb(res.promptDb);
   }
 
+  /** False when another account is signed in by now. */
+  async function removeLocally(type, payload) {
+    const res = await sendBackground(type, payload);
+    mergeDb(res.promptDb);
+    return res.ok;
+  }
+
   let mergeInFlight = null;
 
   let libraryDelete = Promise.resolve();
@@ -532,36 +539,37 @@
   const promptKey = (item) => `${item.title}||${item.text}`;
   const deletingPrompts = new Set(); // kept here because a merge redraws the list
 
-  /** The ids the account no longer has, or null when it could not be reached or refused. */
-  async function deleteFromAccount(item) {
-    const data = await fetchCloudData();
+  /** The ids `account` no longer has, or null when it could not be reached, refused or is not signed in now. */
+  async function deleteFromAccount(item, account) {
+    const data = await fetchCloudData(account);
     if (!data?.success) return null;
     // By its words too: the popup may hold a local id, or one that is now a context note's
     const ids = new Set((data.library || []).filter((l) => promptKey(l) === promptKey(item)).map((l) => l.id));
     if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.id)) ids.add(item.id);
     for (const id of ids) {
-      if ((await cloudWrite('deleteLibrary', { id }))?.success !== true) return null;
+      if ((await cloudWrite('deleteLibrary', { id }, account))?.success !== true) return null;
     }
     return [...ids];
   }
 
-  /** The account goes first: a prompt removed only here would come back with the next merge. */
-  function deleteSavedPrompt(item) {
-    // An expired session still has an account behind it. Signed out has none. Read now: a session
-    // that ends while we wait must fail the deletion, not leave it on the device only.
-    const signedIn = !!authSession?.token;
+  /** Whose items the popup shows now. An expired session still has an account behind it, signed out has none (null). */
+  const currentAccount = () => (authSession?.token && authSession.user?.id) || null;
+
+  /**
+   * The account goes first: a prompt removed only here would come back with the next merge.
+   * `account` clicked Delete. If it is no longer the one signed in when our turn comes, the deletion fails.
+   */
+  function deleteSavedPrompt(item, account) {
     deletingPrompts.add(promptKey(item));
     renderTabContent('library');
     // A merge in progress has read the account already and would put the prompt back
     const run = Promise.allSettled([mergeInFlight, libraryDelete]).then(async () => {
-      const ids = signedIn ? await deleteFromAccount(item) : [];
-      if (!ids) {
+      const ids = account ? await deleteFromAccount(item, account) : [];
+      // The merge may have replaced the local id with the account's
+      if (!ids || !(await removeLocally('DELETE_LIBRARY_ENTRIES', { ids: [item.id, ...ids], forAccount: account }))) {
         showPopupToast(authExpired ? "Couldn't delete. Sign in again and try again." : "Couldn't delete. Check your connection and try again.", 'error');
         return;
       }
-      // The merge may have replaced the local id with the account's
-      const library = (promptDb.library || []).filter((l) => l.id !== item.id && !ids.includes(l.id));
-      await saveHistoryAndLibrary(undefined, library);
       showPopupToast('Prompt Deleted', 'info');
     }).finally(() => {
       deletingPrompts.delete(promptKey(item));
@@ -2089,6 +2097,7 @@
         }
         delBtn.addEventListener('click', async (e) => {
           e.stopPropagation();
+          const account = currentAccount(); // it may change while we ask
           const ok = await showConfirmDrawer({
             title: 'Delete saved prompt?',
             description: 'This will remove the prompt from your library.',
@@ -2098,7 +2107,7 @@
           });
           if (!ok) return;
           try {
-            await deleteSavedPrompt(item);
+            await deleteSavedPrompt(item, account);
           } catch (err) {
             console.warn('[PromptPro]', err);
           }

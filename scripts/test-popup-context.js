@@ -93,9 +93,10 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
     saved: () => worker.store.promptDb.library.map((l) => l.title),
     history: () => worker.store.promptDb.history.map((h) => h.text),
     prompts: () => page.getByTitle('Delete saved prompt').evaluateAll((buttons) => buttons.map((b) => b.closest('#library-content > *').querySelector('[class*=title]')?.textContent)),
-    deletePrompt: async () => {
+    /** `before` runs while the popup asks "Delete saved prompt?" */
+    deletePrompt: async (before = () => {}) => {
       await page.locator('.bottom-nav__item[data-tab="library"]').click();
-      await page.getByTitle('Delete saved prompt').first().click();
+      await page.getByTitle('Delete saved prompt').first().click(); await before();
       await page.locator('.confirm-drawer--open #confirm-drawer-ok').click(); await page.waitForTimeout(500);
     },
     rows: () => page.locator('#context-list .popup__context-title').allTextContents(),
@@ -205,6 +206,23 @@ const tests = {
     p.release(); await p.page.waitForTimeout(800);
     assert.match(await p.text('.popup-toast'), /Couldn't delete/);
     assert.strictEqual(p.sync.library.length, 1);
+  }],
+  'a deletion that waits while another account signs in is not made in that account': [{ ...local(), library: [inAccount], holdMerge: true }, async (p) => {
+    await p.deletePrompt();
+    await dashboardSignIn(p.worker, 'user_2'); await p.page.waitForTimeout(300); // it has the same prompt
+    p.release(); await p.page.waitForTimeout(1200);
+    assert.deepStrictEqual(deletions(p), []);
+    await kept(p);
+  }],
+  'nor is one confirmed after the account changed': [{ ...empty, library: [inAccount] }, async (p) => {
+    await p.deletePrompt(async () => { await dashboardSignIn(p.worker, 'user_2'); await p.page.waitForTimeout(500); });
+    assert.deepStrictEqual(deletions(p), []);
+    await kept(p);
+  }],
+  'nor one asked for signed out': [{ ...local(), signedIn: false, library: [inAccount] }, async (p) => {
+    await p.deletePrompt(async () => { await dashboardSignIn(p.worker, 'user_2'); await p.page.waitForTimeout(500); });
+    assert.deepStrictEqual(deletions(p), []);
+    await kept(p);
   }],
   'a prompt saved in a chat never reaches the next account, though the popup was never opened': [{ store: { ...empty.store, lastUserId: undefined }, before: async (w) => {
     await saveInChat(w, 'Private'); await dashboardSignOut(w); await dashboardSignIn(w, 'user_2');
@@ -382,17 +400,18 @@ const tests = {
 
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chrome', args: ['--no-sandbox'] });
-  const queue = Object.entries(tests).filter(([name]) => name.includes(process.argv[2] || '')); const results = [];
+  const print = ([name, error]) => console.log(error ? `FAIL  ${name}\n      ${error.split('\n').slice(0, 10).join('\n      ')}` : `PASS  ${name}`);
+  const queue = Object.entries(tests).filter(([name]) => new RegExp(process.argv[2] || '').test(name)); const results = [];
   await Promise.all(Array.from({ length: 5 }, async () => {
     for (let next; (next = queue.shift());) {
       const [name, [options, run]] = next; let p;
       try { p = await openPopup(browser, options); await run(p); assert.deepStrictEqual(p.errors, []); results.push([name]); }
       catch (e) { results.push([name, e.message]); }
       finally { await p?.close(); }
+      print(results.at(-1));
     }
   }));
   await browser.close();
-  for (const [name, error] of results) console.log(error ? `FAIL  ${name}\n      ${error.split('\n').slice(0, 10).join('\n      ')}` : `PASS  ${name}`);
   const failed = results.filter(([, e]) => e).length;
   console.log(`${results.length - failed} passed, ${failed} failed`);
   process.exitCode = failed ? 1 : 0;
