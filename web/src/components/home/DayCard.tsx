@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { ArrowRight, Clock } from "lucide-react"
+import { DashboardLink } from "@/components/shared/DashboardLink"
 import { ScorePill } from "@/components/shared/ScorePill"
 import { ModelIcon } from "@/components/shared/ModelIcon"
 
@@ -47,13 +48,13 @@ export function DayCard({ items }: { items: UpgradeItem[] }) {
               Recent Activity Timeline
             </h3>
           </div>
-          <a
+          <DashboardLink
             href="/dashboard/history"
             className="inline-flex items-center gap-1 text-[12px] text-white/50 hover:text-white transition-colors"
           >
             <span>View Full History</span>
             <ArrowRight className="w-3.5 h-3.5" />
-          </a>
+          </DashboardLink>
         </div>
 
         {/* Activity Timeline List */}

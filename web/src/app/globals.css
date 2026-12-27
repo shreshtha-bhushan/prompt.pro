@@ -356,3 +356,14 @@ textarea:focus {
   font-size: 12px !important;
 }
 
+/* ── Page entrance ───────────────────────────────────────────
+   No fill mode: an animation that stays applied after it ends would
+   make fixed elements inside the page position themselves against it. */
+@keyframes pageEnter {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes pageEnterSlow {
+  from { opacity: 0; transform: translateY(8px); }
+}
+.page-enter      { animation: pageEnter 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+.page-enter-slow { animation: pageEnterSlow 0.3s cubic-bezier(0.25, 0.1, 0.25, 1); }

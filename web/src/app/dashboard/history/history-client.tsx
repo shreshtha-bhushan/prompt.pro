@@ -1,8 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { useState, useEffect, useCallback, useMemo } from "react"
+import { useState, useEffect, useMemo } from "react"
 import { createClerkSupabaseClient } from "@/lib/supabase/client"
+import { takeServerAnswer } from "@/lib/server-answer"
+import { HISTORY_LIMIT, HISTORY_PAGE_SIZE, type FirstHistoryRows } from "@/lib/history-rows"
 import {
   Clock,
   Copy,
@@ -30,6 +32,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
+import { DashboardLink } from "@/components/shared/DashboardLink"
 import { PromptSparkleIcon } from "@/components/shared/PromptSparkleIcon"
 import { ScorePill } from "@/components/shared/ScorePill"
 import { ModelIcon } from "@/components/shared/ModelIcon"
@@ -239,9 +242,11 @@ function getDayGroupLabel(dateStr: string): string {
 export function HistoryClient({
   userId,
   clerkToken,
+  firstRows,
 }: {
   userId: string
   clerkToken: string | null
+  firstRows: Promise<FirstHistoryRows | null>
 }) {
   const supabase = useMemo(
     () => createClerkSupabaseClient(clerkToken),
@@ -250,6 +255,8 @@ export function HistoryClient({
 
   const [logs, setLogs] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  // How many rows there are while `logs` holds only the first ones; null once it holds them all
+  const [pendingTotal, setPendingTotal] = useState<number | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [siteFilter, setSiteFilter] = useState("all")
   const [strategyFilter, setStrategyFilter] = useState("all")
@@ -261,30 +268,52 @@ export function HistoryClient({
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set())
   const [armedDeleteId, setArmedDeleteId] = useState<string | null>(null)
   const deleteTimerRef = React.useRef<NodeJS.Timeout | null>(null)
-  const ITEMS_PER_PAGE = 15
+  const ITEMS_PER_PAGE = HISTORY_PAGE_SIZE
 
   useEffect(() => {
     setCurrentPage(1)
   }, [searchQuery, siteFilter, strategyFilter, dateFilter, sortFilter])
 
-  const fetchLogs = useCallback(async () => {
+  // Rows removed while the full list is on its way, which may still contain them
+  const removedRef = React.useRef<{ all: boolean; ids: Set<string> }>({ all: false, ids: new Set() })
+
+  // The first rows show as soon as they arrive. The full list, which search, filters,
+  // sorting and later pages need, replaces them.
+  useEffect(() => {
+    let stale = false
+    let hasAll = false
+    removedRef.current = { all: false, ids: new Set() }
     setLoading(true)
-    const { data, error } = await supabase
+    setPendingTotal(null)
+
+    takeServerAnswer(firstRows).then((first) => {
+      if (stale || hasAll || !first) return
+      setLogs(first.rows)
+      setPendingTotal(first.total)
+      setLoading(false)
+    })
+
+    supabase
       .from("optimization_logs")
       .select("*")
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
-      .limit(1000)
+      .limit(HISTORY_LIMIT)
+      .then(({ data, error }) => {
+        if (stale) return
+        hasAll = true
+        const removed = removedRef.current
+        if (!error && data) {
+          setLogs(removed.all ? [] : data.filter((item) => !removed.ids.has(item.id)))
+        }
+        setPendingTotal(null)
+        setLoading(false)
+      })
 
-    if (!error && data) {
-      setLogs(data)
+    return () => {
+      stale = true
     }
-    setLoading(false)
-  }, [supabase, userId])
-
-  useEffect(() => {
-    fetchLogs()
-  }, [fetchLogs])
+  }, [supabase, userId, firstRows])
 
   const handleDelete = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation()
@@ -295,7 +324,9 @@ export function HistoryClient({
       .eq("user_id", userId)
 
     if (!error) {
+      removedRef.current.ids.add(id)
       setLogs((prev) => prev.filter((item) => item.id !== id))
+      setPendingTotal((prev) => (prev === null ? null : prev - 1))
       if (selectedLog?.id === id) {
         setSelectedLog(null)
       }
@@ -310,7 +341,9 @@ export function HistoryClient({
       .eq("user_id", userId)
 
     if (!error) {
+      removedRef.current.all = true
       setLogs([])
+      setPendingTotal(null)
       setSelectedLog(null)
     }
   }
@@ -392,11 +425,22 @@ export function HistoryClient({
     return result
   }, [logs, siteFilter, strategyFilter, dateFilter, searchQuery, sortFilter])
 
-  const totalPages = Math.max(1, Math.ceil(filteredLogs.length / ITEMS_PER_PAGE))
+  // Anything but the first page of the unfiltered, newest-first list needs all rows
+  const needsAll =
+    currentPage > 1 ||
+    siteFilter !== "all" ||
+    strategyFilter !== "all" ||
+    dateFilter !== "all" ||
+    searchQuery.trim() !== "" ||
+    sortFilter !== "newest"
+  const waiting = loading || (pendingTotal !== null && needsAll)
+
+  const resultCount = pendingTotal ?? filteredLogs.length
+  const totalPages = Math.max(1, Math.ceil(resultCount / ITEMS_PER_PAGE))
   const paginatedLogs = useMemo(() => {
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE
     return filteredLogs.slice(startIndex, startIndex + ITEMS_PER_PAGE)
-  }, [filteredLogs, currentPage])
+  }, [filteredLogs, currentPage, ITEMS_PER_PAGE])
 
   // Group logs by timeline day
   const groupedLogs = useMemo(() => {
@@ -651,7 +695,7 @@ export function HistoryClient({
         </div>
       </div>
 
-      {loading ? (
+      {waiting ? (
         <HistorySkeleton />
       ) : groupedLogs.length === 0 ? (
         /* Apple-Grade Empty State */
@@ -665,13 +709,13 @@ export function HistoryClient({
           <p className="text-[14px] text-white/50 mb-6">
             Improve your first prompt in ChatGPT, Claude, Gemini, or Grok to begin tracking your upgrade timeline.
           </p>
-          <a
+          <DashboardLink
             href="/dashboard/optimization"
             className="inline-flex items-center gap-2 h-[38px] px-5 rounded-xl bg-white text-[#111111] text-[13px] font-semibold hover:bg-white/90 transition-all"
           >
             <PromptSparkleIcon size={14} className="text-[#111111]" />
             <span>Improve First Prompt</span>
-          </a>
+          </DashboardLink>
         </div>
       ) : (
         /* Chronological Timeline View */
@@ -782,11 +826,11 @@ export function HistoryClient({
       )}
 
       {/* Pagination Footer */}
-      {filteredLogs.length > 0 && (
+      {filteredLogs.length > 0 && !(pendingTotal !== null && needsAll) && (
         <div className="flex items-center justify-between pt-6 mt-8 border-t border-white/[0.06] flex-wrap gap-4">
           <span className="text-[12px] font-mono text-white/40">
-            Showing {filteredLogs.length === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1}–
-            {Math.min(currentPage * ITEMS_PER_PAGE, filteredLogs.length)} of {filteredLogs.length} prompts
+            Showing {resultCount === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1}–
+            {Math.min(currentPage * ITEMS_PER_PAGE, resultCount)} of {resultCount} prompts
           </span>
           <div className="flex items-center gap-2">
             <button

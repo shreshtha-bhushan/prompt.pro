@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useState, useEffect, useCallback, useMemo } from "react"
+import { takeServerAnswer } from "@/lib/server-answer"
 import { useAuth } from "@clerk/nextjs"
 import { createFreshTokenClient } from "@/lib/supabase/client"
 import { countProjectBlocks, filterNotes, isContextNote, saveErrorMessage, sourceLabel, type Note, type Project } from "@/lib/library-notes"
@@ -57,13 +58,20 @@ type NoteForm = { id?: string; title: string; content: string; type: string; pro
 export function LibraryClient({
   userId,
   clerkToken,
+  initialLibrary,
 }: {
   userId: string
   clerkToken: string | null
+  initialLibrary: Promise<{ notes: Note[]; projects: Project[] } | null>
 }) {
   const { getToken } = useAuth()
   const supabase = useMemo(
-    () => createFreshTokenClient(async () => (await getToken({ template: "supabase" })) ?? clerkToken),
+    () =>
+      createFreshTokenClient(async () => {
+        // The client asks for a token as soon as it is made, also while the server renders the page, where Clerk's getToken throws
+        if (typeof window === "undefined") return clerkToken
+        return (await getToken({ template: "supabase" })) ?? clerkToken
+      }),
     [getToken, clerkToken]
   )
 
@@ -84,15 +92,22 @@ export function LibraryClient({
 
   const fetchAll = useCallback(async () => {
     setLoading(true)
-    const [notes, projectList] = await Promise.all([
-      supabase.from("snippets").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
-      supabase.from("projects").select("id, name").eq("user_id", userId).order("created_at"),
-    ])
-    setSnippets(notes.data ?? [])
-    setProjects(projectList.data ?? [])
-    setLoadFailed(!!(notes.error || projectList.error))
+    const fromServer = await takeServerAnswer(initialLibrary)
+    if (fromServer) {
+      setSnippets(fromServer.notes)
+      setProjects(fromServer.projects)
+      setLoadFailed(false)
+    } else {
+      const [notes, projectList] = await Promise.all([
+        supabase.from("snippets").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
+        supabase.from("projects").select("id, name").eq("user_id", userId).order("created_at"),
+      ])
+      setSnippets(notes.data ?? [])
+      setProjects(projectList.data ?? [])
+      setLoadFailed(!!(notes.error || projectList.error))
+    }
     setLoading(false)
-  }, [supabase, userId])
+  }, [supabase, userId, initialLibrary])
 
   useEffect(() => {
     fetchAll()

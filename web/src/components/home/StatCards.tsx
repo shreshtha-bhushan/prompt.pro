@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { ArrowUpRight, Clock, BookOpen, TrendingUp } from "lucide-react"
+import { DashboardLink } from "@/components/shared/DashboardLink"
 import { PromptProIcon } from "@/components/shared/PromptProIcon"
 
 interface StatCardsProps {
@@ -65,13 +66,13 @@ export function StatCards({
           </span>
           <span className="text-[13px] text-white/50">Saved</span>
         </div>
-        <a
+        <DashboardLink
           href="/dashboard/library"
           className="inline-flex items-center gap-1 text-[13px] text-white/70 hover:text-white transition-colors truncate relative z-10"
         >
           <span>Reusable context &amp; templates</span>
           <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-        </a>
+        </DashboardLink>
       </div>
 
       {/* Card 3: Average Prompt Quality Score */}

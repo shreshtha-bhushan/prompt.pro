@@ -1,15 +1,21 @@
 import { createClient } from "@/lib/supabase/server"
-import { auth, currentUser } from "@clerk/nextjs/server"
+import { getCurrentUser } from "@/lib/current-user"
+import { auth } from "@clerk/nextjs/server"
 import { redirect } from "next/navigation"
+import { DashboardLink } from "@/components/shared/DashboardLink"
 import { DayCard } from "@/components/home/DayCard"
 import { StatCards } from "@/components/home/StatCards"
 import { ContributionGrid } from "@/components/home/ContributionGrid"
 import { EmptyState } from "@/components/home/EmptyState"
 import { PageTransition } from "@/components/shared/PageTransition"
 import { WorkspaceHero } from "@/components/home/WorkspaceHero"
+import { greetingAt } from "@/lib/greeting"
 import * as React from "react"
 import { BookOpen, Clock, ArrowRight } from "lucide-react"
 import { PromptSparkleIcon } from "@/components/shared/PromptSparkleIcon"
+
+/** Rows the activity timeline (DayCard) shows */
+const TIMELINE_LENGTH = 6
 
 export default async function DashboardHome() {
   const { userId } = await auth()
@@ -17,8 +23,35 @@ export default async function DashboardHome() {
     redirect("/login")
   }
 
-  const user = await currentUser()
-  const supabase = await createClient()
+  // Together, so that none of them waits for another
+  const [user, { data: history }, { data: latest }, { data: snippets }] = await Promise.all([
+    getCurrentUser(),
+    // The figures need no prompt text, which is most of each row
+    createClient().then((supabase) =>
+      supabase
+        .from("optimization_logs")
+        .select("created_at, score_after")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(100)
+    ),
+    createClient().then((supabase) =>
+      supabase
+        .from("optimization_logs")
+        .select("*")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(TIMELINE_LENGTH)
+    ),
+    createClient().then((supabase) =>
+      supabase
+        .from("snippets")
+        .select("id, title")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(10)
+    ),
+  ])
 
   const displayName =
     user?.username ||
@@ -26,23 +59,11 @@ export default async function DashboardHome() {
     user?.primaryEmailAddress?.emailAddress?.split("@")[0] ||
     "Bhushan"
 
-  // Fetch optimization logs and snippets
-  const { data: history } = await supabase
-    .from("optimization_logs")
-    .select("*")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(100)
-
-  const { data: snippets } = await supabase
-    .from("snippets")
-    .select("id, title")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(10)
-
   const upgrades = history || []
+  const latestUpgrades = latest || []
   const libraryItems = snippets || []
+
+  const serverGreeting = greetingAt(new Date().getHours())
 
   // If completely empty, render our Apple-Grade Empty Workspace
   if (upgrades.length === 0) {
@@ -52,6 +73,7 @@ export default async function DashboardHome() {
           <WorkspaceHero
             displayName={displayName}
             totalUpgrades={0}
+            serverGreeting={serverGreeting}
           />
           <EmptyState />
         </div>
@@ -74,8 +96,10 @@ export default async function DashboardHome() {
   const avgAfterScore = scoredAfterCount > 0 ? Math.round(totalAfter / scoredAfterCount) : null
 
   const todayStr = new Date().toISOString().split("T")[0]
-  const todayItems = upgrades
-    .filter((u) => u.created_at && u.created_at.startsWith(todayStr))
+  const isToday = (u: { created_at: string | null }) => !!u.created_at?.startsWith(todayStr)
+  const todayCount = upgrades.filter(isToday).length
+  const todayItems = latestUpgrades
+    .filter(isToday)
     .map((u) => ({
       id: u.id,
       source: u.site || "Unknown",
@@ -114,8 +138,6 @@ export default async function DashboardHome() {
     }
   }
 
-  const latestPrompt = upgrades[0]
-
   return (
     <PageTransition>
       <div className="flex-1 pt-6 px-8 pb-12 max-w-[1440px] mx-auto">
@@ -123,12 +145,12 @@ export default async function DashboardHome() {
         <WorkspaceHero
           displayName={displayName}
           totalUpgrades={totalUpgrades}
-          latestPrompt={latestPrompt}
+          serverGreeting={serverGreeting}
         />
 
         {/* 2. Purpose-Driven Stat Cards ("Why should I care?") */}
         <StatCards
-          todayCount={todayItems.length}
+          todayCount={todayCount}
           totalUpgrades={totalUpgrades}
           avgAfterScore={avgAfterScore}
           libraryCount={libraryItems.length}
@@ -138,7 +160,7 @@ export default async function DashboardHome() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left / Main Column (7/12): Activity Timeline */}
           <div className="lg:col-span-7">
-            <DayCard items={todayItems.length > 0 ? todayItems : upgrades.slice(0, 6)} />
+            <DayCard items={todayItems.length > 0 ? todayItems : latestUpgrades} />
           </div>
 
           {/* Right Column (5/12): Secondary Insights & Suggested Actions */}
@@ -151,7 +173,7 @@ export default async function DashboardHome() {
                 Suggested Actions
               </div>
               <div className="space-y-3">
-                <a
+                <DashboardLink
                   href="/dashboard/optimization"
                   className="flex items-center justify-between p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.05] hover:bg-white/[0.06] hover:border-white/[0.1] transition-all group"
                 >
@@ -169,9 +191,9 @@ export default async function DashboardHome() {
                     </div>
                   </div>
                   <ArrowRight className="w-4 h-4 text-white/40 group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
-                </a>
+                </DashboardLink>
 
-                <a
+                <DashboardLink
                   href="/dashboard/library"
                   className="flex items-center justify-between p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.05] hover:bg-white/[0.06] hover:border-white/[0.1] transition-all group"
                 >
@@ -189,7 +211,7 @@ export default async function DashboardHome() {
                     </div>
                   </div>
                   <ArrowRight className="w-4 h-4 text-white/40 group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
-                </a>
+                </DashboardLink>
               </div>
             </div>
           </div>

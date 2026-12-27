@@ -1,17 +1,10 @@
-"use client"
-
-import { AnimatePresence } from "motion/react"
-import { usePathname } from "next/navigation"
 import { PageTransition } from "@/components/layout/PageTransition"
 
+/** Next.js mounts a template again for every page, which replays the fade */
 export default function DashboardTemplate({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname()
-
   return (
-    <AnimatePresence mode="wait">
-      <div key={pathname} className="h-full">
-        <PageTransition>{children}</PageTransition>
-      </div>
-    </AnimatePresence>
+    <div className="h-full">
+      <PageTransition>{children}</PageTransition>
+    </div>
   )
 }

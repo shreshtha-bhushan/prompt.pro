@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import dynamic from "next/dynamic"
+import { greetingAt } from "@/lib/greeting"
 
 const Heatmap = dynamic(() => import("@/components/ui/heatmap"), {
   ssr: false,
@@ -10,18 +11,41 @@ const Heatmap = dynamic(() => import("@/components/ui/heatmap"), {
 interface WorkspaceHeroProps {
   displayName: string
   totalUpgrades?: number
-  latestPrompt?: {
-    upgraded_prompt?: string
-    source?: string
-  }
+  /** From the server, whose time zone can differ from the visitor's */
+  serverGreeting: string
+}
+
+const neverChanges = () => () => {}
+
+/**
+ * True once the page has faded in and the browser is idle. The heatmap prepares its
+ * picture in one go (about 300 ms), which would hold up the page while it appears.
+ */
+function useAfterEntrance() {
+  const [ready, setReady] = React.useState(false)
+  React.useEffect(() => {
+    let idle: number | undefined
+    const show = () => setReady(true)
+    const timer = setTimeout(() => {
+      // Safari has no requestIdleCallback
+      if ("requestIdleCallback" in window) idle = window.requestIdleCallback(show, { timeout: 1000 })
+      else show()
+    }, 350)
+    return () => {
+      clearTimeout(timer)
+      if (idle !== undefined) window.cancelIdleCallback(idle)
+    }
+  }, [])
+  return ready
 }
 
 export function WorkspaceHero({
   displayName,
+  serverGreeting,
 }: WorkspaceHeroProps) {
-  const hour = new Date().getHours()
-  const greeting =
-    hour < 12 ? "Good Morning" : hour < 18 ? "Good Afternoon" : "Good Evening"
+  const greeting = React.useSyncExternalStore(neverChanges, () => greetingAt(new Date().getHours()), () => serverGreeting)
+
+  const showHeatmap = useAfterEntrance()
 
   const cleanName = displayName || "there"
   const formattedName = cleanName.charAt(0).toUpperCase() + cleanName.slice(1)
@@ -39,23 +63,25 @@ export function WorkspaceHero({
         // }}
       >
         <div className="w-full h-full opacity-90 scale-100">
-          <Heatmap
-            suspendWhenProcessingImage={false}
-            colorBack="#111111"
-            contour={1}
-            angle={90}
-            noise={1}
-            innerGlow={0.75}
-            outerGlow={0.25}
-            speed={0.25}
-            scale={2}
-            rotation={0}
-            offsetX={0}
-            offsetY={0}
-            colors={["#ffffff", "#000000"]}
-            image="/icon.svg"
-            style={{ width: "100%", height: "100%" }}
-          />
+          {showHeatmap && (
+            <Heatmap
+              suspendWhenProcessingImage={false}
+              colorBack="#111111"
+              contour={1}
+              angle={90}
+              noise={1}
+              innerGlow={0.75}
+              outerGlow={0.25}
+              speed={0.25}
+              scale={2}
+              rotation={0}
+              offsetX={0}
+              offsetY={0}
+              colors={["#ffffff", "#000000"]}
+              image="/icon.svg"
+              style={{ width: "100%", height: "100%" }}
+            />
+          )}
         </div>
       </div>
 
