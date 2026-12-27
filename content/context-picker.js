@@ -168,9 +168,7 @@
         <button type="button" class="promptpro-glass__round" data-key="library" aria-label="Open your Library" title="Open your Library">${icon('M8 16 17 7M9 7h8v8')}</button>
       </div>
       <div class="promptpro-picker__list">
-        <div class="promptpro-glass__group" data-part="own" role="group"></div>
-        <div class="promptpro-picker__label" data-part="label"></div>
-        <div class="promptpro-glass__group" data-part="general" role="group" aria-label="General"></div>
+        <div class="promptpro-glass__group" data-part="notes" role="group"></div>
       </div>
       <div class="promptpro-picker__empty" data-part="empty">${icon(STACK, 34, 1.4)}<b></b><span></span></div>
       <div class="promptpro-glass__problem" data-part="problem" role="alert"></div>
@@ -458,7 +456,7 @@
     function drawProject(row, { id, name }) {
       const [title, line] = row.firstElementChild.children;
       write(title, { text: name });
-      write(line, { text: id ? notes(state.blocks.filter((b) => b.projectId === id).length) : 'Used with every project' });
+      write(line, { text: notes(RULES.visibleBlocks(state.blocks, id).length) });
       write(row, { 'aria-current': String(id === (project()?.id || null)) });
     }
 
@@ -495,21 +493,16 @@
       if (!open) return;
       const root = panel.getRootNode();
       const focused = panel.contains(root.activeElement) && root.activeElement;
-      const current = project();
       const blocks = state?.blocks || [];
-      const own = current ? blocks.filter((b) => b.projectId === current.id) : [];
-      const general = blocks.filter((b) => !b.projectId);
-      const any = !!(own.length || general.length);
+      const shown = RULES.visibleBlocks(blocks, project()?.id);
+      const any = shown.length > 0;
 
       write(els.projects.firstElementChild, { text: placeName() });
       write(els.projects, { 'aria-label': `${placeName()}, change project` });
       els.projects.disabled = !state?.signedIn;
-      const row = { key: (b) => b.id, create: createNote, draw: drawNote };
-      fill(els.own, own, row);
-      fill(els.general, general, row);
-      if (current) write(els.own, { 'aria-label': current.name });
-      write(els.label, { hidden: !current || !general.length, text: own.length ? 'General' : `No notes in ${current?.name} yet. These are from General.` });
-      write(els.own.parentElement, { hidden: !any });
+      fill(els.notes, shown, { key: (b) => b.id, create: createNote, draw: drawNote });
+      write(els.notes, { 'aria-label': placeName() });
+      write(els.notes.parentElement, { hidden: !any });
 
       const [, heading, line] = els.empty.children;
       write(els.empty, { hidden: !state || any });

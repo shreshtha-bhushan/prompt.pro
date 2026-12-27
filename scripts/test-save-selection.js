@@ -762,12 +762,12 @@ const chatgpt = {
 
 (async () => {
   const browser = await launch();
-  const queue = [
+  const queue = require('./lib/part')([
     ...Object.keys(sites).flatMap((site) => Object.entries(everywhere).map(([name, t]) => [`${site}: ${name}`, site, ...t])),
     ...Object.entries(chatgpt).map(([name, t]) => [name, 'ChatGPT', ...t]),
-  ].filter(([name]) => name.includes(process.argv[2] || ''));
+  ].filter(([name]) => name.includes(process.argv[2] || '')));
   let passed = 0; let failed = 0;
-  await Promise.all(Array.from({ length: 4 }, async () => {
+  await Promise.all(Array.from({ length: require('./lib/part').pages(4) }, async () => {
     while (queue.length) {
       const [name, site, options, run] = queue.shift();
       let p;
@@ -780,7 +780,6 @@ const chatgpt = {
       await p?.close();
     }
   }));
-  await browser.close();
   console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
+  await require('./lib/finish')(browser, failed);
 })();

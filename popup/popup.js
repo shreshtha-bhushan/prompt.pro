@@ -1598,17 +1598,14 @@
 
     const focused = document.activeElement?.id;
     const shown = visibleBlocks(blocks, currentProjectId);
-    const own = shown.filter((b) => b.projectId);
-    const shared = shown.filter((b) => !b.projectId);
     const children = [];
     if (project) {
       children.push(contextGroup(project.name));
-      children.push(...(own.length ? own.map(contextRow) : [contextEmpty(`No context in ${project.name} yet.`)]));
-    }
-    if (shared.length) {
-      if (projects.length) children.push(contextGroup('General', 'Used with every project'));
-      children.push(...shared.map(contextRow));
-    } else if (!project) {
+      children.push(...(shown.length ? shown.map(contextRow) : [contextEmpty(`No context in ${project.name} yet.`)]));
+    } else if (shown.length) {
+      if (projects.length) children.push(contextGroup('General'));
+      children.push(...shown.map(contextRow));
+    } else {
       children.push(contextEmpty(blocks.length
         ? 'Choose a project to see its context.'
         : 'Save your brand voice, rules or decisions once, then add them to any chat.'));
@@ -1617,12 +1614,12 @@
     if (focused?.startsWith('context-tick-')) document.getElementById(focused)?.focus();
   }
 
-  function contextGroup(name, hint = '') {
+  function contextGroup(name) {
     const el = document.createElement('div');
     el.className = 'popup__context-group';
     const strong = document.createElement('strong');
     strong.textContent = name;
-    el.append(strong, hint);
+    el.append(strong);
     return el;
   }
 

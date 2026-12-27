@@ -401,11 +401,11 @@ const tests = {
   } }, async (p) => {
     assert.deepStrictEqual(p.saved().sort(), ['Greeting', 'Mine']);
   }],
-  'the project menu shows that project, then General': [{ account: three() }, async (p) => {
+  'the project menu shows only that project': [{ account: three() }, async (p) => {
     assert.deepStrictEqual(await p.rows(), ['Playbook']);
     await p.page.selectOption('#context-project', { label: 'Acme Co' }); await p.settle(300);
-    assert.deepStrictEqual(await p.rows(), ['Voice', 'Playbook']);
-    assert.match(await p.text('#context-list'), /Used with every project/);
+    assert.deepStrictEqual(await p.rows(), ['Voice']);
+    assert.doesNotMatch(await p.text('#context-list'), /General|Playbook/);
     assert.strictEqual(p.worker.store.currentProjectId, ACME.id);
     await p.shot('popup-project');
   }],
@@ -499,7 +499,7 @@ const tests = {
     assert.match(await p.text('#tab-context'), /Couldn't refresh/);
     assert.deepStrictEqual(await p.rows(), ['Playbook']);
   }],
-  'block text is shown as text, never as HTML': [{ account: { projects: [{ ...ACME, name: '<img src=x onerror=window.__x=1>' }], blocks: [{ ...B(1, '<img src=x onerror=window.__x=1>'), content: '<b>x</b>' }] } }, async (p) => {
+  'block text is shown as text, never as HTML': [{ account: { projects: [{ ...ACME, name: '<img src=x onerror=window.__x=1>' }], blocks: [{ ...B(1, '<img src=x onerror=window.__x=1>', ACME.id), content: '<b>x</b>' }] } }, async (p) => {
     await p.page.selectOption('#context-project', { index: 1 }); await p.settle(300);
     assert.strictEqual(await p.page.evaluate(() => window.__x), undefined);
     assert.match(await p.text('#context-list'), /<b>x<\/b>/);
@@ -520,8 +520,8 @@ const tests = {
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chrome', args: ['--no-sandbox'] });
   const print = ([name, error]) => console.log(error ? `FAIL  ${name}\n      ${error.split('\n').slice(0, 10).join('\n      ')}` : `PASS  ${name}`);
-  const queue = Object.entries(tests).filter(([name]) => new RegExp(process.argv[2] || '').test(name)); const results = [];
-  await Promise.all(Array.from({ length: 5 }, async () => {
+  const queue = require('./lib/part')(Object.entries(tests).filter(([name]) => new RegExp(process.argv[2] || '').test(name))); const results = [];
+  await Promise.all(Array.from({ length: require('./lib/part').pages(5) }, async () => {
     for (let next; (next = queue.shift());) {
       const [name, [options, run]] = next; let p;
       try { p = await openPopup(browser, options); await run(p); assert.deepStrictEqual(p.errors, []); results.push([name]); }
@@ -530,8 +530,7 @@ const tests = {
       print(results.at(-1));
     }
   }));
-  await browser.close();
   const failed = results.filter(([, e]) => e).length;
   console.log(`${results.length - failed} passed, ${failed} failed`);
-  process.exitCode = failed ? 1 : 0;
+  await require('./lib/finish')(browser, failed);
 })();

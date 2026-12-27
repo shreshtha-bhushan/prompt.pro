@@ -1544,8 +1544,7 @@ html.light .promptpro-btn:hover,
 
 .promptpro-glass__text small,
 .promptpro-glass__note,
-.promptpro-glass__problem,
-.promptpro-picker__label {
+.promptpro-glass__problem {
   color: var(--pp-soft);
   font-size: 13px;
   line-height: 18px;
@@ -1658,9 +1657,6 @@ html.light .promptpro-btn:hover,
   border-radius: 20px;
   scrollbar-width: none;
 }
-
-.promptpro-picker__label { margin: 14px 14px 6px; font-weight: 500; }
-.promptpro-glass__group[hidden] + .promptpro-picker__label { margin-top: 2px; }
 
 .promptpro-picker__tick { opacity: 0; transform: scale(0.6); }
 [aria-current="true"] > .promptpro-picker__tick { opacity: 1; transform: none; }
