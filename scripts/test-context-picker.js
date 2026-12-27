@@ -261,6 +261,11 @@ const chatgpt = {
     assert.match(await p.page.locator('#promptpro-toast').innerText(), /Couldn't apply\. Copy the text instead\./);
     assert.strictEqual(await p.isOpen(), true);
   }],
+  'an editor that never takes the selection over is left as it was, and the user is told': [{ editor: 'keepsCursor', site: 'Claude' }, async (p) => {
+    await p.openPanel(); await p.submit.click();
+    await p.page.getByText("Couldn't attach. Copy it from the PromptPro popup instead.").waitFor({ timeout: 3000 });
+    same(await p.text(), PROMPT);
+  }],
   'an editor that refuses the text is left as it was, and the user is told': [{ editor: 'refuses', change: (h) => h.replace('<p><br></p>', `<p>${PROMPT}</p>`), prompt: '' }, async (p) => {
     await p.openPanel(); await p.submit.click(); await p.page.waitForTimeout(900);
     assert.strictEqual(await p.text(), PROMPT);

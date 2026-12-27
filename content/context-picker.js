@@ -11,6 +11,8 @@
 
   const flat = (text) => String(text || '').replace(/\s+/g, '');
   const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+  /** The next time the page is drawn. A hidden tab is never drawn, so do not wait forever. */
+  const nextFrame = () => Promise.race([new Promise((r) => { requestAnimationFrame(r); }), wait(1000)]);
 
   // ── Writing in the message box ──────────────────────────────
   // Only the part that changes is selected and typed over. The rest of the message keeps its
@@ -75,6 +77,33 @@
   }
 
   /**
+   * selectPart(), and waits until the editor has taken the selection over. Claude's editor
+   * writes at its own cursor, and puts its old one back when the page is next drawn after it
+   * gets the focus: then select again. On a busy page that can take long, so wait for the page
+   * to be drawn, not for a fixed time. False when the editor never takes it.
+   */
+  async function selectAndHold(input, from, to) {
+    const held = () => {
+      const selection = window.getSelection();
+      if (!selection.rangeCount || !input.contains(selection.anchorNode)) return '';
+      const range = selection.getRangeAt(0);
+      const before = document.createRange();
+      before.selectNodeContents(input);
+      before.setEnd(range.startContainer, range.startOffset);
+      return `${flat(before).length}:${flat(range).length}`;
+    };
+    for (let tries = 0; tries < 8; tries++) {
+      selectPart(input, from, to);
+      const wanted = held();
+      await nextFrame();
+      await nextFrame();
+      await wait(30);
+      if (held() === wanted) return true;
+    }
+    return false;
+  }
+
+  /**
    * Lexical (Gemini) undoes or garbles execCommand text of several lines, so it is sent the
    * event a browser sends for a replacement. A paste would do too, but sites turn a long paste
    * into a file. It learns of a new selection a moment late.
@@ -105,7 +134,7 @@
       input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
     } else {
-      selectPart(input, from, to);
+      if (!(await selectAndHold(input, from, to))) return 'refused'; // it would write in the wrong place
       if (isLexical(input)) {
         await insertInLexical(input, text);
       } else if (text) document.execCommand('insertText', false, text);

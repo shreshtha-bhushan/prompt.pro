@@ -23,7 +23,7 @@ const sites = {
   Claude: ['https://claude.ai/chat/1', `<main><div class="box" id="c">
     <div contenteditable="true" class="ProseMirror" aria-label="Write your prompt to Claude"><p><br></p></div>
     <div class="row"><button type="button" aria-label="Add content"></button>
-    <button type="button" aria-label="Send message"></button></div></div></main>`],
+    <button type="button" aria-label="Send message"></button></div></div></main>`, 'ownCursor'],
   Gemini: ['https://gemini.google.com/app', `<main><form class="box" id="c"><div style="display:grid;grid-template-columns:auto 1fr auto;align-items:center">
     <div><button type="button" aria-label="Open input menu to select tools and upload types"></button></div>
     <div style="min-width:0"><div contenteditable="true" data-lexical-editor="true" data-test-id="prompt-input" role="textbox" aria-label="Ask Gemini"><p><br></p></div></div>
@@ -86,6 +86,31 @@ const EDITORS = {
       at = [from + added.length, from + added.length];
       waiting++; setTimeout(() => { waiting--; redraw(); }, window.__drawDelay ?? 20);
     });
+  },
+  // Claude writes at its own cursor. It takes over the page's selection, but in the first frame
+  // after it gets the focus back it puts its old cursor back instead. "Select all" always
+  // reaches it. Its page is busy, so that frame can be late. Checked against claude.ai.
+  ownCursor: (e) => {
+    const frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (run) => setTimeout(() => frame(run), 70);
+    let own = null; let returning = false;
+    const read = () => { const s = getSelection(); if (!returning && s.rangeCount && e.contains(s.anchorNode)) own = s.getRangeAt(0).cloneRange(); };
+    const putBack = () => { if (own) { getSelection().removeAllRanges(); getSelection().addRange(own.cloneRange()); } };
+    document.addEventListener('selectionchange', read);
+    e.addEventListener('focus', () => { returning = true; requestAnimationFrame(() => { putBack(); returning = false; }); });
+    const native = document.execCommand.bind(document);
+    document.execCommand = (command, ...rest) => {
+      if (!e.contains(document.activeElement)) return native(command, ...rest);
+      if (command === 'selectAll') { const done = native(command, ...rest); own = getSelection().getRangeAt(0).cloneRange(); return done; }
+      read();
+      putBack();
+      return native(command, ...rest);
+    };
+  },
+  // Never gives up its cursor at the end of the text
+  keepsCursor: (e) => {
+    const toEnd = () => { const s = getSelection(); if (!s.isCollapsed || (e.contains(s.anchorNode) && s.anchorOffset === 0)) { s.selectAllChildren(e); s.collapseToEnd(); } };
+    document.addEventListener('selectionchange', toEnd);
   },
   refuses: (e) => {
     const before = e.innerHTML;
