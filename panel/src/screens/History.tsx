@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { SITES, useChat } from '../lib/chat';
 import { ask, type Upgraded } from '../lib/chrome';
-import { ago, count, daysBetween, groupOf, timeOf } from '../lib/format';
+import { ago, count, daysBetween, groupOf, midnight, shortDate, timeOf } from '../lib/format';
 import { useDelete } from '../lib/remove';
 import { useStore } from '../lib/store';
 import { useInsert } from '../lib/write';
@@ -20,14 +20,15 @@ import { headline, Result, siteName } from './Result';
 /** The account sends its newest 50 upgrades. The rest is in the dashboard. */
 const NEWEST = 50;
 
-export function History() {
+/** With `day`, from the calendar in Profile, only the upgrades of that day */
+export function History({ day, everyDay }: { day: number | null; everyDay: () => void }) {
   const { loading, account, expired, history } = useStore();
   const sheet = useSheet();
   const toast = useToast();
   const [search, setSearch] = useState('');
   const find = useRef<HTMLInputElement>(null);
   const word = search.trim().toLowerCase();
-  const list = history.filter((h) => `${h.originalText ?? ''}\n${h.text}\n${siteName(h.site)}`.toLowerCase().includes(word));
+  const list = history.filter((h) => (!day || midnight(h.timestamp) === day) && `${h.originalText ?? ''}\n${h.text}\n${siteName(h.site)}`.toLowerCase().includes(word));
   const groups: { name: string; items: Upgraded[] }[] = [];
   for (const h of list) {
     const name = groupOf(h.timestamp);
@@ -48,8 +49,11 @@ export function History() {
       <Empty icon="history" title="No upgrades yet">Prompts you upgrade in a chat are kept here.</Empty>
     ) : <>
       <Find ref={find} label="Search history" value={search} onChange={setSearch} />
-      {!list.length ? (
-        <Empty icon="find" title="No matches" action="Clear search" onAction={() => { setSearch(''); find.current!.focus(); }}>Nothing in your history has “{search.trim()}”.</Empty>
+      {day && <div className="chips"><button type="button" aria-pressed="true" aria-label={`Only ${shortDate(day)}. Show every day`} onClick={() => { everyDay(); find.current!.focus(); }}>{shortDate(day)} <span aria-hidden="true">✕</span></button></div>}
+      {!list.length && !word ? (
+        <Empty icon="history" title="No upgrades left">What you upgraded on {shortDate(day!)} has been deleted.</Empty>
+      ) : !list.length ? (
+        <Empty icon="find" title="No matches" action="Clear search" onAction={() => { setSearch(''); find.current!.focus(); }}>{day ? `Nothing on ${shortDate(day)}` : 'Nothing in your history'} has “{search.trim()}”.</Empty>
       ) : <>
         <Tell />
         {groups.map(({ name, items }) => (
@@ -58,7 +62,7 @@ export function History() {
             <div className="grp">{items.map((h) => <Entry key={h.id} item={h} />)}</div>
           </section>
         ))}
-        {!word && account && history.length >= NEWEST && <button type="button" className="ghost wide older" onClick={() => { void ask('OPEN_HISTORY'); }}>See older upgrades</button>}
+        {!word && !day && account && history.length >= NEWEST && <button type="button" className="ghost wide older" onClick={() => { void ask('OPEN_HISTORY'); }}>See older upgrades</button>}
       </>}
     </>}
   </>;

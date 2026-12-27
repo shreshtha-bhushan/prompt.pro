@@ -2216,7 +2216,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  const page = { OPEN_LIBRARY: '/dashboard/library', OPEN_HISTORY: '/dashboard/history', OPEN_UPGRADE: '/upgrade' }[message.type];
+  const tier = ['plus', 'max'].includes(message.payload?.tier) ? `?tier=${message.payload.tier}` : '';
+  const page = {
+    OPEN_LIBRARY: '/dashboard/library', OPEN_HISTORY: '/dashboard/history', OPEN_ACCOUNT: '/dashboard/settings',
+    OPEN_BILLING: '/dashboard/billing', OPEN_PRIVACY: '/privacy', OPEN_UPGRADE: `/upgrade${tier}`
+  }[message.type];
   if (page) {
     chrome.storage.local.get(['authSession'], ({ authSession }) => {
       chrome.tabs.create({ url: `${safeApiBase(authSession?.apiBase)}${page}` });

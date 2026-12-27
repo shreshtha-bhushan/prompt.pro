@@ -1,4 +1,8 @@
 export const count = (n: number, thing: string) => `${n.toLocaleString('en')} ${thing}${n === 1 ? '' : 's'}`;
+/** "Quick, Advanced and Max" */
+export const listed = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0] ?? '');
+/** "3 upgrades, 1 prompt and 2 notes", without what there is none of */
+export const listCounts = (things: [number, string][]) => listed(things.filter(([n]) => n).map(([n, thing]) => count(n, thing)));
 export const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 type Time = number | string;
@@ -42,3 +46,6 @@ export function resets(at: string | null, now: number = Date.now()) {
   if (Number.isNaN(days) || days < 0) return '';
   return days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
 }
+
+/** The letters in the round picture of an account */
+export const initials = (name: string) => name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => [...w][0].toUpperCase()).join('');

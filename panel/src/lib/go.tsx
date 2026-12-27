@@ -8,6 +8,8 @@ export interface UpgradeChoices { strategy: Strategy; tone: string; mode: Mode; 
 /** Ways to another part of the panel */
 export interface Go {
   tab: (tab: Tab) => void;
+  /** History with only one day */
+  day: (day: number) => void;
   upgrade: (choices: UpgradeChoices) => void;
   signIn: () => void;
   plans: (need?: PlanId) => void;
@@ -20,6 +22,7 @@ export function GoProvider({ children }: { children: ReactNode }) {
   const real = useRef<Go>(null);
   const go = useMemo<Go>(() => ({
     tab: (tab) => real.current?.tab(tab),
+    day: (day) => real.current?.day(day),
     upgrade: (choices) => real.current?.upgrade(choices),
     signIn: () => real.current?.signIn(),
     plans: (need) => real.current?.plans(need)

@@ -504,7 +504,12 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .cal .gd{grid-template-rows:repeat(7,auto);grid-auto-flow:column}
 .cal .gd>*{aspect-ratio:1;border-radius:27%;background:rgb(255 255 255/var(--a));transition:scale .14s var(--out)}
 .cal .ft{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px;line-height:18px;color:var(--soft)}
-.cal .ft span:first-child{flex:1}
+.cal .ft span:first-child{flex:1;white-space:nowrap}
+@media(max-width:359px){.cal .ft .wd{display:none}}
+.push .tell{margin-bottom:12px}
+.cal .gd button:hover,.cal .gd button:focus-visible{scale:1.18}
+.push .grp.last{margin-top:24px}
+.facts .val{color:var(--ink);white-space:normal;text-align:right}
 .cal .ft i{width:10px;height:10px;border-radius:3px;background:rgb(255 255 255/var(--a))}
 
 /* A change made with the keyboard happens at once. The slider's knob, the waiting rings and the star go on. */

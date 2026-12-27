@@ -1,6 +1,6 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { CHAT_URL, chatPage, fakeChrome, signedIn } from '../test/chrome';
 
@@ -29,14 +29,18 @@ async function open({ library = LIBRARY, store = signedIn(db(library)), ...optio
 
 describe('Library', () => {
   it('inserts, says so, turns back, and can undo', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true }); // "Inserted" stays for a moment only, and a busy computer is slow
     const p = await open();
     await p.user.click(p.card('Code reviewer').getByRole('button', { name: 'Insert' }));
-    await waitFor(() => expect(p.box).toBe('Review the code below.'));
+    await p.c.settle();
+    expect(p.box).toBe('Review the code below.');
     expect(p.card('Code reviewer').getByRole('button', { name: 'Inserted' })).toBeInTheDocument();
     expect(p.card('Client newsletter').getByRole('button', { name: 'Insert' })).toBeInTheDocument();
-    await p.user.click(await screen.findByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(p.box).toBe('hello'));
-    await waitFor(() => expect(p.card('Code reviewer').getByRole('button', { name: 'Insert' })).toBeInTheDocument(), { timeout: 2500 });
+    await p.user.click(screen.getByRole('button', { name: 'Undo' }));
+    await p.c.settle();
+    expect(p.box).toBe('hello');
+    await act(() => vi.advanceTimersByTimeAsync(1600));
+    expect(p.card('Code reviewer').getByRole('button', { name: 'Insert' })).toBeInTheDocument();
   });
 
   it('asks for the blanks, with their usual values', async () => {

@@ -21,6 +21,11 @@ export interface Store {
   signIn: SignIn | null;
   /** What a new user has done. The line about the first upgrade shows until `upgraded`. */
   firstUse: { welcomed: boolean; upgraded: boolean };
+  /** When the account's upgrades of the last 13 weeks were. Null until our server sends it. */
+  activity: number[] | null;
+  sounds: boolean;
+  /** Usage analytics are on */
+  analytics: boolean;
   sync: { state: 'synced' | 'syncing' | 'error' | 'offline'; at: number } | null;
 }
 
@@ -31,7 +36,8 @@ export const DEFAULT_SETTINGS: Settings = {
 
 const KEYS = [
   'authSession', 'authExpired', 'skipLogin', 'entitlementSnapshot', 'settings', 'selectedOptimizeMode', 'promptDb', 'projects',
-  'currentProjectId', 'contextMeta', 'pendingDeletes', 'syncStatus', 'upgrades', 'signIn', 'firstUse'
+  'currentProjectId', 'contextMeta', 'pendingDeletes', 'syncStatus', 'upgrades', 'signIn', 'firstUse',
+  'activity', 'panelSounds', 'pp_analytics_opt_out'
 ];
 const NO_PLAN: Plan = { known: false, tier: 'free', isAdmin: false, creditsBalance: 0, monthlyCredits: 0, creditsResetAt: null, allowedModes: ['quick'], limits: null };
 
@@ -71,6 +77,9 @@ export function toStore(raw: Raw): Store {
     upgrades: mine(raw.upgrades),
     signIn: raw.signIn ?? null,
     firstUse: raw.firstUse ?? { welcomed: known, upgraded: known },
+    activity: id && raw.activity?.owner === id ? raw.activity.times : null,
+    sounds: raw.panelSounds === true,
+    analytics: raw.pp_analytics_opt_out !== true,
     sync: raw.syncStatus ?? null
   };
 }
