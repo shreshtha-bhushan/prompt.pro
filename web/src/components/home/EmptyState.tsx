@@ -36,7 +36,7 @@ export function EmptyState() {
 
             <div className="pt-2 flex flex-wrap items-center gap-4">
               <a
-                href="https://promptpro-beta.vercel.app#install"
+                href="https://promptpro.one/#install"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 h-[42px] px-6 rounded-xl bg-white text-[#111111] text-[13px] font-semibold transition-all hover:bg-white/90 shadow-[0_4px_20px_rgba(255,255,255,0.2)]"

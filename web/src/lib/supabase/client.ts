@@ -1,4 +1,20 @@
 import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js'
+import { supabaseTokenOptions } from '@/lib/clerk-env'
+
+type ClerkBrowser = {
+  session?: { getToken: (options?: { template?: string }) => Promise<string | null> } | null
+}
+
+/**
+ * Session tokens last about a minute, so ask Clerk for a current one on each
+ * request. The token the page was rendered with covers the time before Clerk loads.
+ */
+async function currentToken(initialToken: string | null): Promise<string | null> {
+  const clerk =
+    typeof window === 'undefined' ? undefined : (window as unknown as { Clerk?: ClerkBrowser }).Clerk
+  const fresh = await clerk?.session?.getToken(supabaseTokenOptions()).catch(() => null)
+  return fresh ?? initialToken
+}
 
 /**
  * Token-keyed singleton cache.
@@ -27,9 +43,7 @@ export function createClerkSupabaseClient(clerkToken: string | null): SupabaseCl
     url,
     anonKey,
     {
-      global: {
-        headers: clerkToken ? { Authorization: `Bearer ${clerkToken}` } : undefined,
-      },
+      accessToken: () => currentToken(clerkToken),
       auth: {
         persistSession: false,
         autoRefreshToken: false,

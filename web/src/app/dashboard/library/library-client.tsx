@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback, useMemo } from "react"
 import { takeServerAnswer } from "@/lib/server-answer"
 import { useAuth } from "@clerk/nextjs"
 import { createFreshTokenClient } from "@/lib/supabase/client"
+import { supabaseTokenOptions } from "@/lib/clerk-env"
 import { countProjectBlocks, filterNotes, isContextNote, saveErrorMessage, sourceLabel, type Note, type Project } from "@/lib/library-notes"
 import { ProjectControls } from "./project-controls"
 import {
@@ -70,7 +71,7 @@ export function LibraryClient({
       createFreshTokenClient(async () => {
         // The client asks for a token as soon as it is made, also while the server renders the page, where Clerk's getToken throws
         if (typeof window === "undefined") return clerkToken
-        return (await getToken({ template: "supabase" })) ?? clerkToken
+        return (await getToken(supabaseTokenOptions())) ?? clerkToken
       }),
     [getToken, clerkToken]
   )
