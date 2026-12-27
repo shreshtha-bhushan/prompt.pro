@@ -4113,27 +4113,7 @@
   // Template Variables Core Engine
   // ═══════════════════════════════════════════════════════════
 
-  function parsePromptVariables(text) {
-    if (!text || typeof text !== 'string') return [];
-    const regex = /\{\{([^}]+)\}\}/g;
-    const variables = [];
-    let match;
-    regex.lastIndex = 0;
-    while ((match = regex.exec(text)) !== null) {
-      const raw = match[1];
-      const parts = raw.split(':');
-      const name = parts[0].trim();
-      const defaultValue = parts.slice(1).join(':').trim();
-      if (!variables.some(v => v.name === name)) {
-        variables.push({
-          placeholder: match[0],
-          name: name,
-          defaultValue: defaultValue
-        });
-      }
-    }
-    return variables;
-  }
+  const { parse: parsePromptVariables, fill: fillPromptVariables } = globalThis.PromptProVariables;
 
   let activeVariablesModal = null;
 
@@ -4227,12 +4207,7 @@
     const previewBox = modal.querySelector('#promptpro-vars-preview-box');
     
     function compilePrompt() {
-      let compiled = templateText;
-      variables.forEach(v => {
-        const input = inputsMap.get(v.placeholder);
-        const value = input.value.trim() || v.defaultValue || `[${v.name}]`;
-        compiled = compiled.split(v.placeholder).join(value);
-      });
+      const compiled = fillPromptVariables(templateText, Object.fromEntries(variables.map(v => [v.name, inputsMap.get(v.placeholder).value])));
       previewBox.textContent = compiled;
       return compiled;
     }
@@ -4305,6 +4280,13 @@
     const adapter = resolveAdapter();
     if (!adapter) return;
     new ObserverManager(adapter).start();
+    globalThis.PromptProBridge.start({
+      adapter,
+      getPicker: () => getPicker(adapter),
+      getText: getCurrentPrompt,
+      score: (text) => scorePromptClient(text).total,
+      closeOthers: () => { picker?.close(); saver?.close(); if (STATE.isOpen) closePopover(); }
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

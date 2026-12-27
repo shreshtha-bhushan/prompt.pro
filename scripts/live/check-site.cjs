@@ -31,7 +31,7 @@ const URLS = { grok: 'https://grok.com/', gemini: 'https://gemini.google.com/app
   await page.evaluate((cssUrl) => {
     const ls = []; window.__changed = (c) => ls.forEach((l) => l(c, 'local'));
     const call = (op) => (a, cb) => { const p = window.__storage(op, a); if (cb) p.then(cb); return p; }; const event = { addListener() {}, removeListener() {} };
-    window.chrome = { runtime: { id: 'ext', getManifest: () => ({ version: '1' }), onMessage: event, getURL: (p) => (p.endsWith('.css') ? cssUrl : `https://ext.invalid/${p}`), sendMessage: (m, cb) => { const p = window.__send(m); if (cb) p.then(cb); return p; } }, storage: { local: { get: call('get'), set: call('set'), remove: call('remove') }, onChanged: { addListener: (l) => ls.push(l) } } };
+    window.chrome = { runtime: { id: 'ext', getManifest: () => ({ version: '1' }), onMessage: event, onConnect: event, getURL: (p) => (p.endsWith('.css') ? cssUrl : `https://ext.invalid/${p}`), sendMessage: (m, cb) => { const p = window.__send(m); if (cb) p.then(cb); return p; } }, storage: { local: { get: call('get'), set: call('set'), remove: call('remove') }, onChanged: { addListener: (l) => ls.push(l) } } };
   }, `data:text/css,${encodeURIComponent(fs.readFileSync(path.join(root, 'styles/injected.css'), 'utf8'))}`);
   worker.onStorage((c) => page.evaluate((x) => window.__changed?.(x), JSON.parse(JSON.stringify(c))).catch(() => {}));
   const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');

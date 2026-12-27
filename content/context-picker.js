@@ -136,6 +136,7 @@
       input.dispatchEvent(new Event('change', { bubbles: true }));
     } else {
       if (!(await selectAndHold(input, from, to))) return 'refused'; // it would write in the wrong place
+      if (plainText(input) !== before) return 'refused'; // the user typed meanwhile, and that would be lost
       if (isLexical(input)) {
         await insertInLexical(input, text);
       } else if (text) document.execCommand('insertText', false, text);
@@ -302,7 +303,7 @@
     }
 
     let asked = 0;
-    /** Asks the worker. A change the user made (`change`) counts at once: the answer can take a second. */
+    /** Asks the worker. A change the user made (`change`) counts at once: the answer can take a second. False when a later question replaced this one. */
     async function load(type = 'GET_CONTEXT', payload = {}, change = null) {
       const mine = ++asked;
       if (change) {
@@ -314,16 +315,22 @@
       if (answer) problem = answer.ok ? '' : answer.message || '';
       else problem = change || !state ? "Couldn't reach PromptPro. Reload this page and try again." : '';
       // A later question gets the newer answer
-      if (mine !== asked && answer?.ok) return;
+      if (mine !== asked && answer?.ok) return false;
       if (answer?.ok && answer.state) state = saved = answer.state;
       else if (change && mine === asked) state = saved; // it was not saved
       render();
       onChange();
+      return mine === asked;
+    }
+
+    /** Asks until the answer is the newest: the panel may have changed something just now. */
+    async function refresh() {
+      while (!(await load()));
     }
 
     // ── Add, Update and Remove ──
 
-    /** Writes over the attached text (or in front of the message) and remembers the result. */
+    /** Writes over the attached text (or in front of the message) and remembers the result. False when the editor refused. */
     async function put(text, next) {
       const input = getInput();
       if (busy || !input) return;
@@ -333,8 +340,7 @@
       const result = await whileBlocked(() => replacePart(input, 0, count, text)).catch(() => 'refused');
       busy = false;
       if (result === 'refused') {
-        toast(text ? "Couldn't add it. Copy it from the PromptPro popup instead." : "Couldn't remove it. Delete it from the message by hand.", 'error');
-        return;
+        return false;
       }
       attached = next;
       watch();
@@ -345,6 +351,7 @@
       close();
       renderButton();
       input.focus();
+      return true;
     }
 
     const sizeOf = (blocks) => blocks.reduce((n, b) => n + b.content.length, 0);
@@ -353,8 +360,14 @@
       const { projectName, blocks } = toAttach();
       if (!blocks.length) return;
       const text = RULES.formatAttachment(projectName, blocks);
-      put(text, { text, projectName, blocks, key: keyOf(inUse()) });
+      return put(text, { text, projectName, blocks, key: keyOf(inUse()) });
     }
+
+    async function press(change) {
+      if ((await change()) !== false) return;
+      toast(change === attach ? "Couldn't add it. Copy it from the PromptPro popup instead." : "Couldn't remove it. Delete it from the message by hand.", 'error');
+    }
+    const remove = () => put('', null);
 
     /**
      * The user's own words in a message, or null when attached context can't be told apart from
@@ -392,9 +405,9 @@
       let seen = null;
       watching = setInterval(() => {
         const input = getInput();
-        const size = document.hidden || !input ? seen : (input.value ?? input.textContent).length;
-        if (size === seen) return;
-        seen = size;
+        const text = document.hidden || !input ? seen : input.value ?? input.textContent; // not its length: March and April are as long
+        if (text === seen) return;
+        seen = text;
         renderButton();
       }, 400);
     }
@@ -582,17 +595,17 @@
       const shown = quick.dataset.status;
       renderButton();
       if (busy || e.detail > 1 || quick.dataset.status !== shown) return; // the message changed: the user sees that first
-      if (shown === 'added') put('', null);
+      if (shown === 'added') press(remove);
       else if (!toAttach().blocks.length) show(e.detail === 0);
-      else { onOpen(); attach(); }
+      else { onOpen(); press(attach); }
     });
     element.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
     els.projects.addEventListener('click', () => turnTo(projectsPage));
     els.back.addEventListener('click', () => turnTo(home));
     els.library.addEventListener('click', openLibrary);
     els.start.addEventListener('click', openLibrary); // it asks for the sign-in when there is none
-    els.attach.addEventListener('click', () => { if (els.attach.getAttribute('aria-disabled') !== 'true') attach(); });
-    els.remove.addEventListener('click', () => put('', null));
+    els.attach.addEventListener('click', () => { if (els.attach.getAttribute('aria-disabled') !== 'true') press(attach); });
+    els.remove.addEventListener('click', () => press(remove));
 
     stopHeldEnter([element, panel]);
     // Keep the site's own shortcuts and "click outside" rules away from the panel
@@ -616,7 +629,17 @@
     });
 
     load();
-    return { element, close, update: renderButton, attachment, ownText, replaceUserText, inUse, state: () => state };
+    return {
+      element, close, update: renderButton, attachment, ownText, replaceUserText, inUse, state: () => state, status, refresh,
+      // For the side panel. Both resolve to whether the message is now as asked.
+      attach: async () => {
+        await refresh();
+        if (status() === 'added') return true;
+        onOpen();
+        return (await attach()) === true;
+      },
+      detach: async () => !!attachment() && (await remove()) === true
+    };
   }
 
   globalThis.PromptProPicker = { create, replacePart, isLexical, insertInLexical, icon, stopHeldEnter };

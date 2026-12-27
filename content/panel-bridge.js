@@ -1,0 +1,92 @@
+/**
+ * What the side panel sees and changes in this chat. While the panel is open it is told the user's own
+ * words in the message box; it asks for changes by message, and nothing the user typed since is written over.
+ */
+(() => {
+  const LOOK_MS = 400;
+  const flat = (text) => text.replace(/\s+/g, '');
+  const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+  const here = () => location.origin + location.pathname;
+
+  /**
+   * getPicker() returns the context picker, getText(input) the text of the message box and score(text) its
+   * score. closeOthers() closes what is open on the page: it would show or apply an older message.
+   */
+  function start({ adapter, getPicker, getText, score, closeOthers }) {
+    /** The user's words, and the notes above them. Notes the user edited can't be told apart, and count as words. */
+    function read() {
+      const text = getText(adapter.getInputField());
+      const attached = getPicker()?.attachment(text) || null;
+      return { text: attached ? PromptProContext.splitAttached(text, attached.text).userText : text, attached };
+    }
+
+    function pageState() {
+      const { text } = read();
+      return { site: adapter.siteId, hasBox: !!adapter.getInputField(), text, score: score(text), notes: getPicker()?.status() || 'add' };
+    }
+
+    // ── Telling the panel ──
+
+    chrome.runtime.onConnect.addListener((port) => {
+      if (port.name !== 'promptpro-panel') return;
+      let seen = null;
+      let sent = '';
+      const look = () => {
+        if (document.hidden && sent) return;
+        // Sites empty the box without an event. Reading its text makes the page lay itself out, so look first if anything changed.
+        const input = adapter.getInputField();
+        const now = `${input ? input.value ?? input.innerHTML : null}\n${getPicker()?.status()}`;
+        if (now === seen) return;
+        seen = now;
+        const state = pageState();
+        if (JSON.stringify(state) === sent) return;
+        sent = JSON.stringify(state);
+        port.postMessage(state);
+      };
+      look();
+      const timer = setInterval(look, LOOK_MS);
+      port.onDisconnect.addListener(() => clearInterval(timer));
+    });
+
+    // ── Doing what the panel asks, one thing at a time ──
+
+    async function write({ text, expected, url }) {
+      if (url !== here()) return { ok: false, code: 'MOVED' };
+      if (!adapter.getInputField()) return { ok: false, code: 'NO_BOX' };
+      const { text: previous, attached } = read();
+      if (expected !== previous) return { ok: false, code: 'CHANGED', now: previous };
+      closeOthers();
+      const done = await (attached ? getPicker().replaceUserText(text) : adapter.setPromptText(text));
+      // Some editors draw the change, or undo it, a moment later
+      await wait(50);
+      let now = read().text;
+      for (let waited = 0; flat(now) !== flat(text) && waited < 500; waited += 25) {
+        await wait(25);
+        now = read().text;
+      }
+      if (now === previous && flat(text) !== flat(previous)) return { ok: false, code: 'REFUSED' };
+      return done === false ? { ok: false, code: 'CHANGED', now } : { ok: true, previous, written: now };
+    }
+
+    const answers = {
+      PANEL_ADD_NOTES: async () => ({ ok: !!(await getPicker()?.attach()) }),
+      PANEL_REMOVE_NOTES: async () => ({ ok: !!(await getPicker()?.detach()) }),
+      PANEL_READ: async () => {
+        await getPicker()?.refresh();
+        const { text, attached } = read();
+        const blocks = attached ? attached.blocks : PromptProContext.blocksNotInText(getPicker()?.inUse().blocks || [], text);
+        return { ok: true, text, blocks: blocks.map(({ title, content }) => ({ title, content })), url: here() };
+      },
+      PANEL_WRITE: write
+    };
+
+    let last = Promise.resolve();
+    chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      if (!Object.hasOwn(answers, message.type)) return;
+      last = last.then(() => answers[message.type](message)).catch(() => ({ ok: false, code: 'REFUSED' })).then(sendResponse);
+      return true; // async
+    });
+  }
+
+  globalThis.PromptProBridge = { start };
+})();

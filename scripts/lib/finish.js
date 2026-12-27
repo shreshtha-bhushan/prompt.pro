@@ -9,8 +9,8 @@ module.exports = async (browser, failed) => {
     const { processInfo } = await (await browser.newBrowserCDPSession()).send('SystemInfo.getProcessInfo');
     const gone = new Promise((resolve) => { browser.on('disconnected', resolve); });
     try { execFileSync('taskkill', ['/PID', String(processInfo.find((p) => p.type === 'browser').id), '/T', '/F'], { stdio: 'ignore' }); } catch { /* it had stopped */ }
-    await gone;
+    await Promise.race([gone, new Promise((resolve) => { setTimeout(resolve, 5000); })]);
   }
-  await browser.close();
+  await Promise.race([browser.close(), new Promise((resolve) => { setTimeout(resolve, 5000); })]);
   process.exit(failed ? 1 : 0);
 };
