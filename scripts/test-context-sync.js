@@ -526,6 +526,45 @@ const tests = {
     const res = await s.send('SAVE_HISTORY_LIBRARY', { ...merged, forAccount: 'user_2' });
     assert.strictEqual(res.promptDb.library[0].owner, 'user_2');
   },
+  async 'an upgrade in the history goes when another account signs in, and stays for its own'() {
+    const s = start({ blocks: [] });
+    const texts = () => s.store.promptDb.history.map((h) => h.text);
+    await s.send('ADD_HISTORY', { text: 'Private' });
+    await s.signOut(); await s.signIn('user_1');
+    assert.deepStrictEqual(texts(), ['Private']);
+    await s.signOut(); await s.signIn('user_2');
+    assert.deepStrictEqual(texts(), []);
+  },
+  async 'an upgrade made signed out belongs to the next account, and to no later one'() {
+    const s = start({ who: null, blocks: [] });
+    await s.send('ADD_HISTORY', { text: 'Note' });
+    assert.strictEqual(s.store.promptDb.history[0].owner, null);
+    await s.signIn('user_1');
+    assert.deepStrictEqual(s.store.promptDb.history.map((h) => [h.text, h.owner]), [['Note', 'user_1']]);
+    await s.signOut(); await s.signIn('user_2');
+    assert.deepStrictEqual(s.store.promptDb.history, []);
+  },
+  async 'history from before it named its account is left alone'() {
+    const s = start({ promptDb: { ...db([]), history: [{ id: 'h_1', text: 'Old' }] } });
+    await s.send('ADD_HISTORY', { text: 'New' });
+    assert.deepStrictEqual(s.store.promptDb.history.map((h) => [h.text, h.owner]), [['New', 'user_1'], ['Old', undefined]]);
+    await s.signIn('user_2');
+    assert.deepStrictEqual(s.store.promptDb.history.map((h) => h.text), ['Old']);
+  },
+  async 'the same upgrade twice in a row is one history item, but not for two accounts'() {
+    const s = start({ blocks: [] });
+    await s.send('ADD_HISTORY', { text: 'Same' }); await s.send('ADD_HISTORY', { text: 'Same' });
+    assert.strictEqual(s.store.promptDb.history.length, 1);
+    await s.signOut(); await s.send('ADD_HISTORY', { text: 'Same' }); await s.signIn('user_2');
+    assert.deepStrictEqual(s.store.promptDb.history.map((h) => [h.text, h.owner]), [['Same', 'user_2']]);
+  },
+  async 'an upgrade made for one account is not stored for another'() {
+    const s = start({ who: 'user_2', blocks: [] });
+    await s.send('ADD_HISTORY', { text: 'Private', forAccount: 'user_1' });
+    assert(!JSON.stringify(s.store).includes('Private'));
+    const merged = { history: [{ text: 'h' }], library: [], forAccount: 'user_2' };
+    assert.strictEqual((await s.send('SAVE_HISTORY_LIBRARY', merged)).promptDb.history[0].owner, 'user_2');
+  },
   async 'the popup gets no token of another account than it asked for'() {
     const s = start({ who: 'user_2', blocks: [] });
     assert.strictEqual((await s.send('GET_AUTH_TOKEN', { forAccount: 'user_1' })).token, null);

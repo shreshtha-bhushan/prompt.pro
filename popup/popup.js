@@ -395,14 +395,20 @@
     };
   }
 
-  /** False for a prompt of another account. One saved signed out (null), or by an older version, has no owner. */
-  const isOurs = (l) => l.owner == null || l.owner === authSession?.user?.id;
+  /** False for a prompt or upgrade of another account. One from signed out (null), or from an older version, has no owner. */
+  const isOurs = (item) => item.owner == null || item.owner === authSession?.user?.id;
+
+  const promptKey = (item) => `${item.title}||${item.text}`;
+  const isAccountId = (id) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+  /** Read from the account, or sent there and confirmed. If the account doesn't have it now, it was deleted there. */
+  const wasInAccount = (item) => item.synced === true || isAccountId(item.id);
 
   /** Returns false when there is local data that did not reach the cloud. The service worker sends context itself. */
   async function flushLocalToCloud() {
     const db = promptDb || { history: [], library: [] };
-    const history = (db.history || []).map(toCloudHistory);
-    const library = (db.library || []).filter(isOurs).map(l => ({ title: l.title, text: l.text }));
+    const neverSent = (item) => isOurs(item) && !wasInAccount(item);
+    const history = (db.history || []).filter(neverSent).map(toCloudHistory);
+    const library = (db.library || []).filter(neverSent).map(l => ({ title: l.title, text: l.text }));
     if (history.length === 0 && library.length === 0) return true;
     const saved = await cloudWrite('bulkMerge', { history, library, contextBlocks: [] });
     return saved?.success === true;
@@ -418,13 +424,29 @@
     mergeDb(res.promptDb);
   }
 
+  /** False when another account is signed in by now. */
+  async function changeLocally(type, payload) {
+    const res = await sendBackground(type, payload);
+    mergeDb(res.promptDb);
+    return res.ok;
+  }
+
+  /** Sends a prompt just saved here. When that fails, the next merge sends it. */
+  async function sendSavedPrompt({ id, title, text, owner }) {
+    const res = await cloudWrite('saveLibrary', { title, text }, owner);
+    if (res?.success) await changeLocally('MARK_LIBRARY_SYNCED', { id, forAccount: owner });
+  }
+
+  /** The account answers with its newest 500 prompts and context notes together (see the sync route). */
+  const CLOUD_LIBRARY_LIMIT = 500;
+
   let mergeInFlight = null;
 
-  let libraryDelete = Promise.resolve();
+  let lastDelete = Promise.resolve();
 
   /** One merge at a time: two would each add the same local items to the cloud. */
   function mergeCloudAndLocal() {
-    mergeInFlight ??= libraryDelete.then(async () => {
+    mergeInFlight ??= lastDelete.then(async () => {
       let account;
       do { // again when another account signed in meanwhile
         account = authSession?.user?.id;
@@ -441,6 +463,8 @@
     loadContext('always');
 
     const currentUserId = authSession.user && authSession.user.id;
+    // As it is before the account answers: what is saved and sent meanwhile is missing from that answer too
+    const sentBefore = new Set([...(promptDb?.history || []), ...(promptDb?.library || [])].filter(wasInAccount).map((item) => item.id));
     const cloudData = await fetchCloudData(currentUserId);
     if (!cloudData || !cloudData.success) {
       updateSyncStatus('error', 'Sync failed');
@@ -454,9 +478,9 @@
     const lastUserId = storedData.lastUserId || null;
 
     if (currentUserId && lastUserId && lastUserId !== currentUserId) {
-      // Different user — discard all previous local data, but not what this user saved in a chat
-      const saved = (promptDb?.library || []).filter((l) => l.owner !== undefined && isOurs(l));
-      await saveHistoryAndLibrary([], saved, currentUserId);
+      // Different user — discard all previous local data, but not what this user saved or upgraded in a chat
+      const keep = (items) => (items || []).filter((item) => item.owner !== undefined && isOurs(item));
+      await saveHistoryAndLibrary(keep(promptDb?.history), keep(promptDb?.library), currentUserId);
     }
 
     // Record the current user so we can detect future switches
@@ -469,27 +493,34 @@
     // Get current local data
     const localDb = promptDb || { history: [], library: [] };
 
-    // Find local-only items to push to cloud
+    // Items to keep though the account's answer doesn't have them. One it had before was deleted there.
+    const isGone = (item) => wasInAccount(item) && sentBefore.has(item.id);
     const cloudHistoryTexts = new Set((cloudData.history || []).map(h => h.text));
-    const localOnlyHistory = (localDb.history || []).filter(h => !cloudHistoryTexts.has(h.text));
+    // The account sends only its newest history. An older item is still there, so it may go from here too.
+    const isLocalOnlyHistory = (h) => isOurs(h) && !cloudHistoryTexts.has(h.text) && !isGone(h);
 
-    const cloudLibraryKeys = new Set((cloudData.library || []).map(l => `${l.title}||${l.text}`));
-    const isLocalOnly = (l) => isOurs(l) && !cloudLibraryKeys.has(`${l.title}||${l.text}`);
-    const localOnlyLibrary = (localDb.library || []).filter(isLocalOnly);
+    const cloudLibraryKeys = new Set((cloudData.library || []).map(promptKey));
+    // With a full answer, a missing prompt may just be older than the rest
+    const libraryIsFull = (cloudData.library || []).length + (cloudData.contextBlocks || []).length >= CLOUD_LIBRARY_LIMIT;
+    const isLocalOnly = (l) => isOurs(l) && !cloudLibraryKeys.has(promptKey(l)) && (libraryIsFull || !isGone(l));
+    const newLibrary = (localDb.library || []).filter((l) => isLocalOnly(l) && !wasInAccount(l));
 
-    // Push items to cloud (bulk merge) — send ALL local history so the server
+    // Push items to cloud (bulk merge) — with the history it already has, so the server
     // can update stale records (e.g. site='extension') with correct site names
-    const allLocalHistory = (localDb.history || []);
-    const hasDataToSync = allLocalHistory.length > 0 || localOnlyLibrary.length > 0;
+    const historyToSend = (localDb.history || []).filter((h) => isOurs(h) && (cloudHistoryTexts.has(h.text) || !wasInAccount(h)));
+    const hasDataToSync = historyToSend.length > 0 || newLibrary.length > 0;
     let pushed = true;
     if (hasDataToSync) {
       const saved = await cloudWrite('bulkMerge', {
-        history: allLocalHistory.map(toCloudHistory),
-        library: localOnlyLibrary.map(l => ({ title: l.title, text: l.text })),
+        history: historyToSend.map(toCloudHistory),
+        library: newLibrary.map(l => ({ title: l.title, text: l.text })),
         contextBlocks: []
       }, currentUserId);
       pushed = saved?.success === true;
     }
+    const sentHistory = new Set(pushed ? historyToSend.map((h) => h.text) : []);
+    const sentLibrary = new Set(pushed ? newLibrary.map(promptKey) : []);
+    const markSent = (item, sent) => (sent ? { ...item, synced: true } : item);
 
     // Build merged local DB (cloud data is source of truth + local-only items appended)
     const mergedHistory = [
@@ -503,7 +534,8 @@
         strategy: h.strategy,
         timestamp: new Date(h.createdAt).getTime()
       })),
-      ...localOnlyHistory
+      // as it is now: a chat may have added one meanwhile
+      ...(promptDb?.history || []).filter(isLocalOnlyHistory).map((h) => markSent(h, sentHistory.has(h.text)))
     ].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 
     const mergedLibrary = [
@@ -513,7 +545,7 @@
         text: l.text,
         tags: l.tags || []
       })),
-      ...(promptDb?.library || []).filter(isLocalOnly) // as it is now: a chat may have saved one meanwhile
+      ...(promptDb?.library || []).filter(isLocalOnly).map((l) => markSent(l, sentLibrary.has(promptKey(l))))
     ];
 
     await saveHistoryAndLibrary(mergedHistory, mergedLibrary, currentUserId);
@@ -526,49 +558,67 @@
   }
 
   // ═══════════════════════════════════════════════════════════════
-  // DELETING A SAVED PROMPT
+  // DELETING A SAVED PROMPT OR A HISTORY ITEM
   // ═══════════════════════════════════════════════════════════════
 
-  const promptKey = (item) => `${item.title}||${item.text}`;
-  const deletingPrompts = new Set(); // kept here because a merge redraws the list
+  // Kept here because a merge redraws the lists
+  const deleting = { library: new Set(), history: new Set() }; // prompts by promptKey, history by its text
 
-  /** The ids the account no longer has, or null when it could not be reached or refused. */
-  async function deleteFromAccount(item) {
-    const data = await fetchCloudData();
+  /** The ids `account` no longer has, or null when it could not be reached, refused or is not signed in now. */
+  async function deleteFromAccount(item, account) {
+    const data = await fetchCloudData(account);
     if (!data?.success) return null;
     // By its words too: the popup may hold a local id, or one that is now a context note's
     const ids = new Set((data.library || []).filter((l) => promptKey(l) === promptKey(item)).map((l) => l.id));
-    if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.id)) ids.add(item.id);
+    if (isAccountId(item.id)) ids.add(item.id);
     for (const id of ids) {
-      if ((await cloudWrite('deleteLibrary', { id }))?.success !== true) return null;
+      if ((await cloudWrite('deleteLibrary', { id }, account))?.success !== true) return null;
     }
     return [...ids];
   }
 
-  /** The account goes first: a prompt removed only here would come back with the next merge. */
-  function deleteSavedPrompt(item) {
-    // An expired session still has an account behind it. Signed out has none. Read now: a session
-    // that ends while we wait must fail the deletion, not leave it on the device only.
-    const signedIn = !!authSession?.token;
-    deletingPrompts.add(promptKey(item));
-    renderTabContent('library');
-    // A merge in progress has read the account already and would put the prompt back
-    const run = Promise.allSettled([mergeInFlight, libraryDelete]).then(async () => {
-      const ids = signedIn ? await deleteFromAccount(item) : [];
-      if (!ids) {
+  /** Whose items the popup shows now. An expired session still has an account behind it, signed out has none (null). */
+  const currentAccount = () => (authSession?.token && authSession.user?.id) || null;
+
+  /**
+   * Runs `remove` when its turn comes, and says how it went. `remove` must do the account first: an
+   * item removed only here would come back with the next merge. It returns false when it failed, also
+   * because the account that clicked Delete is no longer the one signed in.
+   */
+  function deleteItem(tab, key, remove) {
+    deleting[tab].add(key);
+    renderTabContent(tab);
+    // A merge in progress has read the account already and would put the item back
+    const run = Promise.allSettled([mergeInFlight, lastDelete]).then(async () => {
+      if (!(await remove())) {
         showPopupToast(authExpired ? "Couldn't delete. Sign in again and try again." : "Couldn't delete. Check your connection and try again.", 'error');
         return;
       }
-      // The merge may have replaced the local id with the account's
-      const library = (promptDb.library || []).filter((l) => l.id !== item.id && !ids.includes(l.id));
-      await saveHistoryAndLibrary(undefined, library);
       showPopupToast('Prompt Deleted', 'info');
     }).finally(() => {
-      deletingPrompts.delete(promptKey(item));
-      renderTabContent('library');
+      deleting[tab].delete(key);
+      renderTabContent(tab);
     });
-    libraryDelete = run.catch(() => {});
+    lastDelete = run.catch(() => {});
     return run;
+  }
+
+  /** `account` is the one that clicked Delete. */
+  function deleteSavedPrompt(item, account) {
+    return deleteItem('library', promptKey(item), async () => {
+      const ids = account ? await deleteFromAccount(item, account) : [];
+      // The merge may have replaced the local id with the account's
+      return ids && changeLocally('DELETE_LIBRARY_ENTRIES', { ids: [item.id, ...ids], forAccount: account });
+    });
+  }
+
+  function deleteHistoryItem(item, account) {
+    return deleteItem('history', item.text, async () => {
+      // By its words too: the popup may hold a local id
+      const named = { ...(isAccountId(item.id) ? { id: item.id } : {}), text: item.text };
+      if (account && (await cloudWrite('deleteHistory', named, account))?.success !== true) return false;
+      return changeLocally('DELETE_HISTORY_ENTRIES', { text: item.text, forAccount: account });
+    });
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -593,7 +643,7 @@
     // ── Step 1: Flush all local data to Supabase BEFORE clearing ──
     // This ensures the user's data is safely stored and restored on next sign-in.
     updateSyncStatus('syncing', 'Saving your data…');
-    await libraryDelete; // without the session it would remove only the copy on this device
+    await lastDelete; // without the session it would remove only the copy on this device
     const savedAll = await Promise.all([
       flushLocalToCloud().catch(() => false),
       sendBackground('CONTEXT_FLUSH').then((res) => res.ok, () => false)
@@ -1372,9 +1422,7 @@
       if (typeof track === 'function') track('snippet_saved', { source: 'composer', has_tags: tags.length > 0 });
 
       // Also save to cloud
-      if (isAuthenticated()) {
-        cloudWrite('saveLibrary', { title: title || 'Untitled', text }).catch(() => {});
-      }
+      if (res.ok) sendSavedPrompt(res.promptDb.library[0]).catch(() => {});
     } catch (err) {
       console.warn('[PromptPro]', err);
     }
@@ -1668,7 +1716,7 @@
 
     if (tabId === 'history' && historyContent) {
       historyContent.innerHTML = '';
-      const history = promptDb.history || [];
+      const history = (promptDb.history || []).filter((h) => !deleting.history.has(h.text));
       if (history.length === 0) {
         historyContent.innerHTML = `
           <div class="popup__empty-state">
@@ -1690,7 +1738,8 @@
         return;
       }
 
-      function openDetailDrawer({ badgeText, timeText, originalText, upgradedText, historyIndex, historyItem }) {
+      function openDetailDrawer({ badgeText, timeText, originalText, upgradedText, historyItem }) {
+        const account = currentAccount(); // whose item this is: it may change while the drawer is open
         const drawerRoot = document.getElementById('detail-drawer-root');
         const badgeEl = document.getElementById('detail-drawer-badge');
         const timeEl = document.getElementById('detail-drawer-time');
@@ -1830,9 +1879,7 @@
             
             if (typeof track === 'function' && !isAlreadySaved) track('snippet_saved', { source: 'history', has_tags: true });
 
-            if (isAuthenticated()) {
-              cloudWrite('saveLibrary', { title: titleToSave, text: textToSave }).catch(() => {});
-            }
+            if (res.ok) sendSavedPrompt(res.promptDb.library[0]).catch(() => {});
           } catch (err) {}
         });
         saveWrap.appendChild(bookmarkBtn);
@@ -1875,16 +1922,8 @@
           } else {
             // Second click: delete item
             disarmDelete();
-            if (typeof historyIndex === 'number' && promptDb.history) {
-              promptDb.history.splice(historyIndex, 1);
-              saveHistoryAndLibrary(promptDb.history).catch(() => {});
-              if (isAuthenticated() && historyItem && historyItem.id) {
-                cloudWrite('deleteHistory', { id: historyItem.id }).catch(() => {});
-              }
-            }
             closeDrawer();
-            renderTabContent('history');
-            showPopupToast('Prompt Deleted', 'info');
+            deleteHistoryItem(historyItem, account).catch((err) => console.warn('[PromptPro]', err));
           }
         });
         deleteWrap.appendChild(deleteBtn);
@@ -1907,7 +1946,7 @@
       }
 
       const historyFrag = document.createDocumentFragment();
-      history.slice(0, 15).forEach((item, index) => {
+      history.slice(0, 15).forEach((item) => {
         const el = document.createElement('div');
         el.className = 'popup__history-row';
 
@@ -1981,7 +2020,6 @@
             timeText: timeStr,
             originalText: originalText,
             upgradedText: upgradedText,
-            historyIndex: index,
             historyItem: item
           });
         });
@@ -2083,12 +2121,13 @@
         delBtn.className = 'popup__context-del-btn';
         delBtn.textContent = '✕';
         delBtn.title = 'Delete saved prompt';
-        if (deletingPrompts.has(promptKey(item))) {
+        if (deleting.library.has(promptKey(item))) {
           delBtn.disabled = true;
           delBtn.textContent = 'Deleting…';
         }
         delBtn.addEventListener('click', async (e) => {
           e.stopPropagation();
+          const account = currentAccount(); // it may change while we ask
           const ok = await showConfirmDrawer({
             title: 'Delete saved prompt?',
             description: 'This will remove the prompt from your library.',
@@ -2098,7 +2137,7 @@
           });
           if (!ok) return;
           try {
-            await deleteSavedPrompt(item);
+            await deleteSavedPrompt(item, account);
           } catch (err) {
             console.warn('[PromptPro]', err);
           }

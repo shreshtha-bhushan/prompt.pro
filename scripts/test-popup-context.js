@@ -3,23 +3,26 @@
  * worker code. Only the server is a stand-in.
  *
  *   npm i --no-save playwright-core
- *   node scripts/test-popup-context.js
+ *   node scripts/test-popup-context.js [part of a test's name]
  *
  * Set CHROME_PATH if Chrome is not in a standard location, and SHOTS to a folder for pictures.
  */
 const assert = require('assert'); const fs = require('fs'); const path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const { boot, tick } = require('./lib/boot-worker');
-const { cloud, session, uuid } = require('./lib/fake-cloud');
+const { cloud, session, uuid, UUID } = require('./lib/fake-cloud');
 
 const root = path.join(__dirname, '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const ACME = { id: uuid(100), name: 'Acme Co', createdAt: '2026-01-01T00:00:00Z' };
 const BETA = { id: uuid(101), name: 'Beta', createdAt: '2026-01-02T00:00:00Z' };
 const B = (n, title, projectId = null) => ({ id: uuid(n), title, content: `${title} text`, projectId, createdAt: `2026-01-0${n}T00:00:00Z` });
+/** The actions the real sync route knows, from its own file */
+const syncSchemas = fs.readFileSync(path.join(root, 'web/src/lib/validations/api.ts'), 'utf8').match(/\/api\/extension\/sync Schemas[^]*?\/api\/extension\/context Schemas/)[0];
+const ACTIONS = [...syncSchemas.matchAll(/action: z\.literal\("(\w+)"\)/g)].map((m) => m[1]);
 const three = () => ({ projects: [ACME, BETA], blocks: [B(1, 'Voice', ACME.id), B(2, 'Beta notes', BETA.id), B(3, 'Playbook')] });
 
-async function openPopup(browser, { account = { projects: [], blocks: [] }, signedIn = true, store = {}, tier = 'plus', limit = 50, library = [], holdMerge = false, before = () => {} } = {}) {
+async function openPopup(browser, { account = { projects: [], blocks: [] }, signedIn = true, store = {}, tier = 'plus', limit = 50, library = [], logs = [], holdMerge = false, refuseMerge = false, before = () => {} } = {}) {
   const server = cloud({ user_1: account });
   const plan = { tier, limits: { contextBlocks: limit } };
   const worker = boot({ server: (call) => (call.url.endsWith('/api/entitlement') ? { status: 200, body: plan } : server.server(call)), store: {
@@ -28,8 +31,8 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
   } });
   await before(worker); // what happens in chats and on the dashboard before the popup opens
   const context = await browser.newContext({ viewport: { width: 400, height: 600 } });
-  // The account's saved prompts. `ok` false is no answer at all, `refuse` turns down deletions.
-  const synced = []; const pushed = []; const sync = { ok: true, refuse: false, library: structuredClone(library) };
+  // The account's saved prompts. `ok` false is no answer at all, `refuse` turns down deletions, `refuseMerge` uploads.
+  const synced = []; const pushed = []; const upgrades = []; const sync = { ok: true, refuse: false, refuseMerge, library: structuredClone(library), history: structuredClone(logs) };
   let release; const held = new Promise((r) => { release = r; }); let holding = holdMerge;
   const add = ({ title, text }) => sync.library.push({ id: uuid(900 + synced.length + sync.library.length), title, text });
   await context.route('**/*', async (route) => {
@@ -47,18 +50,26 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     const body = route.request().postDataJSON();
     if (body) synced.push(body);
-    if (body?.library) pushed.push([JSON.parse(Buffer.from(route.request().headers().authorization.split('.')[1], 'base64url')).sub, body.library.map((l) => l.title)]);
+    if (body?.library) {
+      const account = JSON.parse(Buffer.from(route.request().headers().authorization.split('.')[1], 'base64url')).sub;
+      pushed.push([account, body.library.map((l) => l.title)]); upgrades.push([account, body.history.map((h) => h.text)]);
+    }
     if (body?.action !== 'bulkMerge') await sync.wait; // a slow server: set to a promise
     let status = sync.ok ? 200 : 500;
     if (body && status === 200) {
-      if (body.action === 'bulkMerge') (body.library || []).filter((l) => !sync.library.some((m) => m.title === l.title && m.text === l.text)).forEach(add);
-      else if (body.action === 'deleteLibrary') {
-        if (sync.refuse) status = 500;
-        else sync.library = sync.library.filter((l) => l.id !== body.id);
-      } else if (!['saveLibrary', 'clearHistory', 'deleteHistory'].includes(body.action)) status = 400; // as the real route does
+      const badId = body.id !== undefined && !UUID.test(body.id);
+      if (!ACTIONS.includes(body.action) || (/^delete(Library|History)$/.test(body.action) && badId)) status = 400; // as the real route does
+      else if (body.action === 'bulkMerge' && sync.refuseMerge) status = 500;
+      else if (body.action === 'saveLibrary') add(body);
+      else if (body.action === 'bulkMerge') {
+        (body.library || []).filter((l) => !sync.library.some((m) => m.title === l.title && m.text === l.text)).forEach(add);
+        for (const h of body.history || []) if (!sync.history.some((m) => m.text === h.text)) sync.history.push({ ...h, id: uuid(500 + sync.history.length), createdAt: '2026-01-01T00:00:00Z' });
+      } else if (/^delete/.test(body.action) && sync.refuse) status = 500;
+      else if (body.action === 'deleteLibrary') sync.library = sync.library.filter((l) => l.id !== body.id);
+      else if (body.action === 'deleteHistory') sync.history = sync.history.filter((h) => h.id !== body.id && h.text !== body.text);
     }
     // What the old route still returns: context blocks among the rest
-    const answer = JSON.stringify({ success: true, history: [], library: sync.library, contextBlocks: [{ id: 'old', title: 'From old sync', content: 'x' }] });
+    const answer = JSON.stringify({ success: true, history: sync.history, library: sync.library, contextBlocks: [{ id: 'old', title: 'From old sync', content: 'x' }] });
     if (!body && holding) { holding = false; await held; } // an answer read before what happens meanwhile
     return route.fulfill({ status, headers, contentType: 'application/json', body: answer });
   });
@@ -86,12 +97,28 @@ async function openPopup(browser, { account = { projects: [], blocks: [] }, sign
   await page.locator('.bottom-nav__item[data-tab="context"]').click();
   await page.waitForTimeout(500);
   return {
-    page, worker, server, synced, pushed, sync, errors, release,
+    page, worker, server, synced, pushed, upgrades, sync, errors, release,
     saved: () => worker.store.promptDb.library.map((l) => l.title),
+    history: () => worker.store.promptDb.history.map((h) => h.text),
     prompts: () => page.getByTitle('Delete saved prompt').evaluateAll((buttons) => buttons.map((b) => b.closest('#library-content > *').querySelector('[class*=title]')?.textContent)),
-    deletePrompt: async () => {
+    /** `before` runs while the item is open, before Delete is clicked */
+    deleteUpgrade: async (before = () => {}) => {
+      await page.locator('.bottom-nav__item[data-tab="history"]').click();
+      await page.locator('.popup__history-row').first().click(); await before();
+      const button = page.getByLabel('Delete from history');
+      await button.click(); await button.click(); await page.waitForTimeout(500);
+    },
+    reopen: async () => { await page.reload(); await page.waitForTimeout(800); },
+    savePrompt: async (title) => {
       await page.locator('.bottom-nav__item[data-tab="library"]').click();
-      await page.getByTitle('Delete saved prompt').first().click();
+      await page.fill('#library-title', title); await page.fill('#library-text', `${title} text`);
+      await page.click('#library-add-btn'); await page.waitForTimeout(500);
+    },
+    upgradesShown: () => page.locator('.popup__history-body').allTextContents(),
+    /** `before` runs while the popup asks "Delete saved prompt?" */
+    deletePrompt: async (before = () => {}) => {
+      await page.locator('.bottom-nav__item[data-tab="library"]').click();
+      await page.getByTitle('Delete saved prompt').first().click(); await before();
       await page.locator('.confirm-drawer--open #confirm-drawer-ok').click(); await page.waitForTimeout(500);
     },
     rows: () => page.locator('#context-list .popup__context-title').allTextContents(),
@@ -130,7 +157,87 @@ const kept = async (p, message = /Couldn't delete\. Check your connection and tr
   assert.deepStrictEqual([p.saved(), await p.prompts(), p.sync.library.length], [['Greeting'], ['Greeting'], 1]);
 };
 
+const LOG = { id: uuid(5), text: 'Better prompt', originalText: 'prompt', score: 80, scoreBefore: 40, site: 'claude', strategy: 'enhance', createdAt: '2026-01-01T00:00:00Z' };
+const upgraded = (id = 'h_1') => ({ store: { promptDb: { ...empty.store.promptDb, history: [{ id, text: LOG.text, originalText: 'prompt', timestamp: 1 }] } } });
+/** The upgrade stays, here and in the account, and the user is told */
+const upgradeKept = async (p) => {
+  assert.match(await p.text('.popup-toast'), /Couldn't delete\. Check your connection and try again\./);
+  assert.deepStrictEqual([p.history(), (await p.upgradesShown()).length, p.sync.history.length], [[LOG.text], 1, 1]);
+};
+
+/** One prompt and one upgrade on the device, under these ids */
+const both = (prompt, upgrade) => ({ promptDb: { ...empty.store.promptDb, library: [{ ...PROMPT, id: prompt }], history: upgraded(upgrade).store.promptDb.history } });
+
 const tests = {
+  'what was deleted on the dashboard is removed here, not sent again': [{ store: both(uuid(7), uuid(5)) }, async (p) => {
+    assert.deepStrictEqual([p.saved(), p.history(), await p.prompts()], [[], [], []]);
+    assert.deepStrictEqual([p.sync.library, p.sync.history], [[], []]);
+  }],
+  'a prompt renamed on the dashboard does not come back under its old name': [{ store: both(uuid(7), uuid(5)), library: [{ ...inAccount, title: 'Hello' }] }, async (p) => {
+    assert.deepStrictEqual([p.saved(), p.sync.library.map((l) => l.title)], [['Hello'], ['Hello']]);
+  }],
+  'what this device sent, and the dashboard then deleted, does not come back': [{ store: both('lib_1', 'h_1') }, async (p) => {
+    assert.deepStrictEqual([p.saved(), p.history(), p.sync.library.length, p.sync.history.length], [['Greeting'], [LOG.text], 1, 1]);
+    p.sync.library = []; p.sync.history = [];
+    await p.reopen();
+    assert.deepStrictEqual([p.saved(), p.history(), p.sync.library, p.sync.history], [[], [], [], []]);
+  }],
+  'an item the account did not confirm is sent again': [{ store: both('lib_1', 'h_1'), refuseMerge: true }, async (p) => {
+    assert.deepStrictEqual([p.saved(), p.history(), p.sync.library.length], [['Greeting'], [LOG.text], 0]);
+    p.sync.refuseMerge = false;
+    await p.reopen();
+    assert.deepStrictEqual([p.saved(), p.history(), p.sync.library.length, p.sync.history.length], [['Greeting'], [LOG.text], 1, 1]);
+  }],
+  'a prompt saved in the popup, and then deleted on the dashboard, does not come back': [empty, async (p) => {
+    await p.savePrompt('Mine');
+    assert.deepStrictEqual([p.saved(), p.sync.library.map((l) => l.title)], [['Mine'], ['Mine']]);
+    p.sync.library = [];
+    await p.reopen();
+    assert.deepStrictEqual([p.saved(), p.sync.library], [[], []]);
+  }],
+  'a prompt saved in the popup while the account is being read is kept': [{ ...empty, holdMerge: true }, async (p) => {
+    await p.savePrompt('Mine');
+    p.release(); await p.page.waitForTimeout(800);
+    assert.deepStrictEqual([p.saved(), p.sync.library.map((l) => l.title)], [['Mine'], ['Mine']]);
+  }],
+  'a prompt missing from a full answer is kept, but not sent again': [{ store: both(uuid(7), uuid(5)), library: Array.from({ length: 499 }, (_, n) => ({ id: uuid(1000 + n), title: `P${n}`, text: 'x' })) }, async (p) => { // and one context note
+    assert.deepStrictEqual([p.saved().length, p.saved().includes('Greeting'), p.sync.library.length], [500, true, 499]);
+  }],
+  'signing out does not send back what the dashboard deleted': [{ ...empty, library: [inAccount], logs: [LOG] }, async (p) => {
+    p.sync.library = []; p.sync.history = [];
+    await p.page.evaluate(() => { window.__signOut(); });
+    await p.confirm(); await p.page.waitForTimeout(1000);
+    assert.deepStrictEqual([p.sync.library, p.sync.history, p.worker.store.authSession], [[], [], undefined]);
+  }],
+  'deleting a history item removes it from the account': [{ ...empty, logs: [LOG] }, async (p) => {
+    await p.deleteUpgrade();
+    assert.deepStrictEqual(deletions(p), [{ action: 'deleteHistory', id: LOG.id, text: LOG.text }]);
+    assert.deepStrictEqual([p.history(), await p.upgradesShown(), p.sync.history], [[], [], []]);
+    assert.match(await p.text('.popup-toast'), /Prompt Deleted/);
+  }],
+  'deleting a history item still under its local id removes the account\'s copy': [upgraded(), async (p) => {
+    assert.strictEqual(p.sync.history.length, 1); // the merge sent it, and the popup kept its own id
+    assert.strictEqual(p.worker.store.promptDb.history[0].id, 'h_1');
+    await p.deleteUpgrade();
+    assert.deepStrictEqual([p.history(), p.sync.history], [[], []]);
+  }],
+  'a history deletion the account refuses keeps the item and says so': [{ ...empty, logs: [LOG] }, async (p) => {
+    p.sync.refuse = true; await p.deleteUpgrade(); await upgradeKept(p);
+  }],
+  'a history item deleted while a merge is running does not come back': [{ ...upgraded(), logs: [LOG], holdMerge: true }, async (p) => {
+    await p.deleteUpgrade();
+    p.release(); await p.page.waitForTimeout(800);
+    assert.deepStrictEqual([p.history(), await p.upgradesShown(), p.sync.history], [[], [], []]);
+  }],
+  'a history item is not deleted from an account that signed in meanwhile': [{ ...empty, logs: [LOG] }, async (p) => {
+    await p.deleteUpgrade(async () => { await dashboardSignIn(p.worker, 'user_2'); await p.page.waitForTimeout(500); }); // it has the same upgrade
+    assert.deepStrictEqual(deletions(p), []);
+    await upgradeKept(p);
+  }],
+  'signed out, a history item is deleted on the device': [{ ...upgraded(), signedIn: false }, async (p) => {
+    await p.deleteUpgrade();
+    assert.deepStrictEqual([p.history(), await p.upgradesShown(), p.synced], [[], [], []]);
+  }],
   'deleting a saved prompt with the account\'s id removes it from the account': [{ ...empty, library: [inAccount] }, async (p) => {
     await p.deletePrompt();
     assert.deepStrictEqual(deletions(p), [{ action: 'deleteLibrary', id: inAccount.id }]);
@@ -202,6 +309,23 @@ const tests = {
     assert.match(await p.text('.popup-toast'), /Couldn't delete/);
     assert.strictEqual(p.sync.library.length, 1);
   }],
+  'a deletion that waits while another account signs in is not made in that account': [{ ...local(), library: [inAccount], holdMerge: true }, async (p) => {
+    await p.deletePrompt();
+    await dashboardSignIn(p.worker, 'user_2'); await p.page.waitForTimeout(300); // it has the same prompt
+    p.release(); await p.page.waitForTimeout(1200);
+    assert.deepStrictEqual(deletions(p), []);
+    await kept(p);
+  }],
+  'nor is one confirmed after the account changed': [{ ...empty, library: [inAccount] }, async (p) => {
+    await p.deletePrompt(async () => { await dashboardSignIn(p.worker, 'user_2'); await p.page.waitForTimeout(500); });
+    assert.deepStrictEqual(deletions(p), []);
+    await kept(p);
+  }],
+  'nor one asked for signed out': [{ ...local(), signedIn: false, library: [inAccount] }, async (p) => {
+    await p.deletePrompt(async () => { await dashboardSignIn(p.worker, 'user_2'); await p.page.waitForTimeout(500); });
+    assert.deepStrictEqual(deletions(p), []);
+    await kept(p);
+  }],
   'a prompt saved in a chat never reaches the next account, though the popup was never opened': [{ store: { ...empty.store, lastUserId: undefined }, before: async (w) => {
     await saveInChat(w, 'Private'); await dashboardSignOut(w); await dashboardSignIn(w, 'user_2');
   } }, async (p) => {
@@ -226,6 +350,29 @@ const tests = {
     await dashboardSignIn(p.worker, 'user_2'); await saveInChat(p.worker, 'Mine'); await p.page.waitForTimeout(300);
     p.release(); await p.page.waitForTimeout(1200);
     assert.deepStrictEqual([p.pushed, p.saved(), p.worker.store.lastUserId], [[['user_2', ['Mine']]], ['Mine'], 'user_2']);
+  }],
+  'an upgrade never reaches the next account, though the popup was never opened': [{ store: { ...empty.store, lastUserId: undefined }, before: async (w) => {
+    await w.send('ADD_HISTORY', { text: 'Private' }); await dashboardSignOut(w); await dashboardSignIn(w, 'user_2');
+  } }, async (p) => {
+    assert.deepStrictEqual([p.upgrades, p.history()], [[], []]);
+  }],
+  'an upgrade survives the first merge of its own account, which removes the last account\'s older ones': [{ store: { promptDb: { ...empty.store.promptDb, history: [{ id: 'h_1', text: 'Old', timestamp: 1 }] } }, before: async (w) => {
+    await dashboardSignOut(w); await dashboardSignIn(w, 'user_2'); await w.send('ADD_HISTORY', { text: 'Mine' });
+  } }, async (p) => {
+    assert.deepStrictEqual([p.upgrades, p.history()], [[['user_2', ['Mine']]], ['Mine']]);
+  }],
+  'history from before it named its account still syncs to the same account': [{ store: { promptDb: { ...empty.store.promptDb, history: [{ id: 'h_1', text: 'Old', timestamp: 1 }] } } }, async (p) => {
+    assert.deepStrictEqual([p.upgrades, p.history()], [[['user_1', ['Old']]], ['Old']]);
+  }],
+  'an upgrade made while a merge is running is kept': [{ ...local(), before: (w) => {
+    const { send } = w;
+    w.send = async (type, payload, sender) => {
+      if (type === 'GET_AUTH_TOKEN' && !w.saved && ++w.tokens > 1) { w.saved = true; await send('ADD_HISTORY', { text: 'Meanwhile' }); await tick(); }
+      return send(type, payload, sender);
+    };
+    w.tokens = 0;
+  } }, async (p) => {
+    assert.deepStrictEqual(p.history(), ['Meanwhile']);
   }],
   'a prompt saved while a merge is running is kept': [{ ...local(), before: (w) => {
     const { send } = w; // the popup's last step is to store the merged list
@@ -355,17 +502,18 @@ const tests = {
 
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chrome', args: ['--no-sandbox'] });
-  const queue = Object.entries(tests); const results = [];
+  const print = ([name, error]) => console.log(error ? `FAIL  ${name}\n      ${error.split('\n').slice(0, 10).join('\n      ')}` : `PASS  ${name}`);
+  const queue = Object.entries(tests).filter(([name]) => new RegExp(process.argv[2] || '').test(name)); const results = [];
   await Promise.all(Array.from({ length: 5 }, async () => {
     for (let next; (next = queue.shift());) {
       const [name, [options, run]] = next; let p;
       try { p = await openPopup(browser, options); await run(p); assert.deepStrictEqual(p.errors, []); results.push([name]); }
       catch (e) { results.push([name, e.message]); }
       finally { await p?.close(); }
+      print(results.at(-1));
     }
   }));
   await browser.close();
-  for (const [name, error] of results) console.log(error ? `FAIL  ${name}\n      ${error.split('\n').slice(0, 10).join('\n      ')}` : `PASS  ${name}`);
   const failed = results.filter(([, e]) => e).length;
   console.log(`${results.length - failed} passed, ${failed} failed`);
   process.exitCode = failed ? 1 : 0;

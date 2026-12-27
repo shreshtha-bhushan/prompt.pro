@@ -75,6 +75,7 @@
     isPreviewActive: false,   // Fix 4: submission guard
     lastAdapter: null,
     originalText: '',
+    account: null,
     currentRewrite: null,
     currentScore: null,
     activeTone: 'none',
@@ -2237,7 +2238,8 @@
               score: STATE.currentScore?.after?.total || 85,
               scoreBefore: STATE.currentScore?.before?.total || 50,
               site: adapter.siteId,
-              strategy: appliedStrategy
+              strategy: appliedStrategy,
+              forAccount: STATE.account ?? undefined // made signed out, it goes to whoever signs in
             }
           });
           showToast('Prompt Upgraded', 'success', delta > 0 ? delta : null);
@@ -2459,6 +2461,7 @@
 
   async function refreshPreview(adapter) {
     const requestId = previewRequestId;
+    STATE.account = picker?.state()?.accountId; // whose history the upgrade goes into
 
     const previewElement = document.getElementById(IDS.PREVIEW);
     const applyBtn = document.getElementById(IDS.APPLY);

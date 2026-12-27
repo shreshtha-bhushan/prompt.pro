@@ -302,6 +302,18 @@ const chatgpt = {
     same(await p.text(), ACME_TEXT.replace('March', 'April') + PROMPT);
     assert.match(await p.page.locator('#promptpro-toast').innerText(), /Your message changed\. Upgrade it again\./);
   }],
+  'an upgrade is kept in the history of the account it was made for, and of no other': [{ blocks: [], projects: [], current: null }, async (p) => {
+    const history = () => p.worker.store.promptDb.history.map((h) => [h.text, h.owner]);
+    const apply = async () => { await p.click('#promptpro-apply-btn'); await p.page.waitForTimeout(300); };
+    await p.upgrade(); await apply();
+    assert.deepStrictEqual(history(), [[REWRITE, 'user_1']]);
+    await p.worker.send('CLEAR_HISTORY', {});
+    await p.upgrade();
+    await p.worker.local.set({ authSession: session('user_2') }); await p.page.waitForTimeout(400);
+    await apply();
+    assert.deepStrictEqual(history(), []);
+    assert.strictEqual(await p.text(), REWRITE); // the text itself is still applied
+  }],
   '12,000 characters of context and a short prompt can still be upgraded': [{ blocks: ['one', 'two', 'three', 'four'].map((t, i) => B(i + 1, t, `${t} ${'x'.repeat(3500)}`, ACME.id)) }, async (p) => {
     await p.openPanel();
     assert.match(await p.panel.innerText(), /14,\d\d\d characters/);

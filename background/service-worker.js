@@ -836,10 +836,10 @@ const PromptDatabase = {
     });
   },
 
-  addHistory(text, score, originalText, scoreBefore, site, strategy) {
-    return this.update((db) => {
+  addHistory({ text, score, originalText, scoreBefore, site, strategy, forAccount }) {
+    return updatePrompts(forAccount, (db, owner) => {
       // Prepend to history, ensure no exact consecutive duplicates
-      if (db.history.length > 0 && db.history[0].text === text) return false;
+      if (db.history[0]?.text === text && db.history[0].owner === owner) return;
       db.history.unshift({
         id: `h_${Date.now()}`,
         text,
@@ -848,7 +848,8 @@ const PromptDatabase = {
         scoreBefore: scoreBefore || 0,
         site: site || 'unknown',
         strategy: strategy || 'enhance',
-        timestamp: Date.now()
+        timestamp: Date.now(),
+        owner
       });
       if (db.history.length > db.historyLimit) db.history.pop();
     });
@@ -863,8 +864,18 @@ const PromptDatabase = {
     });
   },
 
-  deleteLibraryEntry(id) {
-    return this.update((db) => { db.library = (db.library || []).filter((e) => e.id !== id); });
+  /** The account has this prompt now, so the popup's merge won't send it again. */
+  markLibrarySynced({ id, forAccount }) {
+    return updatePrompts(forAccount, (db) => { db.library = db.library.map((e) => (e.id === id ? { ...e, synced: true } : e)); });
+  },
+
+  deleteLibraryEntries({ ids, forAccount }) {
+    return updatePrompts(forAccount, (db) => { db.library = db.library.filter((e) => !ids.includes(e.id)); });
+  },
+
+  /** By its words, as the account does: a merge may have changed its id. */
+  deleteHistoryEntries({ text, forAccount }) {
+    return updatePrompts(forAccount, (db) => { db.history = db.history.filter((h) => h.text !== text); });
   },
 
   clearHistory() {
@@ -873,12 +884,13 @@ const PromptDatabase = {
 
   /**
    * For the popup's merge with the account. Its copy of the context blocks may be old, so it is ignored.
-   * With `forAccount`, the prompts are that account's.
+   * With `forAccount`, both are that account's.
    */
   saveHistoryAndLibrary({ history, library, forAccount }) {
     return updatePrompts(forAccount, (db, owner) => {
-      if (Array.isArray(history)) db.history = history;
-      if (Array.isArray(library)) db.library = forAccount ? library.map((l) => ({ ...l, owner })) : library;
+      const owned = (items) => (forAccount ? items.map((item) => ({ ...item, owner })) : items);
+      if (Array.isArray(history)) db.history = owned(history);
+      if (Array.isArray(library)) db.library = owned(library);
     });
   }
 };
@@ -1309,8 +1321,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
 //          projects, currentProjectId
 //          contextMeta { ownerId, checkedAt, failed }  whose data this is, and the last refresh
 //          parkedContext { ownerId, blocks }  unsaved blocks of an account that signed out
-//          promptDb.library [{ …, owner? }]  the account that saved the prompt, null when signed out.
-//          Prompts from before this have no owner: the popup's merge decides by lastUserId.
+//          promptDb.library and promptDb.history [{ …, owner?, synced? }]  the account that saved the prompt or
+//          made the upgrade, null when signed out. Those from before this have no owner: the popup's
+//          merge decides by lastUserId. `synced` is true once the account has it.
 // ═══════════════════════════════════════════════════════════════
 
 const CONTEXT_STALE_MS = 60 * 1000;
@@ -1400,12 +1413,14 @@ function applyOwner(s) {
     if (s.parkedContext.ownerId === userId) blocks = [...s.parkedContext.blocks, ...blocks];
     s.parkedContext = null;
   }
-  // The popup sends saved prompts to the account later, so none may be left for another one.
-  // Those saved signed out go to whoever signs in, as the blocks do.
-  if (userId) {
-    s.promptDb.library = (s.promptDb.library || [])
-      .filter((l) => !l.owner || l.owner === userId)
-      .map((l) => (l.owner === null ? { ...l, owner: userId } : l));
+  // The popup sends saved prompts and history to the account later, so none may be left for another
+  // one. Those saved signed out go to whoever signs in, as the blocks do.
+  for (const key of ['library', 'history']) {
+    s.promptDb[key] ??= [];
+    if (!userId) continue;
+    s.promptDb[key] = s.promptDb[key]
+      .filter((item) => !item.owner || item.owner === userId)
+      .map((item) => (item.owner === null ? { ...item, owner: userId } : item));
   }
   // Signed out there is no server copy to match old blocks with
   if (!userId) blocks = blocks.map(adoptOldBlock).filter(Boolean);
@@ -2312,10 +2327,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'ADD_HISTORY') {
-    const { text, score, originalText, scoreBefore, site, strategy } = message.payload || {};
-    if (text) {
-      PromptDatabase.addHistory(text, score, originalText, scoreBefore, site, strategy)
-        .then(() => sendResponse({ success: true }))
+    if (message.payload?.text) {
+      PromptDatabase.addHistory(message.payload)
+        .then((res) => sendResponse(res.ok ? { success: true } : res))
         .catch(err => sendResponse({ error: err.message }));
       return true;
     }
@@ -2335,10 +2349,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message.type === 'DELETE_LIBRARY_ENTRY') {
-    const { id } = message.payload || {};
-    PromptDatabase.deleteLibraryEntry(id)
-      .then((db) => sendResponse({ ok: true, promptDb: db }))
+  if (message.type === 'MARK_LIBRARY_SYNCED') {
+    PromptDatabase.markLibrarySynced(message.payload)
+      .then(sendResponse)
+      .catch((e) => sendResponse({ error: e.message }));
+    return true;
+  }
+
+  if (message.type === 'DELETE_HISTORY_ENTRIES') {
+    PromptDatabase.deleteHistoryEntries(message.payload)
+      .then(sendResponse)
+      .catch((e) => sendResponse({ error: e.message }));
+    return true;
+  }
+
+  if (message.type === 'DELETE_LIBRARY_ENTRIES') {
+    PromptDatabase.deleteLibraryEntries(message.payload)
+      .then(sendResponse)
       .catch((e) => sendResponse({ error: e.message }));
     return true;
   }

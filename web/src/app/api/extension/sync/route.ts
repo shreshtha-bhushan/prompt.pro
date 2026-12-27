@@ -57,13 +57,13 @@ export async function GET(request: NextRequest) {
       .select("id, title, content, type, created_at")
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
-      .limit(500);
+      .limit(500); // the popup knows this number: CLOUD_LIBRARY_LIMIT
 
     if (logsError || snippetsError) {
       console.error("[Sync GET DB Error]", logsError || snippetsError);
     }
-    // An empty list would read as "not in your account" to the popup's deletion
-    if (snippetsError) throw snippetsError;
+    // The popup takes an item missing from the answer as deleted, so an empty list must mean an empty account
+    if (logsError || snippetsError) throw logsError || snippetsError;
 
     const history = (logs || []).map((log) => ({
       id: log.id,
@@ -245,6 +245,25 @@ export async function POST(request: NextRequest) {
 
     if (actionData.action === "clearHistory") {
       await supabase.from("optimization_logs").delete().eq("user_id", userId);
+      return NextResponse.json({ success: true }, { headers: corsHeaders });
+    }
+
+    if (actionData.action === "deleteHistory") {
+      const ids = new Set(actionData.id ? [actionData.id] : []);
+      if (actionData.text) {
+        // Compared here: as a filter, a long prompt would not fit in the request's address
+        const { data: logs, error } = await supabase
+          .from("optimization_logs")
+          .select("id, upgraded_prompt")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }); // at most 1,000 rows come back
+        if (error) throw error;
+        for (const log of logs || []) if (log.upgraded_prompt === actionData.text) ids.add(log.id);
+      }
+      if (ids.size > 0) {
+        const { error } = await supabase.from("optimization_logs").delete().eq("user_id", userId).in("id", [...ids]);
+        if (error) throw error;
+      }
       return NextResponse.json({ success: true }, { headers: corsHeaders });
     }
 
