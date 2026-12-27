@@ -170,7 +170,9 @@
    * the site from sending while write() runs; onOpen and onChange tell the caller.
    */
   function create({ siteId, getInput, getText, whileBlocked, panelRoot, openLibrary, toast, isDark = () => true, onOpen = () => {}, onChange = () => {} }) {
-    let state = null; // the worker's last answer: { projects, currentProjectId, blocks, signedIn, refreshFailed }
+    let state = null; // what the panel shows: { projects, currentProjectId, blocks, signedIn, refreshFailed }
+    let saved = null; // the worker's last answer
+    let drawn = ''; // the state and problem the open panel was last drawn from
     let attached = null; // { text, projectName, blocks, key }
     let problem = '';
     let busy = false;
@@ -210,14 +212,23 @@
     }
 
     let asked = 0;
-    async function load(type = 'GET_CONTEXT', payload = {}) {
+    /** Asks the worker. A change the user made (`change`) counts at once: the answer can take a second. */
+    async function load(type = 'GET_CONTEXT', payload = {}, change = null) {
       const mine = ++asked;
+      if (change) {
+        state = { ...state, ...change };
+        render();
+        onChange();
+      }
       const answer = await ask(type, payload);
       problem = answer && !answer.ok ? answer.message || '' : '';
       // A later question gets the newer answer
       if (mine !== asked && answer?.ok) return;
-      if (answer?.ok && answer.state) state = answer.state;
-      render();
+      if (answer?.ok && answer.state) state = saved = answer.state;
+      else if (change && mine === asked) state = saved; // it was not saved
+      // Drawing the panel again while a button in it is pressed would lose the press
+      if (JSON.stringify([state, problem]) === drawn) renderButton();
+      else render();
       onChange();
     }
 
@@ -315,7 +326,7 @@
         select.append(option);
       }
       select.value = project()?.id || '';
-      select.addEventListener('change', () => load('CONTEXT_SET_PROJECT', { id: select.value || null, site: siteId }));
+      select.addEventListener('change', () => load('CONTEXT_SET_PROJECT', { id: select.value || null, site: siteId }, { currentProjectId: select.value || null }));
       row.append(make('span', '', 'Project'), select);
       return row;
     }
@@ -332,7 +343,9 @@
         tick.type = 'checkbox';
         tick.checked = !!block.active;
         tick.dataset.key = block.id;
-        tick.addEventListener('change', () => load('CONTEXT_SET_ACTIVE', { id: block.id, active: tick.checked }));
+        tick.addEventListener('change', () => load('CONTEXT_SET_ACTIVE', { id: block.id, active: tick.checked }, {
+          blocks: state.blocks.map((b) => (b.id === block.id ? { ...b, active: tick.checked } : b))
+        }));
         row.append(tick, make('span', '', block.title));
         el.append(row);
       }
@@ -383,6 +396,7 @@
     function render() {
       renderButton();
       if (!open) return;
+      drawn = JSON.stringify([state, problem]);
       const focused = panel.getRootNode().activeElement?.dataset?.key;
       const scrolled = panel.querySelector('.promptpro-picker__list')?.scrollTop || 0;
       const current = project();
