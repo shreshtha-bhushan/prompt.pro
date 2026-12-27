@@ -1,67 +1,69 @@
 # Dependencies
 node_modules/
-web/node_modules/
 .pnp
 .pnp.js
 
-# Environment variables
+# Environment variables and secrets. Only the examples are kept
 .env
 .env.*
-.env*.local
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-.env.production
-.env.prod.test
-web/.env
-web/.env.*
-web/.env*.local
-web/.env.local
-web/.env.production
-web/.env.prod.test
-functions/.env
-
-# Explicitly track env example templates
 !.env.example
-!.env*.example
-!web/.env.example
-!web/.env*.example
-
-# Next.js build & caches
-.next/
-web/.next/
-out/
-web/out/
-build/
-web/build/
-*.tsbuildinfo
-
-# Vercel & Cloudflare
-.vercel/
-web/.vercel/
-
-# Testing & Coverage
-coverage/
-web/coverage/
-
-# Logs & Debugging
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-h
-gitleaks-report.json
-
-# Certificates & Private Keys
+!.env.*.example
 *.pem
 *.key
 *.crt
+*.p12
+*.pfx
+.npmrc
+.clerk/
+gitleaks-report.json
 
-# OS metadata
+# Copies of real data: database exports, and filled-in copies of scripts/move-clerk-users.sql
+*.dump
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.local.sql
+*.har
+
+# Builds and caches
+.next/
+out/
+build/
+dist/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+supabase/.temp/
+supabase/.branches/
+
+# Packed extension
+*.crx
+*.zip
+
+# Tests
+coverage/
+playwright-report/
+test-results/
+
+# One-off local checks in web/
+web/test.js
+web/test-supabase.mjs
+web/payload.json
+web/config.json
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Editors, AI tools and the system
+.vscode/
+.idea/
+.superpowers/
+.claude/worktrees/
+.claude/settings.local.json
 .DS_Store
 Thumbs.db
-
-# Supabase Local Cache & Secrets
-supabase/.temp/
-.clerk/
-web/.clerk/
+desktop.ini

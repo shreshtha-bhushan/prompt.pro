@@ -4,7 +4,7 @@
 --
 -- 1. The site is deployed with the live Clerk keys, and each person has a user there.
 -- 2. Fill in the people below: "old" is the id in development, "new" the one in production.
---    Do not commit the filled-in copy, it holds email addresses.
+--    Name the filled-in copy *.local.sql, which git ignores: it holds email addresses.
 -- 3. Run it. As a rehearsal it does all the work, reports it as an error, and so changes nothing.
 -- 4. Set rehearsal to false and run it again.
 --
