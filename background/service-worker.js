@@ -2216,8 +2216,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message.type === 'OPEN_LIBRARY' || message.type === 'OPEN_UPGRADE') {
-    const page = message.type === 'OPEN_LIBRARY' ? '/dashboard/library' : '/upgrade';
+  const page = { OPEN_LIBRARY: '/dashboard/library', OPEN_HISTORY: '/dashboard/history', OPEN_UPGRADE: '/upgrade' }[message.type];
+  if (page) {
     chrome.storage.local.get(['authSession'], ({ authSession }) => {
       chrome.tabs.create({ url: `${safeApiBase(authSession?.apiBase)}${page}` });
       sendResponse({ success: true });

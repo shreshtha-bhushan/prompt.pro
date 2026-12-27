@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useToast } from '../ui/Toast';
 import { ask, type Answer } from './chrome';
 import { useStore } from './store';
@@ -22,4 +22,19 @@ export function useDelete() {
     });
     return true;
   }, [forAccount, toast]);
+}
+
+/** The account refused a delete that Undo was over for: the item is back, and we say why. */
+export function useRefused() {
+  const { pendingDeletes, account } = useStore();
+  const toast = useToast();
+  const said = useRef(new Set<string>());
+  useEffect(() => {
+    for (const { key, state } of pendingDeletes) {
+      if (state !== 'refused' || said.current.has(key)) continue;
+      said.current.add(key);
+      toast("Couldn't delete. Check your connection and try again.", undefined, 'bad');
+      void ask('UNDO_DELETE', { key, forAccount: account?.id ?? null }); // nobody has to hear it twice
+    }
+  }, [pendingDeletes, account, toast]);
 }

@@ -84,6 +84,19 @@ export function useWrite() {
   }, [sheet, toast])();
 }
 
+/** Puts a text in the chat that is open, with Undo, after asking for its blanks. */
+export function useInsert() {
+  const { site, state } = useChat();
+  const write = useWrite();
+  const toast = useToast();
+  const ready = site !== null && state === 'ready';
+  const button = ready ? `Insert in ${SITES[site]}` : 'Open a chat to insert';
+  const insert = (text: string, done?: () => void) => write.fill(text, button, (filled) => {
+    void write.insert(filled, (undo, name) => { done?.(); toast(`Inserted in ${name}`, undo); });
+  });
+  return { ready, button, insert };
+}
+
 function Changed({ why, label, onAnyway }: { why: string; label: string; onAnyway: () => void }) {
   const sheet = useSheet();
   return <>

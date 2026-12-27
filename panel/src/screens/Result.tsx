@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { SITES, useChat, type SiteId } from '../lib/chat';
+import { SITES, type SiteId } from '../lib/chat';
 import { ask, type Answer, type Upgraded } from '../lib/chrome';
 import { changes } from '../lib/diff';
 import { ago, count } from '../lib/format';
@@ -8,13 +8,14 @@ import { useDelete } from '../lib/remove';
 import { STRATEGIES } from '../lib/settings';
 import { isLimitReached, limitOf, suggestTitle } from '../lib/shared';
 import { useStore } from '../lib/store';
-import { useWrite } from '../lib/write';
+import { useInsert } from '../lib/write';
 import { Collapse } from '../ui/Collapse';
 import { CopyButton } from '../ui/CopyButton';
-import { Icon } from '../ui/icons';
+import { Icon, Mark } from '../ui/icons';
 import { Menu } from '../ui/Menu';
 import { Segments } from '../ui/Segments';
-import { StateButton, useAction } from '../ui/StateButton';
+import { StateButton } from '../ui/StateButton';
+import type { State } from '../ui/Status';
 import { Page, usePage, useSheet } from '../ui/surfaces';
 import { useToast } from '../ui/Toast';
 import { LimitSheet, useOnce } from './parts';
@@ -159,20 +160,13 @@ export function Result({ item }: { item: Upgraded }) {
 }
 
 /** Puts a text in the open chat, and says so. */
-export function InsertButton({ text, className = 'cta', label, onInserted }: { text: string; className?: string; label?: string; onInserted?: () => void }) {
-  const { site, state } = useChat();
-  const write = useWrite();
-  const toast = useToast();
-  const [shown, , setShown] = useAction(async () => {});
-  const run = useOnce(async () => {
-    write.fill(text, `Insert in ${site ? SITES[site] : 'chat'}`, (filled) => {
-      void write.insert(filled, (undo, name) => { setShown('ok'); toast(`Inserted in ${name}`, undo); onInserted?.(); });
-    });
-  });
-  const ready = site !== null && state === 'ready';
+export function InsertButton({ text, className = 'cta', label }: { text: string; className?: string; label?: string }) {
+  const { ready, button, insert } = useInsert();
+  const [state, setState] = useState<State>('');
   return (
-    <StateButton once className={className} state={shown} onSettled={() => setShown('')} disabled={!ready} words={{ ok: 'Inserted' }} onClick={run}>
-      {label ?? (ready ? `Insert in ${SITES[site]}` : 'Open a chat to insert')}
+    <StateButton once className={className} state={state} onSettled={() => setState('')} disabled={!ready} words={{ ok: 'Inserted' }}
+      icon={ready && <span className="go" aria-hidden="true"><Mark size={label ? 15 : 17} /></span>} onClick={() => insert(text, () => setState('ok'))}>
+      {label ?? button}
     </StateButton>
   );
 }

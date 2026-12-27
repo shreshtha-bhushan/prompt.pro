@@ -19,6 +19,18 @@ export function ago(t: Time, now: number = Date.now()) {
   return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.round(minutes / 60)} h ago` : shortDate(t, now);
 }
 
+export const timeOf = (t: Time) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+/** The heading an upgrade goes under */
+export function groupOf(t: Time, now: number = Date.now()) {
+  const days = daysBetween(t, now);
+  if (days <= 1) return days < 1 ? 'Today' : 'Yesterday';
+  if (days <= 7) return 'Previous 7 days';
+  if (days <= 30) return 'Previous 30 days';
+  const year = new Date(t).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric';
+  return new Date(t).toLocaleDateString('en-GB', { month: 'long', year });
+}
+
 export function greeting(now: number = Date.now()) {
   const hour = new Date(now).getHours();
   return hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening';

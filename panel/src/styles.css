@@ -184,6 +184,7 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .bone+.bone{width:45%;margin-top:9px;height:10px;opacity:.7}
 .tell{display:flex;align-items:center;gap:12px;margin:12px 0 0;padding:10px 10px 10px 14px;border-radius:20px;background:var(--surface);color:var(--soft);font-size:13px;line-height:18px}
 .tell span{flex:1}
+.older{margin-top:16px}
 .none{padding:36px 20px;text-align:center}
 .none svg{margin:0 auto 14px;color:var(--soft)}
 .none h2{font-size:17px;line-height:24px;font-weight:600}

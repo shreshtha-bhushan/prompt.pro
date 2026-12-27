@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ago, count, greeting, resets, shortDate } from './format';
+import { ago, count, groupOf, greeting, resets, shortDate } from './format';
 
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime();
 
@@ -13,6 +13,11 @@ describe('format', () => {
   it('writes dates short, with the year when it is another one', () => {
     expect(shortDate(at(2026, 12, 26), at(2026, 12, 28))).toBe('26 Dec');
     expect(shortDate(at(2025, 12, 26), at(2026, 12, 28))).toBe('26 Dec 2025');
+  });
+  it('groups by day of the calendar, then by month', () => {
+    const now = at(2026, 12, 28);
+    expect([at(2026, 12, 28), at(2026, 12, 27), at(2026, 12, 26), at(2026, 12, 21), at(2026, 12, 20), at(2026, 11, 28), at(2026, 11, 27), at(2025, 12, 28)].map((t) => groupOf(t, now)))
+      .toEqual(['Today', 'Yesterday', 'Previous 7 days', 'Previous 7 days', 'Previous 30 days', 'Previous 30 days', 'November', 'December 2025']);
   });
   it('says how long ago', () => {
     const now = at(2026, 12, 28);

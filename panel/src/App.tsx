@@ -6,8 +6,11 @@ import { followKeyboard } from './lib/motion';
 import { planName } from './lib/plans';
 import { StoreProvider, useStore } from './lib/store';
 import { Context } from './screens/Context';
+import { History } from './screens/History';
 import { Home } from './screens/Home';
+import { Library } from './screens/Library';
 import { syncAccount } from './screens/parts';
+import { useRefused } from './lib/remove';
 import { useUpgrades } from './screens/Upgrade';
 import { Icon, Mark } from './ui/icons';
 import { MenuProvider } from './ui/Menu';
@@ -42,6 +45,7 @@ function Tabs() {
   const place = project?.name ?? 'General';
   const { isOpen: covered } = usePage();
   const upgrade = useUpgrades();
+  useRefused();
   const go = (next: Tab) => { setTab(next); setSeen((all) => (all.includes(next) ? all : [...all, next])); };
   useWays({ tab: go, upgrade, signIn: () => {}, plans: () => { void ask('OPEN_UPGRADE'); } });
   // What was pressed may be on the tab that has just gone
@@ -51,8 +55,8 @@ function Tabs() {
 
   const screens: Record<Tab, ReactNode> = {
     home: <Home active={tab === 'home' && !covered} />,
-    history: <div className="big"><h1>History</h1></div>,
-    library: <div className="big"><h1>Library</h1></div>,
+    history: <History />,
+    library: <Library />,
     context: <Context />
   };
   const isSolid = !!solid[tab];

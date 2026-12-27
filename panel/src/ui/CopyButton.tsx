@@ -21,7 +21,7 @@ export function CopyButton({ text, label = 'Copy', className = 'ghost sm', icon 
     <button type="button" className={className} aria-label={icon ? label : undefined} onClick={async () => {
       if (await copyText(text)) setCopied((n) => n + 1);
       else toast("Couldn't copy. Select the text instead.", undefined, 'bad');
-    }}>{icon ? (copied ? <Status state="ok" size={20} /> : <Icon name="copy" />) : copied ? 'Copied' : label}</button>
+    }}>{icon ? (copied ? <Status state="ok" size={20} /> : <Icon name="copy" />) : <>{className.includes('sm') && (copied ? <Status state="ok" size={16} /> : <Icon name="copy" size={16} />)}{copied ? 'Copied' : label}</>}</button>
     <span className="sr" aria-live="polite">{copied ? 'Copied' : ''}</span>
   </>;
 }

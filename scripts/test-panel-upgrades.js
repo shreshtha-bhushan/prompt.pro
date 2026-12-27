@@ -303,6 +303,10 @@ const tests = {
     w = w.restart(); await settle(); assert.strictEqual(w.all().length, 1);
     w.store.upgrades[0].startedAt -= 2 * day; w = w.restart(); await settle(); assert.deepStrictEqual(w.all(), []);
   },
+  async 'older upgrades open in the dashboard'() {
+    const w = work(); await w.send('OPEN_HISTORY'); await w.send('OPEN_LIBRARY'); await settle();
+    assert.deepStrictEqual(w.opened, [`${PROD}/dashboard/history`, `${PROD}/dashboard/library`]);
+  },
   async 'signing out while one runs says so and keeps it; signing out anyway drops it'() {
     const g = gate(); const w = work(); w.server.running = g.wait; await w.start(); await settle();
     assert.strictEqual((await w.send('SIGN_OUT', { discard: false })).code, 'UNSAVED');
