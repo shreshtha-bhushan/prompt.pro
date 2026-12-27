@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./images/home.png" alt="PromptPro Hero Banner" width="100%" />
+<img src="./assets/images/home.png" alt="PromptPro Hero Banner" width="100%" />
 
 # PromptPro ✦ Upgrade your prompts. Everywhere.
 The first native prompt optimization layer that lives inside AI tools—right where you type.
@@ -22,7 +22,7 @@ PromptPro is a lightweight Chrome Extension that upgrades your prompts in real-t
 ## 💎 Features at a Glance
 
 <div align="center">
-  <img src="./images/features.png" alt="PromptPro Features" width="900px" style="border-radius:12px; border:1px solid rgba(255,255,255,0.1)"/>
+  <img src="./assets/images/features.png" alt="PromptPro Features" width="900px" style="border-radius:12px; border:1px solid rgba(255,255,255,0.1)"/>
 </div>
 
 *   **Inline UX Integration**: Injects a sleek "✨ Upgrade" button directly beside the native send button in your favorite AI chat platforms.
@@ -36,7 +36,7 @@ PromptPro is a lightweight Chrome Extension that upgrades your prompts in real-t
 ## 📐 See it in action 
 
 <div align="center">
-  <img src="./images/demo.png" alt="See it in action" width="900px" style="border-radius:12px; border:1px solid rgba(255,255,255,0.1)"/>
+  <img src="./assets/images/demo.png" alt="See it in action" width="900px" style="border-radius:12px; border:1px solid rgba(255,255,255,0.1)"/>
 </div>
 
 PromptPro uses a monolithic, zero-friction DOM interception strategy to anchor securely onto React/Angular frameworks without corrupting them. The injected UI feels like a native part of the web app, but operates strictly inside the isolated extension boundary.
@@ -46,7 +46,7 @@ PromptPro uses a monolithic, zero-friction DOM interception strategy to anchor s
 ## 🎨 Premium Configuration Popup
 
 <div align="center">
-  <img src="./images/product.png" alt="PromptPro Popup Configuration UI" width="600" style="border-radius:12px; box-shadow: 0 10px 40px rgba(0,0,0,0.5)"/>
+  <img src="./assets/images/product.png" alt="PromptPro Popup Configuration UI" width="600" style="border-radius:12px; box-shadow: 0 10px 40px rgba(0,0,0,0.5)"/>
 </div>
 
 ### Total Control. Instantly Accessible.
@@ -61,7 +61,7 @@ Click the PromptPro extension icon in your toolbar to unlock advanced prompt set
 ## 🛠 Installation
 
 <div align="center">
-  <img src="./images/install.png" alt="Install PromptPro" width="800px" style="border-radius:12px; border:1px solid rgba(255,255,255,0.1)"/>
+  <img src="./assets/images/install.png" alt="Install PromptPro" width="800px" style="border-radius:12px; border:1px solid rgba(255,255,255,0.1)"/>
 </div>
 
 **Prerequisites:** Google Chrome, Brave, Arc, or Microsoft Edge.
@@ -91,7 +91,7 @@ Visit the [**PromptPro Install Page**](https://promptpro-beta.vercel.app/#instal
 
 <br/>
 <div align="center">
-  <img src="./images/promptpro.png" alt="PromptPro Logo" width="300px" />
+  <img src="./assets/images/promptpro.png" alt="PromptPro Logo" width="300px" />
   <p>Built with 🤍 for maximum productivity.</p>
   <p><a href="https://promptpro-beta.vercel.app/">promptpro-beta.vercel.app</a></p>
 </div>
