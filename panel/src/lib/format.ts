@@ -1,2 +1,26 @@
 export const count = (n: number, thing: string) => `${n.toLocaleString('en')} ${thing}${n === 1 ? '' : 's'}`;
 export const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+
+type Time = number | string;
+const DAY = 864e5;
+export const midnight = (t: Time) => new Date(t).setHours(0, 0, 0, 0);
+/** Days of the calendar from one time to another. Rounded, because a day can have 23 or 25 hours. */
+export const daysBetween = (from: Time, to: Time) => Math.round((midnight(to) - midnight(from)) / DAY);
+
+/** 26 Dec, or 26 Dec 2025 when that is another year */
+export function shortDate(t: Time, now: number = Date.now()) {
+  const year = new Date(t).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric';
+  return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year });
+}
+
+export function greeting(now: number = Date.now()) {
+  const hour = new Date(now).getHours();
+  return hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening';
+}
+
+/** When credits come back: "today", "tomorrow", "in 12 days", or nothing when that is not known. */
+export function resets(at: string | null, now: number = Date.now()) {
+  const days = at ? daysBetween(now, at) : NaN;
+  if (Number.isNaN(days) || days < 0) return '';
+  return days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+}

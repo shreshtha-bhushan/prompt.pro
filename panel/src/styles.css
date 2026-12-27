@@ -75,6 +75,19 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .small h1{font-size:20px;line-height:24px;letter-spacing:-.015em}
 .small h1 br{display:none}
 .small .site{margin-top:4px}
+.soft{color:var(--soft)}
+.next{margin-top:8px}
+.reload{margin:4px 0 10px}
+.ghost.next.red{background:none}
+.sites{margin:10px -14px -14px;border-radius:0 0 20px 20px}
+.row.credits{display:block;padding-bottom:14px}
+.credits .line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px}
+.credits .line b{font-size:15px;font-weight:500}
+.credits .line span{color:var(--soft)}
+.credits .meter{display:block}
+.stat .more{display:inline-block;margin-left:4px;vertical-align:-2px;color:var(--soft)}
+.stat .yes{display:inline-block;margin-right:4px;vertical-align:-3px;color:var(--ok)}
+.paper.in-sheet{background:#ffffff12;max-height:min(230px,34cqh);overflow:auto}
 @container (max-height:720px){.hero{height:120px;padding-bottom:12px}.hero h1{font-size:20px;line-height:24px;letter-spacing:-.015em}.hero h1 br{display:none}.hero .site{margin-top:4px}}
 .msgc>.tip{display:flex;align-items:center;gap:12px;margin:10px 2px -2px;font-size:13px;line-height:18px;color:var(--soft)}
 .msgc>.tip span{flex:1}

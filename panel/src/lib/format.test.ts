@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { count, greeting, resets, shortDate } from './format';
+
+const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime();
+
+describe('format', () => {
+  it('counts', () => {
+    expect([count(1, 'note'), count(0, 'note'), count(1500, 'credit')]).toEqual(['1 note', '0 notes', '1,500 credits']);
+  });
+  it('greets by the time of day', () => {
+    expect([4, 5, 11, 12, 17, 18, 23].map((h) => greeting(at(2026, 12, 28, h)))).toEqual(['Good evening', 'Good morning', 'Good morning', 'Good afternoon', 'Good afternoon', 'Good evening', 'Good evening']);
+  });
+  it('writes dates short, with the year when it is another one', () => {
+    expect(shortDate(at(2026, 12, 26), at(2026, 12, 28))).toBe('26 Dec');
+    expect(shortDate(at(2025, 12, 26), at(2026, 12, 28))).toBe('26 Dec 2025');
+  });
+  it('says when credits come back, by days of the calendar', () => {
+    const now = at(2026, 12, 28, 23);
+    expect(resets(new Date(at(2027, 1, 9)).toISOString(), now)).toBe('in 12 days');
+    expect(resets(new Date(at(2026, 12, 29, 1)).toISOString(), now)).toBe('tomorrow');
+    expect(resets(new Date(at(2026, 12, 28, 23)).toISOString(), now)).toBe('today');
+    expect(resets(null, now)).toBe('');
+    expect(resets(new Date(at(2026, 12, 1)).toISOString(), now)).toBe('');
+  });
+});

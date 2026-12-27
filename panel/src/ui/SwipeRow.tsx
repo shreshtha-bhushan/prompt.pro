@@ -12,7 +12,7 @@ interface Props {
   /** Behind the row on the right: delete it. When `run` answers false, the row comes back. */
   right?: Side;
   /** Right-click, or the menu key */
-  onMenu?: (from: HTMLElement, at: { x: number; y: number }, keys: boolean) => void;
+  onMenu?: (from: HTMLElement, at: { x: number; y: number }, keys: boolean, remove: () => void) => void;
   children: ReactNode;
 }
 
@@ -84,6 +84,13 @@ export function SwipeRow({ id, left, right, onMenu, children }: Props) {
         rest(0);
       }
     };
+    /** Without the movement. The focus goes to the row after it, or to the tab. */
+    const leave = () => {
+      const next = [row.nextElementSibling, row.previousElementSibling].find((r) => r?.classList.contains('swipe'));
+      const to = next?.querySelector<HTMLElement>('button.row,.row button') ?? document.querySelector<HTMLElement>('.nav [aria-selected=true]');
+      now.current.right?.run();
+      to?.focus();
+    };
     const run = (at: number) => { if (at > 0) void send(); else void remove(); };
 
     on<PointerEvent>('pointerdown', (e) => {
@@ -149,15 +156,12 @@ export function SwipeRow({ id, left, right, onMenu, children }: Props) {
       const button = row.querySelector<HTMLElement>('button.row,.row button')!;
       const keys = e.button !== 2;
       const r = button.getBoundingClientRect();
-      now.current.onMenu(button, keys ? { x: r.left + 24, y: r.bottom - 8 } : { x: e.clientX, y: e.clientY }, keys);
+      now.current.onMenu(button, keys ? { x: r.left + 24, y: r.bottom - 8 } : { x: e.clientX, y: e.clientY }, keys, leave);
     });
     on<KeyboardEvent>('keydown', (e) => {
       if (e.key !== 'Delete' || !now.current.right) return;
       e.preventDefault();
-      const next = [row.nextElementSibling, row.previousElementSibling].find((r) => r?.classList.contains('swipe'));
-      const to = next?.querySelector<HTMLElement>('button.row,.row button') ?? document.querySelector<HTMLElement>('.nav [aria-selected=true]');
-      now.current.right.run();
-      to?.focus();
+      leave();
     });
     const pane = row.closest('.pane');
     const scrolled = () => { if (current?.el === row) rest(0); };

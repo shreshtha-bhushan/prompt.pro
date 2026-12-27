@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChatProvider } from './lib/chat';
+import { ask } from './lib/chrome';
+import { GoProvider, useWays } from './lib/go';
 import { followKeyboard } from './lib/motion';
+import { planName } from './lib/plans';
 import { StoreProvider, useStore } from './lib/store';
+import { Context } from './screens/Context';
+import { Home } from './screens/Home';
+import { syncAccount } from './screens/parts';
 import { Icon, Mark } from './ui/icons';
+import { MenuProvider } from './ui/Menu';
 import { NavBar, TABS, type Tab } from './ui/NavBar';
-import { Star } from './ui/Star';
-import { SurfacesProvider } from './ui/surfaces';
+import { SurfacesProvider, usePage } from './ui/surfaces';
 import { ToastProvider } from './ui/Toast';
 
 export function App() {
@@ -15,10 +21,13 @@ export function App() {
 /** Another account starts with a new app, so that nothing of the first one can stay on the screen. */
 function ForAccount() {
   const { account } = useStore();
+  const id = account?.id;
   useEffect(followKeyboard, []);
+  // Without an account nothing is sent
+  useEffect(() => { if (id) { void syncAccount(); void ask('REFRESH_ENTITLEMENT'); } }, [id]);
   return (
-    <div className="pp" key={account?.id ?? 'guest'}>
-      <ToastProvider><SurfacesProvider><Tabs /></SurfacesProvider></ToastProvider>
+    <div className="pp" key={id ?? 'guest'}>
+      <ToastProvider><GoProvider><MenuProvider><SurfacesProvider><Tabs /></SurfacesProvider></MenuProvider></GoProvider></ToastProvider>
     </div>
   );
 }
@@ -30,13 +39,19 @@ function Tabs() {
   const [seen, setSeen] = useState<Tab[]>(['home']);
   const [solid, setSolid] = useState<Partial<Record<Tab, boolean>>>({});
   const place = project?.name ?? 'General';
+  const { isOpen: covered } = usePage();
   const go = (next: Tab) => { setTab(next); setSeen((all) => (all.includes(next) ? all : [...all, next])); };
+  useWays({ tab: go, upgrade: () => {}, signIn: () => {}, plans: () => { void ask('OPEN_UPGRADE'); } });
+  // What was pressed may be on the tab that has just gone
+  useEffect(() => {
+    if (document.activeElement?.closest('[inert]')) document.querySelector<HTMLElement>('.nav [aria-selected=true]')?.focus({ preventScroll: true });
+  }, [tab]);
 
   const screens: Record<Tab, ReactNode> = {
-    home: <div className="hero"><Star place="home" /><h1>PromptPro</h1></div>,
+    home: <Home active={tab === 'home' && !covered} />,
     history: <div className="big"><h1>History</h1></div>,
     library: <div className="big"><h1>Library</h1></div>,
-    context: <div className="big"><h1>{place}</h1></div>
+    context: <Context />
   };
   const isSolid = !!solid[tab];
   return <>
@@ -59,8 +74,6 @@ function Pane({ tab, active, edge, onSolid, children }: { tab: Tab; active: bool
   );
 }
 
-export const PLAN_NAMES = { free: 'Free', plus: 'Plus', max: 'Ultra', admin: 'Admin' } as const;
-
 function Header({ title, solid }: { title: string; solid: boolean }) {
   const { account, plan, sync } = useStore();
   const waiting = sync?.state === 'syncing';
@@ -69,7 +82,7 @@ function Header({ title, solid }: { title: string; solid: boolean }) {
   return (
     <header className={`head${solid ? ' solid' : ''}`}>
       <div className="logo"><Mark /><span>{title}</span></div>
-      {account && plan.known && <span className="plan">{PLAN_NAMES[plan.tier]}</span>}
+      {account && plan.known && <span className="plan">{planName(plan.tier)}</span>}
       {account && (waiting || failed) && <span className={`sync${waiting ? ' wait' : ''}`} role="img" aria-label={words} title={words} />}
       <button type="button" className="face" aria-label="Profile and settings">{account ? initials(account.name || account.email) : <Icon name="person" size={19} />}</button>
     </header>
