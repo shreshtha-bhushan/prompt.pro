@@ -20,11 +20,11 @@ import { NextResponse } from "next/server";
 import { resolveAuthUserId } from "@/lib/auth-resolver";
 import { type OptimizationMode } from "@/lib/plans";
 import { runMeteredUpgrade, type ModelOutcome } from "@/lib/metered-upgrade";
-import { modelCaller, upgradeDeps, upgradeResponse } from "@/lib/upgrade-deps";
+import { modelCaller, readUpgradeStatus, upgradeDeps, upgradeResponse } from "@/lib/upgrade-deps";
 import { rateLimit, buildRateLimitResponse } from "@/lib/ratelimit";
 import { upgradeSchema } from "@/lib/validations/api";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
-import { resolveRequestId, logPrefix } from "@/lib/request-id";
+import { isRequestId, resolveRequestId, logPrefix } from "@/lib/request-id";
 import { estimateTokens, type ModelSlot } from "@/lib/models";
 import { runUpgradeModel } from "@/lib/run-upgrade";
 import { isEngineV4Enabled } from "@/lib/engine";
@@ -44,6 +44,40 @@ function mapStrategyToMode(strategy?: string, requestedMode?: OptimizationMode):
 
 export async function OPTIONS(request: NextRequest) {
   return handleOptions(request);
+}
+
+/**
+ * GET /api/upgrade?requestId=… — what became of a request whose answer the client lost.
+ * Reads only, so asking again and again costs nothing.
+ */
+export async function GET(request: NextRequest) {
+  const corsHeaders = getCorsHeaders(request);
+  const userId = await resolveAuthUserId(request);
+  if (!userId) {
+    return NextResponse.json(
+      { error: "unauthorized", code: "AUTH_REQUIRED" },
+      { status: 401, headers: corsHeaders }
+    );
+  }
+  const rateLimitResult = await rateLimit("sync", userId);
+  if (!rateLimitResult.success) return buildRateLimitResponse(rateLimitResult, corsHeaders);
+
+  const requestId = new URL(request.url).searchParams.get("requestId");
+  if (!isRequestId(requestId)) {
+    return NextResponse.json(
+      { error: "invalid_request", detail: "requestId is missing or not valid", code: "VALIDATION_FAILED" },
+      { status: 400, headers: corsHeaders }
+    );
+  }
+  try {
+    return NextResponse.json(await readUpgradeStatus(userId, requestId), { headers: corsHeaders });
+  } catch (error: unknown) {
+    console.error(logPrefix(requestId, "/api/upgrade GET"), error);
+    return NextResponse.json(
+      { error: "status_failed", message: "Could not look up this upgrade.", code: "DB_ERROR" },
+      { status: 500, headers: corsHeaders }
+    );
+  }
 }
 
 export async function POST(request: NextRequest) {
