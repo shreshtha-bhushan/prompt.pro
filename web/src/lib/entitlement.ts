@@ -102,11 +102,12 @@ export async function ensureProfile(userId: string): Promise<any> {
  * gracefully — they are gated by plan_tier in the DB, not by Whop access).
  *
  * @param whopUserId  — the value stored in profiles.whop_customer_id
- * @param productId   — a WHOP_*_PRODUCT_ID env var (optional; checks all if omitted)
+ * @param storedTier  — the plan in our database. For the top plan both products are checked at
+ *                      once, because the first (Plus) usually says no. It never changes the answer.
  */
 export async function checkWhopAccess(
   whopUserId: string,
-  productId?: string
+  storedTier?: PlanTier
 ): Promise<boolean> {
   if (!whopUserId) return false;
 
@@ -120,13 +121,11 @@ export async function checkWhopAccess(
     // Dynamic import avoids build errors before @whop/sdk is installed
     const { whop } = await import("./whop");
 
-    // Check against all product IDs defined in env, or a specific one
-    const productIds = productId
-      ? [productId]
-      : [
-          process.env.WHOP_PLUS_PRODUCT_ID,
-          process.env.WHOP_MAX_PRODUCT_ID,
-        ].filter(Boolean) as string[];
+    // Check against all product IDs defined in env
+    const productIds = [
+      process.env.WHOP_PLUS_PRODUCT_ID,
+      process.env.WHOP_MAX_PRODUCT_ID,
+    ].filter(Boolean) as string[];
 
     // Nothing to check against is a setup gap, not a cancelled subscription
     if (productIds.length === 0) {
@@ -134,9 +133,23 @@ export async function checkWhopAccess(
       return true;
     }
 
+    const hasAccess = async (pid: string) =>
+      (await whop.users.checkAccess(pid, { id: whopUserId })).has_access;
+
+    if (storedTier === "max") {
+      // The first yes decides. An error counts as a yes, as below.
+      return await new Promise<boolean>((resolve, reject) => {
+        const checks = productIds.map((pid) =>
+          hasAccess(pid).then((yes) => {
+            if (yes) resolve(true);
+          })
+        );
+        Promise.all(checks).then(() => resolve(false), reject);
+      });
+    }
+
     for (const pid of productIds) {
-      const result = await whop.users.checkAccess(pid, { id: whopUserId });
-      if (result.has_access) return true;
+      if (await hasAccess(pid)) return true;
     }
 
     return false;

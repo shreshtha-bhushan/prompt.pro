@@ -64,7 +64,8 @@ export interface UpgradeDeps {
   isAdmin: () => Promise<boolean>;
   /** Null means "could not load", never "new user" */
   loadProfile: () => Promise<UpgradeProfile | null>;
-  checkWhopAccess: (whopCustomerId: string) => Promise<boolean>;
+  /** Whether the customer has any paid plan. storedTier only decides how to ask, never the answer. */
+  checkWhopAccess: (whopCustomerId: string, storedTier: PlanTier) => Promise<boolean>;
   downgradeProfile: (whopCustomerId: string) => Promise<unknown>;
   rpc: (
     fn: string,
@@ -143,11 +144,30 @@ export async function runMeteredUpgrade(
   });
 
   // ── 1. Who is this, and which plan are they on? ───────────
+  const checkWhop = (customerId: string, storedTier: PlanTier) =>
+    withTimeout(deps.checkWhopAccess(customerId, storedTier), WHOP_TIMEOUT_MS, "Whop check").catch(
+      (err) => {
+        logError("Whop check failed, using the stored plan:", err);
+        return true;
+      }
+    );
+
+  // The Whop check needs only the profile, so it does not wait for the admin lookup.
+  // For an admin the answer is ignored.
+  let whopCheck: Promise<boolean> | undefined;
+  const loadProfile = async () => {
+    const loaded = await deps.loadProfile();
+    if (loaded?.whop_customer_id && loaded.plan_tier !== "free") {
+      whopCheck = checkWhop(loaded.whop_customer_id, loaded.plan_tier);
+    }
+    return loaded;
+  };
+
   let isAdmin = false;
   let profile: UpgradeProfile | null = null;
   try {
     [isAdmin, profile] = await withTimeout(
-      Promise.all([deps.isAdmin(), deps.loadProfile()]),
+      Promise.all([deps.isAdmin(), loadProfile()]),
       PROFILE_TIMEOUT_MS,
       "profile load"
     );
@@ -163,16 +183,13 @@ export async function runMeteredUpgrade(
     );
   }
   if (isAdmin) cost = 0;
+  const storedTier = profile.plan_tier;
 
   const { tier, lapsed } = await resolveActiveTier({
-    tier: profile.plan_tier,
+    tier: storedTier,
     isAdmin,
     whopCustomerId: profile.whop_customer_id,
-    checkAccess: (id) =>
-      withTimeout(deps.checkWhopAccess(id), WHOP_TIMEOUT_MS, "Whop check").catch((err) => {
-        logError("Whop check failed, using the stored plan:", err);
-        return true;
-      }),
+    checkAccess: (id) => whopCheck ?? checkWhop(id, storedTier),
     downgradeProfile: (id) =>
       Promise.resolve(deps.downgradeProfile(id)).catch((err) =>
         logError("Could not store the downgrade:", err)
