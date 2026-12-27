@@ -22,7 +22,7 @@ export default function PrivacyPage() {
               Privacy Policy
             </h1>
             <p className="text-[13px] text-white/40 font-mono mt-1">
-              Last updated: August 19, 2026 · Effective immediately
+              Last updated: December 26, 2026 · Effective immediately
             </p>
           </div>
 
@@ -42,7 +42,17 @@ export default function PrivacyPage() {
           {/* Section 2 */}
           <section className="space-y-3">
             <h2 className="text-[18px] font-semibold text-white font-sans">
-              2. Information We Collect
+              2. Attaching Context to a Message
+            </h2>
+            <p className="text-[14px] text-white/60 leading-relaxed font-sans">
+              When you attach context, the extension writes the project&apos;s name and the notes you ticked into the message box of the site you are on (ChatGPT, Claude, Gemini or Grok). Once it is in the message box, that site can read it, and it receives the text when you send the message. Its own privacy policy then applies. You can remove the text before sending.
+            </p>
+          </section>
+
+          {/* Section 3 */}
+          <section className="space-y-3">
+            <h2 className="text-[18px] font-semibold text-white font-sans">
+              3. Information We Collect
             </h2>
             <ul className="space-y-2 text-[14px] text-white/60 leading-relaxed list-disc list-inside font-sans">
               <li>
@@ -50,6 +60,9 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <strong className="text-white/80">Prompt Artifacts & History:</strong> Original and rewritten prompt text, quality benchmark metrics, and saved snippets stored in your isolated Supabase workspace.
+              </li>
+              <li>
+                <strong className="text-white/80">Projects & Context Notes:</strong> The names of projects you create and the context notes you save, stored in your account until you delete them. Notes you switch on are sent with your prompt when you upgrade it.
               </li>
               <li>
                 <strong className="text-white/80">Billing & Membership Data:</strong> Subscription status and plan tier managed through Whop (credit card details are handled directly by payment processors and never touch our servers).
@@ -60,10 +73,10 @@ export default function PrivacyPage() {
             </ul>
           </section>
 
-          {/* Section 3 */}
+          {/* Section 4 */}
           <section className="space-y-3">
             <h2 className="text-[18px] font-semibold text-white font-sans">
-              3. Third-Party Service Providers & Sub-processors
+              4. Third-Party Service Providers & Sub-processors
             </h2>
             <p className="text-[14px] text-white/60 leading-relaxed font-sans">
               PromptPro relies on trusted third-party infrastructure providers to deliver our services. Our active sub-processors include:
@@ -87,40 +100,40 @@ export default function PrivacyPage() {
             </div>
           </section>
 
-          {/* Section 4 */}
+          {/* Section 5 */}
           <section className="space-y-3">
             <h2 className="text-[18px] font-semibold text-white font-sans">
-              4. Data Retention Policy
+              5. Data Retention Policy
             </h2>
             <p className="text-[14px] text-white/60 leading-relaxed font-sans">
               Prompt optimization history and analytical logs are retained for a rolling period of <strong className="text-white/80">180 days</strong>. Records older than 180 days are automatically deleted on an automated database maintenance cycle. Users can manually delete any history item or purge their entire prompt history at any time through their private dashboard.
             </p>
           </section>
 
-          {/* Section 5 */}
+          {/* Section 6 */}
           <section className="space-y-3">
             <h2 className="text-[18px] font-semibold text-white font-sans">
-              5. User Rights (GDPR & CCPA/CPRA)
+              6. User Rights (GDPR & CCPA/CPRA)
             </h2>
             <p className="text-[14px] text-white/60 leading-relaxed font-sans">
               Depending on your jurisdiction, you have the right to access, export, rectify, or delete your personal data. You may delete your prompt history and saved snippets at any time directly through the PromptPro dashboard. For formal data subject access requests (DSAR) or account deletion, email <a href="mailto:privacy@promptpro.dev" className="text-white hover:underline underline-offset-4">privacy@promptpro.dev</a>.
             </p>
           </section>
 
-          {/* Section 6 */}
+          {/* Section 7 */}
           <section className="space-y-3">
             <h2 className="text-[18px] font-semibold text-white font-sans">
-              6. Security Safeguards
+              7. Security Safeguards
             </h2>
             <p className="text-[14px] text-white/60 leading-relaxed font-sans">
               We employ HTTPS encryption in transit, strict Row Level Security (RLS) policies in PostgreSQL, and serverless rate limiting to safeguard user workspaces against unauthorized access.
             </p>
           </section>
 
-          {/* Section 7 */}
+          {/* Section 8 */}
           <section className="space-y-3 border-t border-white/[0.08] pt-6">
             <h2 className="text-[18px] font-semibold text-white font-sans">
-              7. Contact Us
+              8. Contact Us
             </h2>
             <p className="text-[14px] text-white/60 leading-relaxed font-sans">
               If you have questions regarding this Privacy Policy or wish to exercise your privacy rights, please email{" "}

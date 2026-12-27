@@ -1,0 +1,83 @@
+/**
+ * Which blocks are used, and the text that Attach adds.
+ *   node scripts/test-context-rules.js
+ */
+const assert = require('assert');
+require('../shared/context-rules.js');
+const { blocksInUse, visibleBlocks, formatAttachment, splitAttached, blocksNotInText, hasPartOf } = globalThis.PromptProContext;
+
+const block = (title, projectId, active = true, content = `${title} text`) => ({ id: title, title, content, projectId, active });
+const voice = block('Brand voice', 'acme', true, 'Warm, short sentences. Never say "synergy".');
+const decisions = block('Decisions so far', 'acme', true, 'Launch is in March.\nNo discounts.');
+const playbook = block('Newsletter playbook', null, true, 'One idea per email.');
+const aboutMe = block('About me', null, false);
+const other = block('Other client', 'beta');
+const all = [playbook, voice, other, aboutMe, decisions];
+const titles = (list) => list.map((b) => b.title);
+
+const tests = {
+  'blocks in use are the ticked ones of the project, then of All projects'() {
+    assert.deepStrictEqual(titles(blocksInUse(all, 'acme')), ['Brand voice', 'Decisions so far', 'Newsletter playbook']);
+  },
+  'a ticked block of another project is never used'() {
+    assert(!titles(blocksInUse(all, 'acme')).includes('Other client'));
+    assert.deepStrictEqual(titles(blocksInUse(all, null)), ['Newsletter playbook']);
+    assert.deepStrictEqual(titles(visibleBlocks(all, null)), ['Newsletter playbook', 'About me']);
+  },
+  'visible blocks include unticked ones'() {
+    assert.deepStrictEqual(titles(visibleBlocks(all, 'acme')), ['Brand voice', 'Decisions so far', 'Newsletter playbook', 'About me']);
+  },
+  'blocks from an older version have no projectId and count as All projects'() {
+    assert.deepStrictEqual(titles(blocksInUse([{ title: 'Old', content: 'x', active: true }], 'acme')), ['Old']);
+    assert.deepStrictEqual(blocksInUse(undefined, null), []);
+  },
+  'the attached text reads as designed'() {
+    assert.strictEqual(formatAttachment('Acme Co', [voice, decisions]),
+      'Context: Acme Co\n\nBrand voice\nWarm, short sentences. Never say "synergy".\n\nDecisions so far\nLaunch is in March.\nNo discounts.\n\n---\n\n');
+    assert(formatAttachment(null, [aboutMe]).startsWith('Context\n\nAbout me\n'));
+  },
+  'placeholders in a block stay as written'() {
+    assert(formatAttachment(null, [block('T', null, true, 'Hi {{name}}, $& $1')]).includes('Hi {{name}}, $& $1'));
+  },
+  'attached context is found when the site changed its spaces and line breaks'() {
+    const attached = formatAttachment('Acme Co', [voice, decisions]);
+    const inEditor = attached.replace(/\n+/g, '\n').replace(/ /g, '\u00a0') + 'Write the\n\n  newsletter.';
+    assert.deepStrictEqual(splitAttached(inEditor, attached), { present: true, userText: 'Write the\n\n  newsletter.' });
+  },
+  'one changed letter means the context was edited'() {
+    const attached = formatAttachment('Acme Co', [voice]);
+    const text = attached.replace('Warm', 'Worm') + 'Write it.';
+    assert.deepStrictEqual(splitAttached(text, attached), { present: false, userText: text });
+  },
+  'nothing after the context is an empty message'() {
+    const attached = formatAttachment(null, [voice]);
+    assert.deepStrictEqual(splitAttached(attached, attached), { present: true, userText: '' });
+    assert.deepStrictEqual(splitAttached(attached.trim(), attached), { present: true, userText: '' });
+  },
+  'no context is found when none was attached'() {
+    assert.deepStrictEqual(splitAttached('hello', ''), { present: false, userText: 'hello' });
+    assert.deepStrictEqual(splitAttached('hello', null), { present: false, userText: 'hello' });
+  },
+  'a block whose full content is already in the text is left out'() {
+    const text = 'Remember: Decisions so far\nLaunch is in March. No discounts. Now write.';
+    assert.deepStrictEqual(titles(blocksNotInText([voice, decisions], text)), ['Brand voice']);
+  },
+  'edited context is recognised by its heading or a longer line, not by a short word'() {
+    const attached = formatAttachment('Acme Co', [block('Language', 'acme', true, 'English\nNever use British spelling.')]);
+    assert.strictEqual(hasPartOf(attached, attached.replace('British', 'American')), true);
+    assert.strictEqual(hasPartOf(attached, 'Never use  British spelling. Hello'), true);
+    assert.strictEqual(hasPartOf(attached, 'Compare English and French. Context: Acme Co'), false);
+    assert.strictEqual(hasPartOf(attached, ''), false);
+  },
+  'words that only happen to be in the text do not count as the block'() {
+    const language = block('Language', 'acme', true, 'English');
+    assert.deepStrictEqual(titles(blocksNotInText([language], 'Compare English and French verbs.')), ['Language']);
+  }
+};
+
+let failed = 0;
+for (const [name, run] of Object.entries(tests)) {
+  try { run(); console.log('ok   ' + name); } catch (e) { failed++; console.log(`FAIL ${name}\n     ${e.message}`); }
+}
+console.log(`${Object.keys(tests).length - failed} passed, ${failed} failed`);
+process.exitCode = failed ? 1 : 0;

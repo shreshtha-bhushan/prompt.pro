@@ -800,6 +800,20 @@ async function generateSmartSuggestions(text, analysis) {
 // PROMPT MANAGEMENT DATABASE (Phase 4)
 // ═══════════════════════════════════════════════════════════════
 
+/** Jobs run one at a time, in order. A failed job does not stop the next one. */
+function createQueue() {
+  let last = Promise.resolve();
+  return (job) => {
+    const result = last.then(job);
+    last = result.catch(() => {});
+    return result;
+  };
+}
+
+// Every write to promptDb and the project keys goes through here, so two of them can't
+// overwrite each other. Keep network calls out: ticks and history wait on this queue.
+const inStorageQueue = createQueue();
+
 const PromptDatabase = {
   async getDB() {
     const data = await chrome.storage.local.get(['promptDb']);
@@ -809,84 +823,60 @@ const PromptDatabase = {
       library: [
         { id: 'lib_1', title: 'Example: Senior Review', text: 'Review this code for edge cases and efficiency. Ensure it follows modern standards.', tags: ['code'] }
       ],
-      contextBlocks: [
-        { id: 'ctx_react', title: 'React Stack', content: 'Using React 18, Tailwind, TypeScript.', active: false },
-        { id: 'ctx_tone', title: 'Brand Tone', content: 'Brand voice is extremely energetic and concise.', active: false }
-      ]
+      contextBlocks: []
     };
   },
 
-  async addHistory(text, score, originalText, scoreBefore, site, strategy) {
-    const db = await this.getDB();
-    // Prepend to history, ensure no exact consecutive duplicates
-    if (db.history.length === 0 || db.history[0].text !== text) {
-      db.history.unshift({ 
-        id: `h_${Date.now()}`, 
-        text, 
-        score, 
+  /** `change` edits the database in place. Return false from it to skip the write. */
+  update(change) {
+    return inStorageQueue(async () => {
+      const db = await this.getDB();
+      if (change(db) !== false) await chrome.storage.local.set({ promptDb: db });
+      return db;
+    });
+  },
+
+  addHistory(text, score, originalText, scoreBefore, site, strategy) {
+    return this.update((db) => {
+      // Prepend to history, ensure no exact consecutive duplicates
+      if (db.history.length > 0 && db.history[0].text === text) return false;
+      db.history.unshift({
+        id: `h_${Date.now()}`,
+        text,
+        score,
         originalText: originalText || text,
         scoreBefore: scoreBefore || 0,
         site: site || 'unknown',
         strategy: strategy || 'enhance',
-        timestamp: Date.now() 
+        timestamp: Date.now()
       });
       if (db.history.length > db.historyLimit) db.history.pop();
-      await chrome.storage.local.set({ promptDb: db });
-    }
-  },
-
-  async toggleContextBlock(id, activeState) {
-    const db = await this.getDB();
-    const block = db.contextBlocks.find(b => b.id === id);
-    if (block) {
-      block.active = activeState;
-      await chrome.storage.local.set({ promptDb: db });
-    }
-    return db;
-  },
-
-  async saveToLibrary(title, text, tags = []) {
-    const db = await this.getDB();
-    if (!db.library) db.library = [];
-    db.library.unshift({ id: `lib_${Date.now()}`, title: String(title || '').trim() || 'Untitled', text: String(text || ''), tags: Array.isArray(tags) ? tags : [] });
-    await chrome.storage.local.set({ promptDb: db });
-    return db;
-  },
-
-  async deleteLibraryEntry(id) {
-    const db = await this.getDB();
-    if (!db.library) db.library = [];
-    db.library = db.library.filter((e) => e.id !== id);
-    await chrome.storage.local.set({ promptDb: db });
-    return db;
-  },
-
-  async clearHistory() {
-    const db = await this.getDB();
-    db.history = [];
-    await chrome.storage.local.set({ promptDb: db });
-    return db;
-  },
-
-  async addContextBlock(title, content) {
-    const db = await this.getDB();
-    if (!db.contextBlocks) db.contextBlocks = [];
-    db.contextBlocks.push({
-      id: `ctx_${Date.now()}`,
-      title: String(title || '').trim() || 'Context',
-      content: String(content || ''),
-      active: false
     });
-    await chrome.storage.local.set({ promptDb: db });
-    return db;
   },
 
-  async deleteContextBlock(id) {
-    const db = await this.getDB();
-    if (!db.contextBlocks) db.contextBlocks = [];
-    db.contextBlocks = db.contextBlocks.filter((b) => b.id !== id);
-    await chrome.storage.local.set({ promptDb: db });
-    return db;
+  saveToLibrary(title, text, tags = []) {
+    return this.update((db) => {
+      db.library = [
+        { id: `lib_${Date.now()}`, title: String(title || '').trim() || 'Untitled', text: String(text || ''), tags: Array.isArray(tags) ? tags : [] },
+        ...(db.library || [])
+      ];
+    });
+  },
+
+  deleteLibraryEntry(id) {
+    return this.update((db) => { db.library = (db.library || []).filter((e) => e.id !== id); });
+  },
+
+  clearHistory() {
+    return this.update((db) => { db.history = []; });
+  },
+
+  /** For the popup's merge with the account. Its copy of the context blocks may be old, so it is ignored. */
+  saveHistoryAndLibrary({ history, library }) {
+    return this.update((db) => {
+      if (Array.isArray(history)) db.history = history;
+      if (Array.isArray(library)) db.library = library;
+    });
   }
 };
 
@@ -1241,44 +1231,50 @@ async function ensureRefreshToken(token, apiBase) {
   }
 }
 
-async function saveSessionToken(token) {
+/** Keeps a new token for `userId`, the account that asked for it. */
+async function saveSessionToken(token, userId) {
   const { authSession } = await chrome.storage.local.get(['authSession']);
-  // Never bring back a session that was signed out, or mix two users
-  if (!authSession?.user || decodeJWTPayload(token)?.sub !== authSession.user.id) return false;
+  // Never bring back a session that was signed out, or mix two users: another account may
+  // have signed in since the request that needs this token was made
+  if (!userId || authSession?.user?.id !== userId || decodeJWTPayload(token)?.sub !== userId) return false;
   await chrome.storage.local.set({ authSession: { ...authSession, token }, authExpired: false });
   return true;
 }
 
-let renewalInFlight = null;
+const renewalsInFlight = new Map(); // by account
 
 /**
  * A new session token from our refresh token.
  * null: the session is over. undefined: could not ask right now.
  */
 function renewSessionToken(session, apiBase) {
-  renewalInFlight ??= (async () => {
+  const userId = session?.user?.id;
+  if (renewalsInFlight.has(userId)) return renewalsInFlight.get(userId);
+  const renewal = (async () => {
     const held = await refreshRecord.get();
-    if (!held || held.userId !== session?.user?.id || held.apiBase !== apiBase) return null;
+    if (!held || held.userId !== userId || held.apiBase !== apiBase) return null;
     try {
       const resp = await postExtensionToken(apiBase, { refreshToken: held.refreshToken });
       if (resp.status === 401) {
-        await refreshRecord.clear();
+        // Another account may have stored its own by now
+        if ((await refreshRecord.get())?.refreshToken === held.refreshToken) await refreshRecord.clear();
         return null;
       }
       const data = resp.ok ? await resp.json() : null;
       if (!data?.token) return undefined;
-      return (await saveSessionToken(data.token)) ? data.token : null;
+      return (await saveSessionToken(data.token, userId)) ? data.token : null;
     } catch (_e) {
       return undefined;
     }
-  })().finally(() => { renewalInFlight = null; });
-  return renewalInFlight;
+  })().finally(() => { renewalsInFlight.delete(userId); });
+  renewalsInFlight.set(userId, renewal);
+  return renewal;
 }
 
 /** A session token other than `rejected`: from the dashboard's cookie, else renewed. */
 async function getNewToken(session, apiBase, rejected = null) {
   const cookieToken = await getCookieToken(apiBase);
-  if (cookieToken && cookieToken !== rejected && (await saveSessionToken(cookieToken))) {
+  if (cookieToken && cookieToken !== rejected && (await saveSessionToken(cookieToken, session?.user?.id))) {
     return cookieToken;
   }
   return renewSessionToken(session, apiBase);
@@ -1297,6 +1293,408 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.authSession && !changes.authSession.newValue) {
     refreshRecord.clear();
   }
+});
+
+// ═══════════════════════════════════════════════════════════════
+// PROJECTS & CONTEXT BLOCKS
+// The service worker is the only writer. The popup and the pages send CONTEXT_* messages.
+// Projects and blocks belong to the account and are saved on the server first; ticks and
+// the current project stay on this device.
+//
+// Storage: promptDb.contextBlocks [{ id, title, content, projectId, active, createdAt, pending? }]
+//          projects, currentProjectId
+//          contextMeta { ownerId, checkedAt, failed }  whose data this is, and the last refresh
+//          parkedContext { ownerId, blocks }  unsaved blocks of an account that signed out
+// ═══════════════════════════════════════════════════════════════
+
+const CONTEXT_STALE_MS = 60 * 1000;
+const CONTEXT_TIMEOUT_MS = 15 * 1000;
+const CONTEXT_MAX_CONTENT = 20000;
+const CONTEXT_KEYS = ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext', 'authSession', 'authExpired', 'lastUserId'];
+// Older versions put these in every new install
+const OLD_EXAMPLE_BLOCKS = {
+  ctx_react: 'Using React 18, Tailwind, TypeScript.',
+  ctx_tone: 'Brand voice is extremely energetic and concise.'
+};
+const CONTEXT_ERRORS = {
+  PROJECT_GONE: 'That project no longer exists. Choose another.',
+  SIGNED_OUT: 'Sign in to use projects.',
+  OFFLINE: "Couldn't save. Check your connection and try again.",
+  REFUSED: "PromptPro couldn't accept this. Shorten it and try again.",
+  BUSY: 'Too many changes at once. Try again in a minute.'
+};
+
+/** Changes that need the server run one at a time, so a refresh never meets a half-finished save. */
+const inContextQueue = createQueue();
+
+const isUuid = (id) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id || '');
+
+function contextError(code, message = CONTEXT_ERRORS[code] || CONTEXT_ERRORS.OFFLINE) {
+  return { ok: false, code, message };
+}
+
+const isLeftover = (block) => OLD_EXAMPLE_BLOCKS[block.id] === block.content || !String(block.content || '').trim();
+/** True for a block that may exist only on this device: an old one may never have been uploaded. */
+const isUnsaved = (block) => !!block.pending || (!isUuid(block.id) && !isLeftover(block));
+
+/** Blocks from before projects have a ctx_ id the server does not know. Here none matched the server's. */
+function adoptOldBlock({ savedAs, ...block }) {
+  if (isUuid(block.id)) return block;
+  if (isLeftover(block)) return null;
+  return { ...block, oldId: block.id, id: crypto.randomUUID(), projectId: null, pending: true, createdAt: new Date().toISOString() };
+}
+
+/** The device's blocks after a refresh: the server decides which exist, the device which are ticked. */
+function mergeContext(local, server) {
+  const left = new Set(local);
+  const take = (test) => {
+    for (const block of left) if (test(block)) { left.delete(block); return block; }
+    return null;
+  };
+  const merged = server.blocks.map((b) => {
+    const mine = take((l) => l.id === b.id)
+      || take((l) => !isUuid(l.id) && (l.savedAs || l).title === b.title && (l.savedAs || l).content === b.content);
+    if (mine?.pending) { // an edit that has not reached the server
+      const { savedAs, ...edit } = mine;
+      return mine.id === b.id ? edit : { ...edit, id: b.id, oldId: mine.id };
+    }
+    const moved = !mine || (mine.projectId ?? null) !== b.projectId;
+    return {
+      ...b,
+      active: moved ? !!b.projectId : !!mine.active,
+      ...(mine && mine.id !== b.id ? { oldId: mine.id } : {})
+    };
+  });
+  for (const block of left) {
+    if (block.pending || !isUuid(block.id)) merged.push(adoptOldBlock(block));
+    else if (!server.complete) merged.push(block);
+  }
+  return merged.filter(Boolean).sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0));
+}
+
+/**
+ * Makes the stored context belong to whoever is signed in now. Sign-in and sign-out happen in
+ * several places, so this runs before every use of the context instead of in each of them.
+ */
+function applyOwner(s) {
+  const userId = s.authSession?.user?.id || null;
+  const owner = s.contextMeta ? s.contextMeta.ownerId : (s.lastUserId || null);
+  let blocks = s.promptDb.contextBlocks || [];
+
+  if (owner && owner !== userId) {
+    const unsaved = blocks.filter(isUnsaved);
+    s.parkedContext = !userId && unsaved.length ? { ownerId: owner, blocks: unsaved } : null;
+    s.projects = [];
+    s.currentProjectId = null;
+    s.contextMeta = null;
+    blocks = [];
+  }
+  if (userId && s.parkedContext) {
+    if (s.parkedContext.ownerId === userId) blocks = [...s.parkedContext.blocks, ...blocks];
+    s.parkedContext = null;
+  }
+  // Signed out there is no server copy to match old blocks with
+  if (!userId) blocks = blocks.map(adoptOldBlock).filter(Boolean);
+
+  s.contextMeta = { checkedAt: 0, failed: false, ...s.contextMeta, ownerId: userId };
+  s.promptDb.contextBlocks = blocks;
+}
+
+/** Reads the context, lets `change` edit it in place, and stores what changed. */
+function withContext(change = () => {}) {
+  return inStorageQueue(async () => {
+    const s = await chrome.storage.local.get(CONTEXT_KEYS);
+    const before = {};
+    for (const key of CONTEXT_KEYS) before[key] = JSON.stringify(s[key]);
+    s.promptDb ??= await PromptDatabase.getDB();
+    applyOwner(s);
+    s.projects ??= [];
+    s.currentProjectId ??= null;
+    const result = await change(s);
+    if (!s.projects.some((p) => p.id === s.currentProjectId)) s.currentProjectId = null;
+
+    const changed = {};
+    for (const key of ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext']) {
+      if (JSON.stringify(s[key]) !== before[key]) changed[key] = s[key];
+    }
+    if (Object.keys(changed).length) await chrome.storage.local.set(changed);
+
+    if (result && result.ok === false) return result;
+    return {
+      ok: true,
+      userId: s.contextMeta.ownerId,
+      checkedAt: s.contextMeta.checkedAt,
+      state: {
+        projects: s.projects,
+        currentProjectId: s.currentProjectId,
+        blocks: s.promptDb.contextBlocks,
+        signedIn: !!s.authSession?.token && !s.authExpired,
+        refreshFailed: !!s.contextMeta.failed
+      }
+    };
+  });
+}
+
+/** Calls the context route as `userId`. Resolves to { data } or { code }. */
+async function callContextApi(userId, action = null) {
+  const { authSession: session } = await chrome.storage.local.get(['authSession']);
+  // The account may have changed since this change was asked for
+  if (!userId || session?.user?.id !== userId) return { code: 'SIGNED_OUT' };
+  const apiBase = safeApiBase(session.apiBase);
+  const send = (token) => fetch(`${apiBase}/api/extension/context`, {
+    method: action ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+    ...(action ? { body: JSON.stringify(action) } : {}),
+    signal: AbortSignal.timeout(CONTEXT_TIMEOUT_MS)
+  });
+  const signedOut = async () => {
+    const { authSession: now } = await chrome.storage.local.get(['authSession']);
+    if (now?.user?.id === userId) await chrome.storage.local.set({ authExpired: true });
+    return { code: 'SIGNED_OUT' };
+  };
+  try {
+    const token = await resolveFreshToken(session, apiBase);
+    if (!token) return await signedOut();
+    if (decodeJWTPayload(token)?.sub !== userId) return { code: 'SIGNED_OUT' };
+    let resp = await send(token);
+    if (resp.status === 401) {
+      const renewed = await getNewToken(session, apiBase, token);
+      if (renewed === undefined) return { code: 'OFFLINE' };
+      if (!renewed) return await signedOut();
+      resp = await send(renewed);
+    }
+    if (resp.status === 409) return { code: (await resp.json()).code };
+    if (!resp.ok) return { code: { 400: 'REFUSED', 413: 'REFUSED', 429: 'BUSY' }[resp.status] || 'OFFLINE' };
+    return { data: await resp.json() };
+  } catch (_e) {
+    return { code: 'OFFLINE' };
+  }
+}
+
+const saveBlockAction = (b) => ({
+  action: 'saveBlock',
+  id: b.id,
+  title: String(b.title || '').trim().slice(0, 200) || 'Context',
+  content: b.content,
+  projectId: b.projectId ?? null
+});
+
+/** Sends the blocks that exist only on this device. False when one did not get through. */
+async function uploadPending(userId) {
+  const { state } = await withContext();
+  let allSaved = true;
+  for (const block of state.blocks.filter((b) => b.pending && isUuid(b.id))) {
+    let sent = block;
+    let result = await callContextApi(userId, saveBlockAction(sent));
+    if (result.code === 'PROJECT_GONE') {
+      sent = { ...sent, projectId: null };
+      result = await callContextApi(userId, saveBlockAction(sent));
+    }
+    if (!result.data) {
+      allSaved = false;
+      if (result.code === 'OFFLINE' || result.code === 'BUSY') break; // the next one would wait just as long
+      continue;
+    }
+    await withContext((s) => {
+      const mine = s.promptDb.contextBlocks.find((b) => b.id === block.id);
+      if (!mine) return;
+      delete mine.pending;
+      if (mine.projectId && !sent.projectId) mine.active = false; // moved to "All projects"
+      mine.projectId = sent.projectId ?? null;
+    });
+  }
+  return allSaved;
+}
+
+/** Call inside inContextQueue. True when the device and the server agree. */
+async function refreshContext() {
+  const { userId } = await withContext((s) => { s.contextMeta.checkedAt = Date.now(); });
+  if (!userId) return false;
+  await uploadPending(userId);
+  const { data } = await callContextApi(userId);
+  const valid = Array.isArray(data?.projects) && Array.isArray(data?.blocks);
+  const { state } = await withContext((s) => {
+    if (s.contextMeta.ownerId !== userId) return; // another account's answer
+    s.contextMeta.failed = !valid;
+    if (!valid) return;
+    s.promptDb.contextBlocks = mergeContext(s.promptDb.contextBlocks, data);
+    s.projects = data.projects;
+  });
+  if (!valid) return false;
+  // Old blocks the server turned out not to have
+  return state.blocks.some((b) => b.pending) ? uploadPending(userId) : true;
+}
+
+/** Old blocks need the server's id before they can be changed there. */
+async function ensureNoOldBlocks() {
+  const { state } = await withContext();
+  if (state.blocks.some((b) => !isUuid(b.id))) await refreshContext();
+}
+
+const queuedRefreshes = new Map(); // by account
+
+const ContextStore = {
+  async get({ refresh } = {}) {
+    const { ok, state, userId, checkedAt } = await withContext();
+    const wanted = refresh === 'always' || (refresh === 'stale' && Date.now() - checkedAt > CONTEXT_STALE_MS);
+    if (wanted && userId) this.refresh(userId);
+    return { ok, state };
+  },
+
+  /** Not awaited by callers: the result reaches them through storage. */
+  refresh(userId) {
+    if (!queuedRefreshes.has(userId)) {
+      queuedRefreshes.set(userId, inContextQueue(refreshContext).catch(() => false).finally(() => queuedRefreshes.delete(userId)));
+    }
+    return queuedRefreshes.get(userId);
+  },
+
+  setProject({ id, site }) {
+    return withContext((s) => {
+      if (id && !s.projects.some((p) => p.id === id)) return contextError('PROJECT_GONE');
+      s.currentProjectId = id || null;
+      if (id) swTrack('project_selected', { site });
+    });
+  },
+
+  setActive({ id, active }) {
+    return withContext((s) => {
+      const block = s.promptDb.contextBlocks.find((b) => b.id === id || b.oldId === id);
+      if (block) block.active = !!active;
+    });
+  },
+
+  /** Callers make the id of a new project or block, so that repeating a save can't add a second one. */
+  async saveProject({ id, name }) {
+    const clean = String(name || '').trim();
+    if (!clean || clean.length > 60) return contextError('INVALID', 'Project names are 1 to 60 characters.');
+    return inContextQueue(async () => {
+      const { userId } = await withContext();
+      const projectId = id || crypto.randomUUID();
+      const { data, code } = await callContextApi(userId, { action: 'saveProject', id: projectId, name: clean });
+      if (code === 'NAME_TAKEN') return contextError(code, `You already have a project called ${clean}.`);
+      if (!data) return contextError(code);
+      return withContext((s) => {
+        if (s.contextMeta.ownerId !== userId) return contextError('SIGNED_OUT');
+        const existing = s.projects.find((p) => p.id === projectId);
+        if (existing) {
+          existing.name = clean;
+          return;
+        }
+        s.projects.push({ id: projectId, name: clean, createdAt: new Date().toISOString() });
+        s.currentProjectId = projectId;
+        swTrack('project_created', {});
+      });
+    });
+  },
+
+  async deleteProject({ id }) {
+    return inContextQueue(async () => {
+      const { userId } = await withContext();
+      const { data, code } = await callContextApi(userId, { action: 'deleteProject', id });
+      if (!data) return contextError(code);
+      return withContext((s) => {
+        s.projects = s.projects.filter((p) => p.id !== id);
+        s.promptDb.contextBlocks = s.promptDb.contextBlocks.filter((b) => b.projectId !== id);
+      });
+    });
+  },
+
+  async saveBlock({ id, title, content, projectId = null }) {
+    const text = String(content || '').trim();
+    if (!text) return contextError('INVALID', 'Add some text first.');
+    if (text.length > CONTEXT_MAX_CONTENT) return contextError('INVALID', 'Context can be up to 20,000 characters.');
+    return inContextQueue(async () => {
+      await ensureNoOldBlocks();
+      const { userId, state } = await withContext();
+      const old = id && state.blocks.find((b) => b.id === id || b.oldId === id);
+      const block = {
+        id: old?.id || (isUuid(id) ? id : crypto.randomUUID()),
+        title: String(title || '').trim().slice(0, 200) || 'Context',
+        content: text,
+        // Signed out there are no projects
+        projectId: userId ? projectId || null : null,
+        createdAt: old?.createdAt || new Date().toISOString()
+      };
+
+      const { data, code } = await callContextApi(userId, saveBlockAction(block));
+      if (code === 'SIGNED_OUT') {
+        block.pending = true;
+        // The next refresh finds the server's copy of an old block by what it said before
+        if (old && !isUuid(old.id)) block.savedAs = old.savedAs || { title: old.title, content: old.content };
+      }
+      else if (!data) return contextError(code);
+
+      return withContext((s) => {
+        if (s.contextMeta.ownerId !== userId) return contextError('SIGNED_OUT');
+        const blocks = s.promptDb.contextBlocks;
+        const index = blocks.findIndex((b) => b.id === block.id);
+        const now = blocks[index];
+        const moved = !now || (now.projectId ?? null) !== block.projectId;
+        block.active = moved ? !!block.projectId : !!now.active;
+        if (now) blocks[index] = block;
+        else blocks.push(block);
+      });
+    });
+  },
+
+  async deleteBlock({ id }) {
+    return inContextQueue(async () => {
+      await ensureNoOldBlocks();
+      const { userId, state } = await withContext();
+      const block = state.blocks.find((b) => b.id === id || b.oldId === id);
+      if (userId && block) {
+        const { data, code } = await callContextApi(userId, { action: 'deleteBlock', id: block.id });
+        if (!data) return contextError(code);
+      }
+      return withContext((s) => {
+        s.promptDb.contextBlocks = s.promptDb.contextBlocks.filter((b) => b.id !== block?.id);
+      });
+    });
+  },
+
+  /** Before sign-out. Fails when a block exists only on this device. */
+  async flush() {
+    return inContextQueue(async () => {
+      const { userId, state } = await withContext();
+      if (!state.blocks.some(isUnsaved)) return { ok: true, state };
+      if (state.blocks.some((b) => !isUuid(b.id))) await refreshContext();
+      else await uploadPending(userId);
+      const after = await withContext();
+      return after.state.blocks.some(isUnsaved) ? contextError('OFFLINE') : after;
+    });
+  },
+
+  clear() {
+    return withContext((s) => {
+      s.promptDb.contextBlocks = [];
+      s.projects = [];
+      s.currentProjectId = null;
+      s.parkedContext = null;
+    });
+  }
+};
+
+const CONTEXT_MESSAGES = {
+  GET_CONTEXT: 'get',
+  CONTEXT_SET_PROJECT: 'setProject',
+  CONTEXT_SET_ACTIVE: 'setActive',
+  CONTEXT_SAVE_PROJECT: 'saveProject',
+  CONTEXT_DELETE_PROJECT: 'deleteProject',
+  CONTEXT_SAVE_BLOCK: 'saveBlock',
+  CONTEXT_DELETE_BLOCK: 'deleteBlock',
+  CONTEXT_FLUSH: 'flush',
+  CONTEXT_CLEAR: 'clear'
+};
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  const { oldValue, newValue } = changes.authSession || {};
+  const switched = oldValue?.user?.id !== newValue?.user?.id; // otherwise it is only a new token
+  if (switched) withContext(); // hides the last account's blocks at once
+  const signedInAgain = changes.authExpired?.oldValue && !changes.authExpired.newValue;
+  if (switched && newValue) ContextStore.refresh(newValue.user?.id);
+  else if (signedInAgain) ContextStore.get({ refresh: 'always' });
 });
 
 // ═══════════════════════════════════════════════════════════════
@@ -1790,6 +2188,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             isLlmApi,
             path: resultPath,
             applied: true,
+            contextUsed: safeContextBlocks.map((b) => b.title),
             ...(contextNotice ? { contextNotice } : {})
           };
           console.log(`[PromptPro] Optimization completed via path=${resultPath} mode=${selectedMode}`);
@@ -1843,6 +2242,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === 'OPEN_LIBRARY') {
+    chrome.storage.local.get(['authSession'], ({ authSession }) => {
+      chrome.tabs.create({ url: `${safeApiBase(authSession?.apiBase)}/dashboard/library` });
+      sendResponse({ success: true });
+    });
+    return true;
+  }
+
+  if (Object.hasOwn(CONTEXT_MESSAGES, message.type)) {
+    ContextStore[CONTEXT_MESSAGES[message.type]](message.payload || {})
+      .then((res) => sendResponse(res.ok ? { ok: true, state: res.state } : res))
+      .catch(() => sendResponse(contextError('OFFLINE')));
+    return true;
+  }
+
+  if (message.type === 'SAVE_HISTORY_LIBRARY') {
+    PromptDatabase.saveHistoryAndLibrary(message.payload || {})
+      .then((db) => sendResponse({ ok: true, promptDb: db }))
+      .catch((e) => sendResponse({ error: e.message }));
+    return true;
+  }
+
   if (message.type === 'GET_DATABASE') {
     PromptDatabase.getDB().then(sendResponse);
     return true;
@@ -1876,30 +2297,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'DELETE_LIBRARY_ENTRY') {
     const { id } = message.payload || {};
     PromptDatabase.deleteLibraryEntry(id)
-      .then((db) => sendResponse({ ok: true, promptDb: db }))
-      .catch((e) => sendResponse({ error: e.message }));
-    return true;
-  }
-
-  if (message.type === 'ADD_CONTEXT_BLOCK') {
-    const { title, content } = message.payload || {};
-    PromptDatabase.addContextBlock(title, content)
-      .then((db) => sendResponse({ ok: true, promptDb: db }))
-      .catch((e) => sendResponse({ error: e.message }));
-    return true;
-  }
-
-  if (message.type === 'DELETE_CONTEXT_BLOCK') {
-    const { id } = message.payload || {};
-    PromptDatabase.deleteContextBlock(id)
-      .then((db) => sendResponse({ ok: true, promptDb: db }))
-      .catch((e) => sendResponse({ error: e.message }));
-    return true;
-  }
-
-  if (message.type === 'TOGGLE_CONTEXT_BLOCK') {
-    const { id, active } = message.payload || {};
-    PromptDatabase.toggleContextBlock(id, !!active)
       .then((db) => sendResponse({ ok: true, promptDb: db }))
       .catch((e) => sendResponse({ error: e.message }));
     return true;

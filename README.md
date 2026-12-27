@@ -17,7 +17,7 @@ The first native prompt optimization layer that lives inside AI tools—right wh
 
 ### **No context switching. Just better prompts.**
 
-PromptPro is a lightweight Chrome Extension that upgrades your prompts in real-time, directly inside the input boxes of **ChatGPT**, **Claude**, and **Gemini**. Say goodbye to copying and pasting from external prompt optimizers.
+PromptPro is a lightweight Chrome Extension that upgrades your prompts in real-time, directly inside the input boxes of **ChatGPT**, **Claude**, **Gemini**, and **Grok**. Say goodbye to copying and pasting from external prompt optimizers.
 
 ## 💎 Features at a Glance
 
@@ -80,7 +80,7 @@ Visit the [**PromptPro Install Page**](https://promptpro-beta.vercel.app/#instal
 
 ## 🕹 How to Use
 
-1.   Navigate to [ChatGPT](https://chatgpt.com), [Claude](https://claude.ai), or [Gemini](https://gemini.google.com).
+1.   Navigate to [ChatGPT](https://chatgpt.com), [Claude](https://claude.ai), [Gemini](https://gemini.google.com), or [Grok](https://grok.com).
 2.   Type a crude, simple prompt directly into the standard input box (e.g., *"write me a python loop"*).
 3.   Instead of hitting Enter, click the glowing **✨ Upgrade** button right next to the Send button.
 4.   A sleek glassmorphic popover instantly displays the optimized, multidimensional rewritten prompt.

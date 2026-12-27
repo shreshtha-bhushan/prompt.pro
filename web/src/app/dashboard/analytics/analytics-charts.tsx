@@ -212,7 +212,7 @@ export function AnalyticsCharts({ logs }: { logs: OptimizationLog[] }) {
             { name: "ChatGPT", value: 48, raw: 10, fill: APP_COLORS.ChatGPT },
             { name: "Claude", value: 28, raw: 6, fill: APP_COLORS.Claude },
             { name: "Gemini", value: 14, raw: 3, fill: APP_COLORS.Gemini },
-            { name: "Perplexity", value: 6, raw: 1, fill: APP_COLORS.Perplexity },
+            { name: "Grok", value: 6, raw: 1, fill: APP_COLORS.Grok },
             { name: "DeepSeek", value: 4, raw: 1, fill: APP_COLORS.DeepSeek },
           ]
         : Array.from(appCounts.entries())
@@ -379,7 +379,7 @@ export function AnalyticsCharts({ logs }: { logs: OptimizationLog[] }) {
                 <option value="ChatGPT" className="bg-[#131313] text-[#FFFFFF]">ChatGPT</option>
                 <option value="Claude" className="bg-[#131313] text-[#FFFFFF]">Claude</option>
                 <option value="Gemini" className="bg-[#131313] text-[#FFFFFF]">Gemini</option>
-                <option value="Perplexity" className="bg-[#131313] text-[#FFFFFF]">Perplexity</option>
+                <option value="Grok" className="bg-[#131313] text-[#FFFFFF]">Grok</option>
                 <option value="DeepSeek" className="bg-[#131313] text-[#FFFFFF]">DeepSeek</option>
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-white/40 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />

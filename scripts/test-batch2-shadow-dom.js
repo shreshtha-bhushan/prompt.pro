@@ -2,7 +2,7 @@
  * Batch 2 — Verification Test Suite: Shadow DOM Encapsulation & Manifest Alignment
  *
  * Validates:
- *   1. Manifest alignment (Perplexity included in description and permissions)
+ *   1. Manifest alignment (Grok in the description and permissions, Perplexity in neither)
  *   2. CSS isolation (:host reset, scoped variables, #promptpro-host)
  *   3. Shadow DOM host architecture in content/main.js
  *   4. Scoped query interceptors (document.getElementById & querySelector)
@@ -52,20 +52,22 @@ const privacyContent = fs.readFileSync(privacyPath, 'utf8');
 // ── 1. Manifest Alignment ─────────────────────────────────────
 console.log('--- 1. Manifest Alignment ---');
 
-check('manifest.json: description includes Perplexity alongside ChatGPT, Claude, and Gemini', () => {
-  assert(manifest.description.includes('Perplexity'), 'description must mention Perplexity');
+check('manifest.json: names Grok alongside ChatGPT, Claude, and Gemini, and Perplexity nowhere', () => {
+  assert(!/perplexity/i.test(JSON.stringify(manifest)), 'Perplexity support was removed');
+  assert(manifest.description.includes('Grok'), 'description must mention Grok');
+  assert(manifest.description.length <= 132, 'Chrome allows 132 characters');
   assert(manifest.description.includes('ChatGPT'), 'description must mention ChatGPT');
   assert(manifest.description.includes('Claude'), 'description must mention Claude');
   assert(manifest.description.includes('Gemini'), 'description must mention Gemini');
 });
 
-check('manifest.json: content_scripts matches perplexity.ai', () => {
+check('manifest.json: content_scripts matches grok.com', () => {
   const matches = manifest.content_scripts.flatMap(cs => cs.matches);
-  assert(matches.some(m => m.includes('perplexity.ai')), 'content_scripts must match perplexity.ai');
+  assert(matches.includes('https://grok.com/*'), 'content_scripts must match grok.com');
 });
 
-check('manifest.json: host_permissions includes perplexity.ai', () => {
-  assert(manifest.host_permissions.some(h => h.includes('perplexity.ai')), 'host_permissions must include perplexity.ai');
+check('manifest.json: host_permissions includes grok.com', () => {
+  assert(manifest.host_permissions.includes('https://grok.com/*'), 'host_permissions must include grok.com');
 });
 
 check('manifest.json: web_accessible_resources contains injected.css', () => {

@@ -9,7 +9,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { getAdminClient } from "@/lib/supabase/admin";
-import { PLAN_LIMITS, type PlanTier, type OptimizationMode } from "@/lib/plans";
+import { PLAN_LIMITS, featureLimits, type PlanTier, type OptimizationMode } from "@/lib/plans";
 import { ensureProfile } from "@/lib/entitlement";
 import { getRole } from "@/lib/roles";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
@@ -72,6 +72,7 @@ export async function GET(request: NextRequest) {
     whopCustomerId: data?.whop_customer_id ?? null,
     allowedModes: (isAdmin ? ["quick", "advanced", "max"] : limits.allowedModes) as OptimizationMode[],
     monthlyCredits: isAdmin ? 999999 : limits.monthlyCredits,
+    limits: featureLimits(tier, isAdmin),
     checkedAt: new Date().toISOString(),
   };
 
