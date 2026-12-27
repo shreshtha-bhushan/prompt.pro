@@ -66,7 +66,12 @@ export function LibraryClient({
 }) {
   const { getToken } = useAuth()
   const supabase = useMemo(
-    () => createFreshTokenClient(async () => (await getToken({ template: "supabase" })) ?? clerkToken),
+    () =>
+      createFreshTokenClient(async () => {
+        // The client asks for a token as soon as it is made, also while the server renders the page, where Clerk's getToken throws
+        if (typeof window === "undefined") return clerkToken
+        return (await getToken({ template: "supabase" })) ?? clerkToken
+      }),
     [getToken, clerkToken]
   )
 
