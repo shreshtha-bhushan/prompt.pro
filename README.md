@@ -73,8 +73,9 @@ Visit the [**PromptPro Install Page**](https://promptpro-beta.vercel.app/#instal
 1. **Clone or Download:** Pull this repository to your local machine.
 2. **Open Extensions Page:** Open your browser and navigate to `chrome://extensions/`.
 3. **Toggle Developer Mode:** Turn on the "Developer mode" switch in the top right.
-4. **Load Unpacked:** Click "Load unpacked" and select the root directory containing `manifest.json`.
-5. **Pin PromptPro:** 📌 Pin the sparkle icon to your toolbar for immediate access to your history and preferences!
+4. **Build the side panel:** In the `panel/` folder run `npm install`, then `npm run build`. Do this again after each change in `panel/`.
+5. **Load Unpacked:** Click "Load unpacked" and select the root directory containing `manifest.json`.
+6. **Pin PromptPro:** 📌 Pin the sparkle icon to your toolbar for immediate access to your history and preferences!
 
 ---
 
