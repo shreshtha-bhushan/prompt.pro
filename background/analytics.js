@@ -14,7 +14,7 @@
  * Configuration (injected at build time or set via initAnalytics):
  *   POSTHOG_KEY  — project API key (phc_...)
  *   POSTHOG_HOST — full URL to the ingestion proxy, e.g.:
- *                  https://prompt-pro-liart.vercel.app/ingest
+ *                  https://app.promptpro.one/ingest
  *
  * Usage in Service Worker (background context):
  *   import { initAnalytics, track, identifyUser } from './analytics.js';

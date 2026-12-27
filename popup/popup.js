@@ -9,7 +9,7 @@
   // CONSTANTS & CONFIG
   // ═══════════════════════════════════════════════════════════════
 
-  const API_BASE = 'https://prompt-pro-liart.vercel.app'; // Change to https://prompt-pro-liart.vercel.app for production
+  const API_BASE = 'https://app.promptpro.one';
 
   const DEFAULT_SETTINGS = {
     defaultStrategy: 'enhance',
@@ -681,14 +681,14 @@
     renderTabContent('library');
 
     // Sign out from the dashboard: redirect existing tab if open, otherwise use a temporary background tab
-    chrome.tabs.query({ url: ['*://prompt-pro-liart.vercel.app/*', '*://localhost/*'] }, (tabs) => {
+    chrome.tabs.query({ url: ['*://app.promptpro.one/*', '*://localhost/*'] }, (tabs) => {
       let foundTab = false;
       if (tabs && tabs.length > 0) {
         tabs.forEach(tab => {
           try {
             const origin = new URL(tab.url).origin;
             // Only update if it's our production app or localhost on port 3000
-            if (origin === 'https://prompt-pro-liart.vercel.app' || origin.includes('localhost:3000')) {
+            if (origin === 'https://app.promptpro.one' || origin.includes('localhost:3000')) {
               chrome.tabs.update(tab.id, { url: `${origin}/signout` });
               foundTab = true;
             }

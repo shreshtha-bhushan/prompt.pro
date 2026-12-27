@@ -13,7 +13,7 @@ import { StickyMobileCTA } from '@/components/marketing/StickyMobileCTA'
 
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://prompt-pro-liart.vercel.app"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://app.promptpro.one"),
   title: {
     default: "PromptPro — AI Prompt Engineering & Token Optimization",
     template: "%s | PromptPro",
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_US",
-    url: process.env.NEXT_PUBLIC_APP_URL || "https://prompt-pro-liart.vercel.app",
+    url: process.env.NEXT_PUBLIC_APP_URL || "https://app.promptpro.one",
     siteName: "PromptPro",
     title: "PromptPro — AI Prompt Engineering & Token Optimization",
     description:

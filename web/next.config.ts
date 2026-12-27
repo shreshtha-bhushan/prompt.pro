@@ -6,6 +6,19 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.resolve(__dirname),
   },
+  async redirects() {
+    // Clerk's live keys work only on promptpro.one, so with them nobody could sign in at the old address.
+    // Its /api and /ingest stay, for extensions that have not been updated yet.
+    if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.startsWith("pk_live_")) return [];
+    return [
+      {
+        source: "/:path((?!api/|ingest/|_next/).*)",
+        has: [{ type: "host", value: "prompt-pro-liart.vercel.app" }],
+        destination: "https://app.promptpro.one/:path",
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     return [
       // PostHog ingestion reverse proxy — bypasses ad blockers and keeps

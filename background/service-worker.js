@@ -15,7 +15,7 @@
 // Each service worker context initializes its own analytics instance.
 
 const _POSTHOG_KEY_SW = 'phc_q3ax276fidL5wqRAE3ub48D2b7iSdVLVNeDLcY3TgATR';
-const _POSTHOG_HOST_SW = 'https://prompt-pro-liart.vercel.app/ingest';
+const _POSTHOG_HOST_SW = 'https://app.promptpro.one/ingest';
 const _SW_VERSION = chrome.runtime.getManifest().version;
 
 let _sw_distinctId = null;
@@ -1133,7 +1133,7 @@ function getCookieDomainMatches(cookieDomain, targetHostname) {
 // (store builds always carry update_url).
 // ═══════════════════════════════════════════════════════════════
 
-const PROD_API_BASE = 'https://prompt-pro-liart.vercel.app';
+const PROD_API_BASE = 'https://app.promptpro.one';
 
 function isDevBuild() {
   try { return !chrome.runtime.getManifest().update_url; } catch { return false; }
@@ -1153,7 +1153,7 @@ function safeApiBase(value) {
   return isAllowedApiBase(value) ? new URL(value).origin : PROD_API_BASE;
 }
 
-async function getCookieToken(apiBase = 'https://prompt-pro-liart.vercel.app') {
+async function getCookieToken(apiBase = PROD_API_BASE) {
   if (typeof chrome === 'undefined' || !chrome.cookies) return null;
   let targetHostname = '';
   try {
@@ -1912,7 +1912,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     chrome.storage.local.get(['authSession', 'entitlementSnapshot'], async (result) => {
       const session = result.authSession || {};
-      const API_BASE = 'https://prompt-pro-liart.vercel.app';
+      const API_BASE = PROD_API_BASE;
 
       let token = await resolveFreshToken(session, API_BASE);
       if (!token) {
@@ -2110,9 +2110,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             response = await fetch(apiUrl, { method: 'POST', headers, body });
           } catch (netErr) {
             console.warn('[PromptPro] Primary API fetch failed with network error:', netErr);
-            if (apiUrl.includes('localhost') || !apiUrl.includes('prompt-pro-liart.vercel.app')) {
+            if (!apiUrl.startsWith(PROD_API_BASE)) {
               try {
-                response = await fetch('https://prompt-pro-liart.vercel.app/api/upgrade', { method: 'POST', headers, body });
+                response = await fetch(`${PROD_API_BASE}/api/upgrade`, { method: 'POST', headers, body });
               } catch (_fbErr) {
                 return { text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' };
               }

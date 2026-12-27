@@ -1,7 +1,7 @@
 /** Runs the real background/service-worker.js against a fake browser and server. */
 const fs = require('fs'); const path = require('path'); const vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../..', 'background/service-worker.js'), 'utf8');
-const PROD = 'https://prompt-pro-liart.vercel.app';
+const PROD = 'https://app.promptpro.one';
 const tick = () => new Promise((r) => setTimeout(r, 80));
 
 

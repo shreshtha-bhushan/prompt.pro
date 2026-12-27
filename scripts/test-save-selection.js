@@ -413,7 +413,7 @@ const chatgpt = {
     assert.deepStrictEqual(p.saves(), []);
     assert.strictEqual(await p.field('text').inputValue(), REPLY);
     await p.click('.promptpro-save__form [data-key="upgrade"]');
-    assert.deepStrictEqual(p.worker.opened, ['https://prompt-pro-liart.vercel.app/upgrade']);
+    assert.deepStrictEqual(p.worker.opened, ['https://app.promptpro.one/upgrade']);
     await p.field('prompt').click(); // prompts have their own limit
     assert.strictEqual(await p.field('save').isDisabled(), false);
   }],
