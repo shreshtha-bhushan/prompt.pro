@@ -62,7 +62,7 @@ async function open(browser, site, { projects = [ACME, BETA], blocks = [], curre
   const { page } = ui;
   await page.evaluate((path) => history.pushState({}, '', path), CHAT[site][1]);
   await page.waitForTimeout(500); // our buttons are placed again on the new address
-  const button = page.locator('.promptpro-save__button');
+  const button = page.locator('.promptpro-save__bar.promptpro-glass--open');
   const form = page.locator('.promptpro-save__form');
   const field = (name) => form.locator(`[data-key="${name}"]`);
   const p = {
@@ -84,9 +84,14 @@ async function open(browser, site, { projects = [ACME, BETA], blocks = [], curre
     },
     openForm: async (selector) => {
       await p.select(selector);
-      await ui.click('.promptpro-save__button');
+      await ui.click('.promptpro-save__bar [data-key="open"]');
       await form.waitFor({ state: 'visible' });
     },
+    /** Selects the text and saves it in one press */
+    saveNow: async () => { await p.select(); await ui.click('.promptpro-save__bar [data-key="now"]'); },
+    /** What the bar says once the text is saved */
+    said: async () => { const said = button.locator('output'); await said.waitFor(); return said.innerText(); },
+    undo: async () => { await ui.click('.promptpro-save__bar [data-key="undo"]'); },
     save: async () => { await ui.click('.promptpro-save__form [data-key="save"]'); },
     pick: (label) => field('project').selectOption({ label }),
     chosen: () => field('project').evaluate((s) => s.selectedOptions[0].textContent),
@@ -100,7 +105,7 @@ async function open(browser, site, { projects = [ACME, BETA], blocks = [], curre
 const escapeWorks = async (p) => {
   await p.page.evaluate(() => document.addEventListener('keydown', (e) => { (window.__keys ||= []).push(e.key); }));
   await p.page.keyboard.press('Escape');
-  assert.strictEqual(await p.form.isVisible(), false);
+  await closed(p);
   assert.strictEqual(await p.page.evaluate(() => window.__keys), undefined);
 };
 const closed = (p) => p.form.waitFor({ state: 'hidden' });
@@ -114,17 +119,17 @@ const everywhere = {
   'selecting a reply shows the button, and clicking it opens the form with that text': [{}, async (p) => {
     assert.strictEqual(await p.button.isVisible(), false);
     await p.select();
-    assert.strictEqual(await p.button.innerText(), 'Save to project');
+    assert.strictEqual(await p.button.innerText(), 'Save to Acme Co');
     const end = await p.page.locator('#reply p').last().boundingBox(); const b = await p.button.boundingBox();
     assert(b.y >= end.y + end.height, 'the button is below the selection');
     assert.strictEqual(await p.page.evaluate(() => getSelection().toString()), REPLY);
-    await p.click('.promptpro-save__button');
+    await p.click('.promptpro-save__bar [data-key="open"]');
     await p.form.waitFor({ state: 'visible' });
     assert.strictEqual(await p.field('text').inputValue(), REPLY);
     assert.strictEqual(await p.field('title').inputValue(), LINES[0]);
     assert.strictEqual(await p.chosen(), 'Acme Co');
     assert.strictEqual(await p.button.isVisible(), false);
-    assert.match(await p.form.innerText(), /46 characters/);
+    assert.strictEqual(await p.field('save').innerText(), 'Save to Acme Co');
   }],
   'no button for the message box, an edit box on the page, our own panels, or 9 characters': [{}, async (p) => {
     const none = async (why) => { await p.page.waitForTimeout(150); assert.strictEqual(await p.button.isVisible(), false, why); };
@@ -134,7 +139,7 @@ const everywhere = {
     await p.page.locator('#edit').click(); await p.page.keyboard.press('Control+A'); await none('an edit box');
     await p.select('#nine'); await none('nine characters');
     await p.click('.promptpro-picker-btn');
-    await p.page.locator('.promptpro-picker').getByText('Once per chat is enough.').click({ clickCount: 3 }); await none('the picker');
+    await p.page.locator('.promptpro-picker').getByText('Nothing saved yet').click({ clickCount: 3 }); await none('the picker');
     await p.page.keyboard.press('Escape');
     await p.page.locator('#reply').click(); await p.page.keyboard.press('Control+A'); await none('the whole page');
   }],
@@ -146,6 +151,21 @@ const everywhere = {
     assert.strictEqual(await p.button.isVisible(), true);
     await p.page.mouse.click(200, 400); await p.page.waitForTimeout(150);
     assert.strictEqual(await p.button.isVisible(), false);
+  }],
+  'one press saves the text with a title to the current project, and Undo takes it back': [{}, async (p, site) => {
+    await p.saveNow();
+    assert.strictEqual(await p.said(), 'Saved to Acme Co');
+    const [siteId, , url] = CHAT[site];
+    const [{ payload }, more] = p.saves();
+    assert.strictEqual(more, undefined);
+    assert.deepStrictEqual({ ...payload, id: 0 }, { id: 0, title: LINES[0], content: REPLY, projectId: ACME.id, active: true, source: { site: siteId, url }, forAccount: 'user_1' });
+    assert.strictEqual(p.server.of('user_1').blocks.length, 1);
+    assert.strictEqual(await p.form.isVisible(), false);
+    if (process.env.SHOTS) await p.page.screenshot({ path: `${process.env.SHOTS}/saved-${site}.png` });
+    await p.undo();
+    assert.deepStrictEqual(p.server.of('user_1').blocks, []);
+    assert.deepStrictEqual(p.worker.store.promptDb.contextBlocks, []);
+    assert.strictEqual(await p.button.innerText(), 'Save to Acme Co'); // the text is still selected
   }],
   'saving sends the text, title, project, tick, site and chat link, and nothing was sent before Save': [{}, async (p, site) => {
     await p.openForm();
@@ -159,7 +179,7 @@ const everywhere = {
     assert.match(payload.id, UUID);
     assert.deepStrictEqual({ ...payload, id: 0 }, { id: 0, title: 'Launch plan', content: `${LINES[0]} Really.`, projectId: ACME.id, active: true, source: { site: siteId, url }, forAccount: 'user_1' });
     assert.deepStrictEqual(p.server.of('user_1').blocks.map((b) => [b.title, b.projectId, b.source]), [['Launch plan', ACME.id, { site: siteId, url }]]);
-    assert.strictEqual(await p.toast(), 'Saved to Acme Co');
+    assert.strictEqual(await p.said(), 'Saved to Acme Co');
     assert.strictEqual(await p.text(), '');
   }],
   'typing in the form stays there when the page moves every key press to its message box': [{}, async (p) => {
@@ -209,43 +229,44 @@ const chatgpt = {
     await p.save(); await closed(p);
     assert.strictEqual(p.saves()[0].payload.content, `${REPLY} Noted.`);
   }],
-  'the checkbox is on for a project, off for "All projects", and stays put once changed': [{}, async (p) => {
+  'the checkbox is on for a project, off for "General", and stays put once changed': [{}, async (p) => {
     await p.openForm();
     const tick = p.field('active');
     assert.strictEqual(await tick.isChecked(), true);
-    assert.match(await p.form.innerText(), /Included next time you attach this project\./);
-    await p.pick('All projects');
+    assert.match(await p.form.innerText(), /Turn on after saving/);
+    await p.pick('General');
     assert.strictEqual(await tick.isChecked(), false);
-    assert.match(await p.form.innerText(), /Included in every project you attach\./);
+    assert.strictEqual(await p.field('save').innerText(), 'Save to General');
     await p.pick('Beta'); assert.strictEqual(await tick.isChecked(), true);
     await tick.click();
-    await p.pick('All projects'); await p.pick('Acme Co'); assert.strictEqual(await tick.isChecked(), false);
+    await p.pick('General'); await p.pick('Acme Co'); assert.strictEqual(await tick.isChecked(), false);
     await p.save(); await closed(p);
     assert.strictEqual(p.saves()[0].payload.active, false);
     assert.strictEqual(p.worker.store.promptDb.contextBlocks[0].active, false);
   }],
-  'with no current project it starts as "All projects"': [{ current: null }, async (p) => {
+  'with no current project it starts as "General"': [{ current: null }, async (p) => {
     await p.openForm();
-    assert.strictEqual(await p.chosen(), 'All projects');
+    assert.strictEqual(await p.chosen(), 'General');
     await p.save(); await closed(p);
     const { projectId, active } = p.saves()[0].payload;
     assert.deepStrictEqual([projectId, active], [null, false]);
-    assert.strictEqual(await p.toast(), 'Saved to All projects');
+    assert.strictEqual(await p.said(), 'Saved to General');
   }],
   'choosing another project sends no CONTEXT_SET_PROJECT': [{}, async (p) => {
     await p.openForm(); await p.pick('Beta'); await p.save(); await closed(p);
     assert.strictEqual(p.saves()[0].payload.projectId, BETA.id);
     assert.strictEqual(p.sent.some((m) => m.type === 'CONTEXT_SET_PROJECT'), false);
     assert.strictEqual(p.worker.store.currentProjectId, ACME.id);
-    assert.strictEqual(await p.toast(), 'Saved to Beta');
+    assert.strictEqual(await p.said(), 'Saved to Beta');
   }],
   'Prompt hides project and checkbox, and sends SAVE_LIBRARY_ENTRY': [{}, async (p) => {
     await p.openForm(); await p.field('prompt').click();
     assert.deepStrictEqual([await p.field('project').isVisible(), await p.field('active').isVisible()], [false, false]);
+    assert.strictEqual(await p.field('save').innerText(), 'Save to prompts');
     await p.save(); await closed(p);
     assert.deepStrictEqual(p.saves(), [{ type: 'SAVE_LIBRARY_ENTRY', payload: { title: LINES[0], text: REPLY, tags: [], forAccount: 'user_1' } }]);
     assert.strictEqual(p.worker.store.promptDb.library[0].text, REPLY);
-    assert.strictEqual(await p.toast(), 'Saved to your prompts');
+    assert.strictEqual(await p.said(), 'Saved to your prompts');
   }],
   'a prompt that could not be saved keeps the text': [{}, async (p) => {
     await p.openForm(); await p.field('prompt').click();
@@ -306,7 +327,7 @@ const chatgpt = {
     await p.page.waitForTimeout(200);
     await escapeWorks(p);
   }],
-  'a project deleted while the form is open is not replaced by "All projects"': [{}, async (p) => {
+  'a project deleted while the form is open is not replaced by "General"': [{}, async (p) => {
     await p.openForm();
     await p.worker.local.set({ projects: [BETA] }); await p.page.waitForTimeout(300);
     assert.strictEqual(await p.chosen(), 'Choose a project');
@@ -382,7 +403,7 @@ const chatgpt = {
     await p.openForm(); await p.field('prompt').click(); await p.save(); await closed(p);
     assert.strictEqual(p.saves()[0].payload.forAccount, null);
     assert.strictEqual(p.worker.store.promptDb.library[0].owner, null);
-    assert.strictEqual(await p.toast(), 'Saved on this device');
+    assert.strictEqual(await p.said(), 'Saved on this device');
   }],
   'at the limit, the plan message and upgrade link show, and nothing is sent': [{ plan: PLUS, blocks: Array.from({ length: 50 }, (_, i) => block(i + 1)) }, async (p) => {
     await p.openForm();
@@ -402,7 +423,7 @@ const chatgpt = {
     await p.openForm();
     assert.doesNotMatch(await p.form.innerText(), /You've used all/);
     await p.save(); await closed(p);
-    assert.strictEqual(await p.toast(), 'Saved on this device');
+    assert.strictEqual(await p.said(), 'Saved on this device');
     assert.strictEqual(p.worker.store.promptDb.contextBlocks.find((b) => b.content === REPLY).pending, true);
   }],
   'signed out, the Free limit stays and the plan is not asked for': [{ signedIn: false, plan: null, blocks: six.map((b) => ({ ...b, pending: true })) }, async (p) => {
@@ -423,7 +444,7 @@ const chatgpt = {
     await comeBack();
     assert.strictEqual(p.planRequests(), 3); // there is room now
     await p.save(); await closed(p);
-    assert.strictEqual(await p.toast(), 'Saved to Acme Co');
+    assert.strictEqual(await p.said(), 'Saved to Acme Co');
   }],
   'a plan stored without limits is asked for once': [{ plan: PLUS, blocks: six, store: { entitlementSnapshot: { tier: 'plus' } } }, async (p) => {
     await p.openForm(); await p.page.waitForTimeout(400);
@@ -448,11 +469,10 @@ const chatgpt = {
   }],
   '4,001 characters shows the Upgrade note; 20,001 disables Save': [{}, async (p) => {
     await p.openForm();
-    const NOTE = 'Upgrade can use only the first 4,000.';
+    const NOTE = 'Upgrade can use only the first 4,000 characters of a note.';
     const size = async (n) => { await p.field('text').fill('x'.repeat(n)); return [(await p.form.innerText()).includes(NOTE), await p.field('save').isDisabled()]; };
     assert.deepStrictEqual(await size(4000), [false, false]);
     assert.deepStrictEqual(await size(4001), [true, false]);
-    assert.match(await p.form.innerText(), /4,001 characters/);
     assert.deepStrictEqual(await size(20000), [true, false]);
     assert.strictEqual((await size(20001))[1], true);
     await p.field('text').fill('   '); assert.strictEqual(await p.field('save').isDisabled(), true);
@@ -460,32 +480,33 @@ const chatgpt = {
   'signed out: no project field, and the save still works': [{ signedIn: false }, async (p) => {
     await p.openForm();
     assert.strictEqual(await p.field('project').isVisible(), false);
-    assert.match(await p.form.innerText(), /Sign in to use projects\./);
+    assert.match(await p.form.innerText(), /Stays on this device until you sign in\./);
+    assert.strictEqual(await p.field('save').innerText(), 'Save on this device');
     await p.save(); await closed(p);
     assert.strictEqual(p.saves()[0].payload.forAccount, null);
     assert.strictEqual(p.saves()[0].payload.projectId, null);
     const [saved] = p.worker.store.promptDb.contextBlocks;
     assert.deepStrictEqual([saved.content, saved.pending, saved.source], [REPLY, true, { site: 'chatgpt', url: 'https://chatgpt.com/c/abc' }]);
-    assert.strictEqual(await p.toast(), 'Saved on this device');
+    assert.strictEqual(await p.said(), 'Saved on this device');
   }],
   'Tab reaches every field in order; Escape closes and returns focus': [{}, async (p) => {
     await p.openForm();
-    await p.field('project').focus();
+    await p.field('cancel').focus();
     const order = [await p.focused()];
     for (let i = 0; i < 6; i++) { await p.page.keyboard.press('Tab'); order.push(await p.focused()); }
-    assert.deepStrictEqual(order, ['project', 'context', 'title', 'text', 'active', 'cancel', 'save']);
+    assert.deepStrictEqual(order, ['cancel', 'context', 'title', 'text', 'project', 'active', 'save']);
     await p.page.keyboard.press('Escape');
-    assert.strictEqual(await p.form.isVisible(), false);
+    await closed(p);
     assert.strictEqual(await p.page.evaluate(() => getSelection().toString()), REPLY); // as it was before the form
     assert.strictEqual(await p.focused(), 'open');
     await p.page.keyboard.press('Enter'); await p.form.waitFor({ state: 'visible' });
     assert.strictEqual(await p.field('text').inputValue(), REPLY);
-    assert.strictEqual(await p.focused(), 'project');
+    assert.strictEqual(await p.focused(), 'title');
     await p.page.evaluate(() => { document.getElementById('reply').innerHTML = ''; });
     await p.page.keyboard.press('Escape');
     assert.strictEqual(await p.focused(), 'prompt-textarea'); // the selection is gone
   }],
-  'after selecting with the keyboard, Tab goes to the button and then on from the text': [{}, async (p) => {
+  'after selecting with the keyboard, Tab goes to the bar and then on from the text': [{}, async (p) => {
     const first = await p.page.locator('#reply p').first().boundingBox();
     const select = async () => {
       await p.page.mouse.click(100, 300);
@@ -496,6 +517,7 @@ const chatgpt = {
       assert.strictEqual(await p.button.isVisible(), true);
     };
     await select();
+    await p.page.keyboard.press('Tab'); assert.strictEqual(await p.focused(), 'now');
     await p.page.keyboard.press('Tab'); assert.strictEqual(await p.focused(), 'open');
     await p.page.keyboard.press('Tab'); assert.strictEqual(await p.focused(), 'after');
     await select();
@@ -508,24 +530,24 @@ const chatgpt = {
     const picker = p.page.locator('.promptpro-picker');
     await p.click('.promptpro-picker-btn'); await p.openForm();
     assert.strictEqual(await picker.isVisible(), false);
-    await p.click('.promptpro-picker-btn');
+    await p.click('.promptpro-picker-btn'); await closed(p);
     assert.deepStrictEqual([await picker.isVisible(), await p.form.isVisible(), await p.button.isVisible()], [true, false, false]);
     await p.page.keyboard.press('Escape');
-    await p.openForm(); await p.editor.click(); await p.page.keyboard.type('Hello \\');
+    await p.openForm(); await p.editor.click({ position: { x: 2, y: 10 } }); await p.page.keyboard.type('Hello \\');
     await p.page.locator('.promptpro-slash-menu').waitFor();
-    assert.strictEqual(await p.form.isVisible(), false);
+    await closed(p);
     await p.page.keyboard.press('Escape'); await p.page.keyboard.press('Backspace');
     await p.openForm(); await p.click('#promptpro-upgrade-btn');
     assert.deepStrictEqual([await p.isOpen(), await p.form.isVisible()], [true, false]);
     await p.openForm();
     assert.strictEqual(await p.isOpen(), false);
   }],
-  'a click beside the form keeps it, and Cancel closes it': [{}, async (p) => {
+  'a click beside the form keeps it, and ✕ closes it': [{}, async (p) => {
     await p.openForm(); await p.field('text').fill('Edited by hand');
     await p.page.mouse.click(100, 300);
     assert.strictEqual(await p.field('text').inputValue(), 'Edited by hand');
     await p.click('.promptpro-save__form [data-key="cancel"]');
-    assert.strictEqual(await p.form.isVisible(), false);
+    await closed(p);
     assert.deepStrictEqual(p.saves(), []);
   }],
   'an extension that was updated under the page says to copy the text and reload': [{}, async (p) => {
@@ -540,11 +562,127 @@ const chatgpt = {
     assert((await p.form.innerText()).includes(UPDATED));
     assert(!(await p.form.innerText()).includes(OFFLINE));
     await p.field('text').click(); await p.page.keyboard.press('Control+A'); await p.page.keyboard.press('Control+C');
-    await p.page.locator('#edit').click(); await p.page.keyboard.press('Control+A'); await p.page.keyboard.press('Control+V');
+    await p.page.locator('#edit').click({ position: { x: 4, y: 20 } }); await p.page.keyboard.press('Control+A'); await p.page.keyboard.press('Control+V');
     assert.strictEqual(await p.page.locator('#edit').inputValue(), `${REPLY} Noted.`);
-    await p.field('text').click(); await p.page.keyboard.press('Escape'); await p.openForm(); // and from the start
+    await p.field('text').click(); await p.page.keyboard.press('Escape'); await closed(p); await p.openForm(); // and from the start
     assert((await p.form.innerText()).includes(UPDATED));
     assert.strictEqual(await p.field('text').inputValue(), REPLY);
+  }],
+  'one press with no current project saves to General, turned off': [{ current: null }, async (p) => {
+    await p.select(); assert.strictEqual(await p.button.innerText(), 'Save to General');
+    await p.click('.promptpro-save__bar [data-key="now"]');
+    assert.strictEqual(await p.said(), 'Saved to General');
+    const { projectId, active } = p.saves()[0].payload;
+    assert.deepStrictEqual([projectId, active], [null, false]);
+  }],
+  'one press at the limit opens the form with the text and the reason': [{ plan: FREE, blocks: six }, async (p) => {
+    await p.saveNow(); await p.form.waitFor({ state: 'visible' });
+    assert.match(await p.form.innerText(), /You've used all 5 context blocks on Free\./);
+    assert.strictEqual(await p.field('text').inputValue(), REPLY);
+    assert.deepStrictEqual(p.saves(), []);
+  }],
+  'one press asks for the plan again before it says that the plan is full': [{ plan: PLUS, blocks: six, store: { entitlementSnapshot: { tier: 'plus' } } }, async (p) => {
+    await p.saveNow();
+    assert.strictEqual(await p.said(), 'Saved to Acme Co');
+    assert.strictEqual(p.planRequests(), 1);
+  }],
+  'one press offline opens the form, and a second try cannot save twice': [{}, async (p) => {
+    let lost = true; // the server saves it, and the answer never arrives
+    p.server.hook = async (call) => {
+      if (call.body?.action !== 'saveBlock' || !lost) return null;
+      lost = false; p.server.of('user_1').blocks.push({ ...call.body, action: undefined }); throw new Error('offline');
+    };
+    await p.saveNow(); await p.form.waitFor({ state: 'visible' });
+    assert((await p.form.innerText()).includes(OFFLINE));
+    assert.strictEqual(await p.field('text').inputValue(), REPLY);
+    await p.save(); await closed(p);
+    assert.strictEqual(p.server.of('user_1').blocks.length, 1);
+    assert.strictEqual(await p.said(), 'Saved to Acme Co');
+    await p.undo(); assert.deepStrictEqual(p.server.of('user_1').blocks, []);
+  }],
+  'one press when the project was deleted elsewhere asks for another one': [{}, async (p) => {
+    p.server.of('user_1').projects.shift();
+    await p.saveNow(); await p.form.waitFor({ state: 'visible' });
+    assert.match(await p.form.innerText(), /That project no longer exists\. Choose another\./);
+    assert.deepStrictEqual(p.server.of('user_1').blocks, []);
+  }],
+  'one press signed out saves on this device, and Undo works there too': [{ signedIn: false }, async (p) => {
+    await p.select(); assert.strictEqual(await p.button.innerText(), 'Save on this device');
+    await p.click('.promptpro-save__bar [data-key="now"]');
+    assert.strictEqual(await p.said(), 'Saved on this device');
+    assert.strictEqual(p.worker.store.promptDb.contextBlocks.length, 1);
+    await p.undo(); assert.deepStrictEqual(p.worker.store.promptDb.contextBlocks, []);
+  }],
+  'a double click on "Save to" saves once and does not press Undo': [{}, async (p) => {
+    await p.select(); await p.page.waitForTimeout(500);
+    const b = await p.button.locator('[data-key="open"]').boundingBox(); // the end of the button is where Undo comes
+    await p.page.mouse.click(b.x - 8, b.y + 20, { clickCount: 2, delay: 60 });
+    await p.page.waitForTimeout(500);
+    assert.strictEqual(p.saves().length, 1);
+    assert.strictEqual(p.server.of('user_1').blocks.length, 1);
+    assert.strictEqual(await p.said(), 'Saved to Acme Co');
+  }],
+  'by keyboard: Enter held down saves once, the focus goes to Undo, and Enter undoes': [{}, async (p) => {
+    const first = await p.page.locator('#reply p').first().boundingBox();
+    await p.page.mouse.dblclick(first.x + 10, first.y + 12); await p.page.keyboard.press('Shift+End'); await p.button.waitFor();
+    await p.page.keyboard.press('Tab'); assert.strictEqual(await p.focused(), 'now');
+    for (let i = 0; i < 12; i++) { await p.page.keyboard.down('Enter'); await p.page.waitForTimeout(40); }
+    await p.page.keyboard.up('Enter');
+    assert.strictEqual(await p.said(), 'Saved to Acme Co');
+    assert.strictEqual(p.saves().length, 1);
+    assert.strictEqual(p.server.of('user_1').blocks.length, 1);
+    assert.strictEqual(await p.focused(), 'undo');
+    await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(300);
+    assert.deepStrictEqual(p.server.of('user_1').blocks, []);
+    assert.strictEqual(await p.focused(), 'now');
+  }],
+  'Undo of a prompt removes it, unless the account has it already': [{}, async (p) => {
+    const savePrompt = async () => { await p.openForm(); await p.field('prompt').click(); await p.save(); assert.strictEqual(await p.said(), 'Saved to your prompts'); };
+    await savePrompt(); await p.undo();
+    assert.deepStrictEqual(p.worker.store.promptDb.library, []);
+    await savePrompt();
+    p.worker.store.promptDb.library[0].synced = true;
+    await p.undo();
+    assert.strictEqual(await p.toast(), "Couldn't undo it. Delete it in your Library instead.");
+    assert.strictEqual(p.worker.store.promptDb.library.length, 1);
+  }],
+  'an Undo that fails says so, and the note stays': [{}, async (p) => {
+    await p.saveNow(); await p.said();
+    p.server.hook = (call) => { if (call.body?.action === 'deleteBlock') throw new Error('offline'); return null; };
+    await p.undo();
+    assert.strictEqual(await p.toast(), "Couldn't undo it. Delete it in your Library instead.");
+    assert.strictEqual(p.worker.store.promptDb.contextBlocks.length, 1);
+  }],
+  'Undo goes when the account changes': [{}, async (p) => {
+    await p.saveNow(); await p.said();
+    await p.worker.local.set({ authSession: session('user_2'), lastUserId: 'user_2' }); await p.page.waitForTimeout(300);
+    assert.strictEqual(await p.button.isVisible(), false);
+    assert.strictEqual(p.server.of('user_1').blocks.length, 1);
+  }],
+  'an account change during a one-press save says so and offers no Undo': [{}, async (p) => {
+    p.server.hook = async (call) => {
+      if (call.body?.action !== 'saveBlock') return null;
+      await p.worker.local.set({ authSession: session('user_2'), lastUserId: 'user_2' });
+      await new Promise((r) => setTimeout(r, 200)); return null;
+    };
+    await p.saveNow(); await p.page.waitForTimeout(700);
+    assert.strictEqual(await p.toast(), SWITCHED);
+    assert.strictEqual(await p.button.isVisible(), false);
+    assert.deepStrictEqual(p.server.of('user_2').blocks, []);
+  }],
+  'Undo leaves by itself, but not while the pointer is on it': [{}, async (p) => {
+    await p.saveNow(); await p.said(); // the pointer is still there
+    await p.page.mouse.click(100, 300); await p.button.locator('output').hover();
+    await p.page.waitForTimeout(6500); assert.strictEqual(await p.button.isVisible(), true);
+    await p.page.mouse.move(100, 300);
+    await p.button.waitFor({ state: 'hidden', timeout: 7000 });
+  }],
+  'the bar names the project that is current now': [{}, async (p) => {
+    await p.select();
+    await p.worker.send('CONTEXT_SET_PROJECT', { id: BETA.id }); await p.page.waitForTimeout(300);
+    assert.strictEqual(await p.button.innerText(), 'Save to Beta');
+    await p.click('.promptpro-save__bar [data-key="now"]');
+    assert.strictEqual(await p.said(), 'Saved to Beta');
   }],
   'a new chat keeps only the site': [{}, async (p) => {
     await p.page.evaluate(() => history.pushState({}, '', '/')); await p.page.waitForTimeout(500);
@@ -557,7 +695,7 @@ const chatgpt = {
   }],
   'the button and form stay inside a 400-pixel-wide window': [{ viewport: { width: 400, height: 800 }, at: 'left:16px;width:368px' }, async (p) => {
     await p.select(); await inside(p, p.button);
-    await p.click('.promptpro-save__button'); await p.page.waitForTimeout(300); await inside(p, p.form);
+    await p.click('.promptpro-save__bar [data-key="open"]'); await p.page.waitForTimeout(600); await inside(p, p.form);
     await p.page.setViewportSize({ width: 400, height: 320 });
     await p.page.waitForFunction(() => document.getElementById('promptpro-host').shadowRoot.querySelector('.promptpro-save__form').offsetHeight <= 304);
     await inside(p, p.form); await inside(p, p.field('save'));
@@ -587,7 +725,7 @@ const chatgpt = {
     let seen = 0; let behind = 0;
     for (let y = 300; y >= 0; y -= 12) {
       await scroll(y);
-      const b = await p.button.boundingBox();
+      const b = (await p.button.isVisible()) ? await p.button.boundingBox() : null;
       const end = await p.page.locator('#reply p').last().boundingBox();
       if (b) { seen++; if (end.y > top) behind++; assert(b.y >= 8 && b.y + b.height <= top, `at ${y}: ${b.y} covers the box at ${top}`); }
     }

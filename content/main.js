@@ -1706,12 +1706,16 @@
 
   let picker = null;
 
-  /** The project button. One for the page: the site redraws its message box, and what was attached must be remembered. */
+  /** The context capsule. One for the page: the site redraws its message box, and what was attached must be remembered. */
   function getPicker(adapter) {
     picker ??= globalThis.PromptProPicker?.create({
       siteId: adapter.siteId,
       getInput: () => adapter.getInputField(),
       getText: getCurrentPrompt,
+      getBox: () => {
+        const input = adapter.getInputField();
+        return input && getComposerRect(input);
+      },
       whileBlocked: (write) => adapter.whileSendBlocked(write),
       panelRoot: () => ensurePromptProHost() || document.body,
       openLibrary: () => chrome.runtime.sendMessage({ type: 'OPEN_LIBRARY' }),
@@ -1727,7 +1731,7 @@
 
   let saver = null;
 
-  /** The "Save to project" button by selected chat text, and its form. One for the page. */
+  /** The Save bar by selected chat text, and its form. One for the page. */
   function startSaving(adapter) {
     saver ??= globalThis.PromptProSaveSelection?.start({
       siteId: adapter.siteId,
@@ -2164,8 +2168,8 @@
     container.style.verticalAlign = 'middle';
     container.style.zIndex = '3';
     container.style.margin = '0 4px';
-    const projects = getPicker(adapter);
-    if (projects) container.appendChild(projects.button);
+    const context = getPicker(adapter);
+    if (context) container.appendChild(context.element);
     startSaving(adapter);
     container.appendChild(btn);
 
