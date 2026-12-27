@@ -1,12 +1,13 @@
 /**
- * The project button and panel beside the message box: choose a project, tick blocks, and put
- * them above the user's text. The service worker keeps the projects and blocks; this file asks
+ * The capsule and panel beside the message box: choose a project, turn notes on, and put them
+ * above the user's text. The service worker keeps the projects and blocks; this file asks
  * it for them and sends it changes. What was attached is remembered here, for this tab only.
  */
 (() => {
   const RULES = globalThis.PromptProContext;
   const UPGRADE_LIMIT = 12000; // CONTEXT_MAX_TOTAL_CHARS in the service worker
   const NARROW_BOX = 480;
+  const EDGE = 12; // between the panel and the message box or the window
   const GHOST = '#promptpro-ghost-text, #promptpro-ghost-overlay'; // autocomplete's grey text
 
   const flat = (text) => String(text || '').replace(/\s+/g, '');
@@ -153,43 +154,134 @@
     return 'done';
   }
 
-  // ── Button and panel ────────────────────────────────────────
+  // ── Capsule and panel ────────────────────────────────────────
 
-  const ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+  const icon = (d, size = 17, stroke = 1.75) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  const STACK = 'm12 3 9 5-9 5-9-5zM3.5 12.5 12 17l8.5-4.5M3.5 16.8 12 21l8.5-4.2';
+  const TICK = 'm5 12.5 4.5 4.5L19 7.5';
+  const ICONS = { add: icon('M12 5v14M5 12h14', 16, 2), update: icon('M12 5v14M5 12h14', 16, 2), added: icon(TICK, 16, 2.4) };
 
-  function make(tag, className, text) {
+  const PANEL = `<div class="promptpro-picker__views">
+    <div class="promptpro-picker__view promptpro-picker__home">
+      <div class="promptpro-glass__bar">
+        <button type="button" class="promptpro-picker__title" data-key="projects"><span></span>${icon('m7 9 5-5 5 5M7 15l5 5 5-5', 14, 2.4)}</button>
+        <button type="button" class="promptpro-glass__round" data-key="library" aria-label="Open your Library" title="Open your Library">${icon('M8 16 17 7M9 7h8v8')}</button>
+      </div>
+      <div class="promptpro-picker__list">
+        <div class="promptpro-glass__group" data-part="own" role="group"></div>
+        <div class="promptpro-picker__label" data-part="label"></div>
+        <div class="promptpro-glass__group" data-part="general" role="group" aria-label="General"></div>
+      </div>
+      <div class="promptpro-picker__empty" data-part="empty">${icon(STACK, 34, 1.4)}<b></b><span></span></div>
+      <div class="promptpro-glass__problem" data-part="problem" role="alert"></div>
+      <div class="promptpro-glass__note" data-part="note" role="status"></div>
+      <button type="button" class="promptpro-glass__main" data-key="attach"></button>
+      <button type="button" class="promptpro-glass__main promptpro-glass__main--quiet" data-key="remove">Remove from message</button>
+      <button type="button" class="promptpro-glass__main" data-key="start"></button>
+    </div>
+    <div class="promptpro-picker__view promptpro-picker__projects" inert>
+      <div class="promptpro-glass__bar">
+        <button type="button" class="promptpro-glass__round" data-key="back" aria-label="Back">${icon('m14 6-6 6 6 6', 18)}</button>
+        <h2 class="promptpro-glass__heading">Projects</h2>
+      </div>
+      <div class="promptpro-picker__list"><div class="promptpro-glass__group" data-part="places"></div></div>
+      <div class="promptpro-glass__note" data-part="none">Make projects in your Library, for each client or topic.</div>
+    </div>
+  </div>`;
+
+  function make(tag, className, html = '') {
     const el = document.createElement(tag);
-    if (className) el.className = className;
-    if (text !== undefined) el.textContent = text;
+    el.className = className;
+    el.innerHTML = html;
     if (tag === 'button') el.type = 'button';
     return el;
   }
 
+  /** Writes only what changed: the button is on the site's page, where every change is noticed. */
+  function write(el, attributes) {
+    for (const [name, value] of Object.entries(attributes)) {
+      if (name === 'text') { if (el.textContent !== value) el.textContent = value; }
+      else if (name === 'hidden') { if (el.hidden !== value) el.hidden = value; }
+      else if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+    }
+  }
+
+  /** A row with a title, a line below it, and a switch or a tick at its end. */
+  function makeRow(key, end) {
+    const row = make('button', 'promptpro-glass__row', `<span class="promptpro-glass__text"><b></b><small></small></span>${end}`);
+    row.dataset.key = key;
+    return row;
+  }
+
   /**
-   * getInput() returns the message box and getText(input) its text; whileBlocked(write) keeps
-   * the site from sending while write() runs; onOpen and onChange tell the caller.
+   * Shows `items` as rows, and keeps the rows that are there: a new element would lose a press,
+   * the focus and the motion of its switch.
    */
-  function create({ siteId, getInput, getText, whileBlocked, panelRoot, openLibrary, toast, isDark = () => true, onOpen = () => {}, onChange = () => {} }) {
+  function fill(parent, items, { key, create, draw }) {
+    const old = new Map([...parent.children].map((row) => [row.dataset.key, row]));
+    const rows = items.map((item) => {
+      const row = old.get(key(item)) || create(key(item));
+      draw(row, item);
+      return row;
+    });
+    if (rows.length !== parent.children.length || rows.some((row, i) => row !== parent.children[i])) parent.replaceChildren(...rows);
+    parent.hidden = !rows.length;
+  }
+
+  /**
+   * A button of ours may move the focus to the message box. Enter that is still held down would
+   * then send the message, so its repeats go nowhere until the key is let go.
+   */
+  function stopHeldEnter(roots) {
+    let ours = false;
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      if (!e.repeat) {
+        const path = e.composedPath();
+        ours = path[0].tagName === 'BUTTON' && roots.some((root) => path.includes(root));
+      } else if (ours) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    }, true);
+  }
+
+  const notes = (n) => (n === 1 ? '1 note' : `${n} notes`);
+
+  /**
+   * getInput() returns the message box and getText(input) its text; getBox() is the place of the
+   * whole box around it. whileBlocked(write) keeps the site from sending while write() runs;
+   * onOpen and onChange tell the caller.
+   */
+  function create({ siteId, getInput, getText, getBox, whileBlocked, panelRoot, openLibrary, toast, isDark = () => true, onOpen = () => {}, onChange = () => {} }) {
     let state = null; // what the panel shows: { projects, currentProjectId, blocks, signedIn, refreshFailed }
     let saved = null; // the worker's last answer
-    let drawn = ''; // the state and problem the open panel was last drawn from
     let attached = null; // { text, projectName, blocks, key }
     let problem = '';
     let busy = false;
     let open = false;
 
-    const button = make('button', 'promptpro-picker-btn');
+    // One capsule on the site's page: the left part opens the panel, the right part adds the notes
+    const element = make('div', 'promptpro-picker-cap');
+    const button = make('button', 'promptpro-picker-btn', `${icon(STACK, 16)}<span></span>`);
     button.setAttribute('aria-haspopup', 'dialog');
-    button.innerHTML = `${ICON}<span class="promptpro-picker-btn__name"></span><span class="promptpro-picker-btn__count"></span>`;
-    const [, nameEl, countEl] = button.children;
-    const panel = make('div', 'promptpro-picker');
+    const nameEl = button.lastChild;
+    const quick = make('button', 'promptpro-picker-add');
+    element.append(button, make('i', ''), quick);
+
+    const panel = make('div', 'promptpro-glass promptpro-picker', PANEL);
     panel.id = 'promptpro-picker';
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Projects and context');
+    panel.setAttribute('aria-label', 'Context');
     panel.tabIndex = -1;
-    panel.hidden = true;
+    panel.inert = true;
+    const views = panel.firstElementChild;
+    const [home, projectsPage] = views.children;
+    const els = Object.fromEntries([...panel.querySelectorAll('[data-key], [data-part]')].map((el) => [el.dataset.key || el.dataset.part, el]));
 
     const project = () => state?.projects.find((p) => p.id === state.currentProjectId) || null;
+    /** What the chosen place is called. "Context" until there is something to choose. */
+    const placeName = () => project()?.name || (state?.signedIn && (state.projects.length || state.blocks.length) ? 'General' : 'Context');
 
     /** The blocks in use, and the project's name when at least one of them is from it. */
     function inUse() {
@@ -221,21 +313,20 @@
         onChange();
       }
       const answer = await ask(type, payload);
-      problem = answer && !answer.ok ? answer.message || '' : '';
+      if (answer) problem = answer.ok ? '' : answer.message || '';
+      else problem = change || !state ? "Couldn't reach PromptPro. Reload this page and try again." : '';
       // A later question gets the newer answer
       if (mine !== asked && answer?.ok) return;
       if (answer?.ok && answer.state) state = saved = answer.state;
       else if (change && mine === asked) state = saved; // it was not saved
-      // Drawing the panel again while a button in it is pressed would lose the press
-      if (JSON.stringify([state, problem]) === drawn) renderButton();
-      else render();
+      render();
       onChange();
     }
 
-    // ── Attach, Replace and Remove ──
+    // ── Add, Update and Remove ──
 
     /** Writes over the attached text (or in front of the message) and remembers the result. */
-    async function write(text, next) {
+    async function put(text, next) {
       const input = getInput();
       if (busy || !input) return;
       busy = true;
@@ -244,15 +335,17 @@
       const result = await whileBlocked(() => replacePart(input, 0, count, text)).catch(() => 'refused');
       busy = false;
       if (result === 'refused') {
-        toast(text ? "Couldn't attach. Copy it from the PromptPro popup instead." : "Couldn't remove it. Delete it from the message by hand.", 'error');
+        toast(text ? "Couldn't add it. Copy it from the PromptPro popup instead." : "Couldn't remove it. Delete it from the message by hand.", 'error');
         return;
       }
       attached = next;
+      watch();
       if (next) {
         // Sizes only: never a name, a title or any text
         ask('TRACK_EVENT', { eventName: 'context_attached', properties: { site: siteId, blocks: next.blocks.length, characters: sizeOf(next.blocks) } });
       }
       close();
+      renderButton();
       input.focus();
     }
 
@@ -262,7 +355,7 @@
       const { projectName, blocks } = toAttach();
       if (!blocks.length) return;
       const text = RULES.formatAttachment(projectName, blocks);
-      write(text, { text, projectName, blocks, key: keyOf(inUse()) });
+      put(text, { text, projectName, blocks, key: keyOf(inUse()) });
     }
 
     /**
@@ -276,7 +369,7 @@
       return (attached && RULES.hasPartOf(attached.text, text)) || RULES.blocksNotInText(saved, text).length < saved.length ? null : text;
     }
 
-    /** What Attach would add: everything in use that the user's own text does not contain. */
+    /** What Add would add: everything in use that the user's own text does not contain. */
     function toAttach() {
       const text = getText(getInput());
       const old = attachment(text);
@@ -293,176 +386,222 @@
       return (await whileBlocked(() => replacePart(input, flat(held.text).length, null, text))) !== 'refused';
     }
 
+    let watching = 0;
+    /** Sites empty the message box without an event when it is sent, and then ✓ is no longer true. */
+    function watch() {
+      clearInterval(watching);
+      if (!attached) return;
+      let seen = null;
+      watching = setInterval(() => {
+        const input = getInput();
+        const size = document.hidden || !input ? seen : (input.value ?? input.textContent).length;
+        if (size === seen) return;
+        seen = size;
+        renderButton();
+      }, 400);
+    }
+
     // ── Drawing ──
+
+    /** 'added' when the message holds just what is on, 'update' when it holds something older. */
+    function status() {
+      const old = attachment();
+      return !old ? 'add' : old.key === keyOf(inUse()) ? 'added' : 'update';
+    }
 
     function renderButton() {
       const count = inUse().blocks.length;
-      const name = project()?.name || 'Context';
+      const name = placeName();
       const input = getInput();
-      let box = button.parentElement;
+      let box = element.parentElement;
       while (box && input && !box.contains(input)) box = box.parentElement;
       const narrow = !!box && !!input && box.getBoundingClientRect().width < NARROW_BOX;
-      nameEl.textContent = narrow ? '' : name;
-      countEl.textContent = count ? `${narrow ? '' : '· '}${count}` : '';
-      button.title = `PromptPro: ${name}`;
-      button.setAttribute('aria-label', `PromptPro context: ${name}, ${count} ${count === 1 ? 'block' : 'blocks'} in use`);
-      button.setAttribute('aria-expanded', String(open));
+      write(nameEl, { text: narrow ? '' : name });
+      write(button, { title: `PromptPro: ${name}`, 'aria-label': `${name}: PromptPro context, ${notes(count)} on`, 'aria-expanded': String(open) });
+      const now = status();
+      const label = now === 'added' ? 'Remove context from message' : now === 'update' ? 'Update context in message' : count ? `Add ${notes(count)} to message` : 'Choose notes to add';
+      if (quick.dataset.status !== now) {
+        quick.dataset.status = now;
+        quick.innerHTML = ICONS[now];
+      }
+      write(quick, { title: label, 'aria-label': label });
     }
 
-    const link = (key, text, onClick = openLibrary) => {
-      const el = make('button', 'promptpro-picker__link', text);
-      el.dataset.key = key;
-      el.addEventListener('click', onClick);
-      return el;
+    const drawNote = (row, block) => {
+      const [title, line] = row.firstElementChild.children;
+      const text = block.content?.replace(/\s+/g, ' ').trim().slice(0, 120) || '';
+      write(title, { text: block.title });
+      write(line, { text });
+      write(row, { 'aria-label': block.title, 'aria-description': text, 'aria-checked': String(!!block.active) });
     };
 
-    function projectSelect() {
-      const row = make('label', 'promptpro-picker__project');
-      const select = make('select');
-      select.dataset.key = 'project';
-      for (const { id, name } of [{ id: '', name: 'No project' }, ...state.projects]) {
-        const option = make('option', '', name);
-        option.value = id;
-        select.append(option);
-      }
-      select.value = project()?.id || '';
-      select.addEventListener('change', () => load('CONTEXT_SET_PROJECT', { id: select.value || null, site: siteId }, { currentProjectId: select.value || null }));
-      row.append(make('span', '', 'Project'), select);
+    function createNote(id) {
+      const row = makeRow(id, '<span class="promptpro-glass__switch"></span>');
+      row.setAttribute('role', 'switch');
+      row.addEventListener('click', () => {
+        const active = !state.blocks.find((b) => b.id === id)?.active;
+        load('CONTEXT_SET_ACTIVE', { id, active }, { blocks: state.blocks.map((b) => (b.id === id ? { ...b, active } : b)) });
+      });
       return row;
     }
 
-    function group(title, note, blocks) {
-      const el = make('div', 'promptpro-picker__group');
-      el.setAttribute('role', 'group');
-      el.setAttribute('aria-label', title);
-      el.append(make('div', 'promptpro-picker__heading', title));
-      if (note) el.append(make('div', 'promptpro-picker__note', note));
-      for (const block of blocks) {
-        const row = make('label', 'promptpro-picker__block');
-        const tick = make('input');
-        tick.type = 'checkbox';
-        tick.checked = !!block.active;
-        tick.dataset.key = block.id;
-        tick.addEventListener('change', () => load('CONTEXT_SET_ACTIVE', { id: block.id, active: tick.checked }, {
-          blocks: state.blocks.map((b) => (b.id === block.id ? { ...b, active: tick.checked } : b))
-        }));
-        row.append(tick, make('span', '', block.title));
-        el.append(row);
-      }
-      return el;
+    function createProject(key) {
+      const row = makeRow(key, `<span class="promptpro-picker__tick">${icon(TICK, 17, 2.4)}</span>`);
+      const id = key.slice('project:'.length) || null;
+      row.addEventListener('click', () => {
+        if (id !== (project()?.id || null)) load('CONTEXT_SET_PROJECT', { id, site: siteId }, { currentProjectId: id });
+        turnTo(home);
+      });
+      return row;
     }
 
-    function empty(text) {
-      const el = make('div', 'promptpro-picker__empty', `${text} `);
-      el.append(link('create', 'Add context ↗'));
-      return el;
+    function drawProject(row, { id, name }) {
+      const [title, line] = row.firstElementChild.children;
+      write(title, { text: name });
+      write(line, { text: id ? notes(state.blocks.filter((b) => b.projectId === id).length) : 'Used with every project' });
+      write(row, { 'aria-current': String(id === (project()?.id || null)) });
     }
 
-    /** What the message holds now, and what Attach would do with it. */
-    function footer() {
+    /** What the message holds now, and what the button would do with it. */
+    function drawFooter(any) {
       const text = getText(getInput());
       const old = attachment(text);
       const use = inUse();
       const next = toAttach();
       const name = project()?.name;
-      const el = make('div', 'promptpro-picker__footer');
-      const note = (words) => el.append(make('div', 'promptpro-picker__note', words));
-
-      const leftOver = !old && attached && RULES.hasPartOf(attached.text, text);
-      if (old?.projectName && old.projectName !== name) {
-        note(`This message has context from ${old.projectName}${name ? `, not ${name}` : ''}.`);
-      } else if (!old && use.blocks.length && !next.blocks.length) {
-        note('This context is already in your message.');
-      } else if (leftOver) {
-        note(`This message still has edited context${attached.projectName ? ` from ${attached.projectName}` : ''}. Delete it by hand if you don't need it.`);
-      }
-
-      const row = make('div', 'promptpro-picker__row');
-      const characters = sizeOf(next.blocks);
-      row.append(make('span', 'promptpro-picker__characters', `${characters.toLocaleString('en-US')} characters`));
-      if (old) row.append(link('remove', 'Remove', () => write('', null)));
       const same = !!old && old.key === keyOf(use);
-      const submit = make('button', 'promptpro-picker__attach', same ? 'Attached' : old ? 'Replace' : 'Attach');
-      submit.dataset.key = 'attach';
-      submit.disabled = same || !next.blocks.length;
-      submit.addEventListener('click', attach);
-      row.append(submit);
-      el.append(row);
-      if (use.blocks.reduce((n, b) => n + b.content.length, 0) > UPGRADE_LIMIT) note('Upgrade can use only the first 12,000.');
-      note('Once per chat is enough.');
-      return el;
+      const lines = [];
+      if (state && !state.signedIn && any) lines.push('Sign in to use your projects here.');
+      if (state?.refreshFailed) lines.push("Couldn't refresh. These notes may be out of date.");
+      if (old?.projectName && old.projectName !== name) {
+        lines.push(`This message has context from ${old.projectName}${name ? `, not ${name}` : ''}.`);
+      } else if (!old && attached && RULES.hasPartOf(attached.text, text) && !(use.blocks.length && !next.blocks.length)) {
+        lines.push(`This message still has edited context${attached.projectName ? ` from ${attached.projectName}` : ''}. Delete it by hand if you don't need it.`);
+      }
+      if (sizeOf(use.blocks) > UPGRADE_LIMIT) lines.push('These notes are long. Upgrade can use only the first 12,000 characters.');
+      write(els.note, { text: lines.join('\n'), hidden: !lines.length });
+
+      const ready = !same && !!next.blocks.length;
+      write(els.attach, {
+        hidden: !any || (!!old && !ready),
+        'aria-disabled': String(!ready),
+        text: ready ? (old ? 'Update message' : `Add ${notes(next.blocks.length)}`) : use.blocks.length ? 'Already in your message' : 'Turn on a note to add it'
+      });
+      write(els.remove, { hidden: !old });
     }
 
     function render() {
       renderButton();
       if (!open) return;
-      drawn = JSON.stringify([state, problem]);
-      const focused = panel.getRootNode().activeElement?.dataset?.key;
-      const scrolled = panel.querySelector('.promptpro-picker__list')?.scrollTop || 0;
+      const root = panel.getRootNode();
+      const focused = panel.contains(root.activeElement) && root.activeElement;
       const current = project();
       const blocks = state?.blocks || [];
-      const list = make('div', 'promptpro-picker__list');
       const own = current ? blocks.filter((b) => b.projectId === current.id) : [];
-      const shared = blocks.filter((b) => !b.projectId);
-      if (current) list.append(own.length ? group(current.name, '', own) : empty(`No context in ${current.name} yet.`));
-      if (shared.length) list.append(group('All projects', 'Playbooks and notes for any client', shared));
-      if (!current && !blocks.length) list.append(empty('Save your brand voice, rules or decisions once, then add them to any chat.'));
+      const general = blocks.filter((b) => !b.projectId);
+      const any = !!(own.length || general.length);
 
-      const signIn = make('div', 'promptpro-picker__note', 'Sign in to use projects. ');
-      signIn.append(link('sign-in', 'Sign in ↗'));
-      const bottom = make('div', 'promptpro-picker__row');
-      bottom.append(link('manage', 'Manage projects ↗'));
-      if (state?.refreshFailed) bottom.append(make('span', 'promptpro-picker__note', "Couldn't refresh"));
+      write(els.projects.firstElementChild, { text: placeName() });
+      write(els.projects, { 'aria-label': `${placeName()}, change project` });
+      els.projects.disabled = !state?.signedIn;
+      const row = { key: (b) => b.id, create: createNote, draw: drawNote };
+      fill(els.own, own, row);
+      fill(els.general, general, row);
+      if (current) write(els.own, { 'aria-label': current.name });
+      write(els.label, { hidden: !current || !general.length, text: own.length ? 'General' : `No notes in ${current?.name} yet. These are from General.` });
+      write(els.own.parentElement, { hidden: !any });
 
-      panel.replaceChildren(...[
-        state?.signedIn ? projectSelect() : signIn,
-        list,
-        problem ? make('div', 'promptpro-picker__problem', problem) : null,
-        footer(),
-        bottom,
-      ].filter(Boolean));
-      list.scrollTop = scrolled;
-      if (focused) [...panel.querySelectorAll('[data-key]')].find((el) => el.dataset.key === focused)?.focus();
+      const [, heading, line] = els.empty.children;
+      write(els.empty, { hidden: !state || any });
+      write(heading, { text: !state?.signedIn ? 'Your notes, in every chat' : blocks.length ? `No notes in ${placeName()} yet` : 'Nothing saved yet' });
+      write(line, { text: !state?.signedIn ? 'Sign in to use your projects here.' : blocks.length ? 'Your other notes are in your other projects. Choose one above.' : 'Highlight text in any chat to save it, or write a note in your Library.' });
+      write(els.start, { hidden: !state || (any && state.signedIn), text: state?.signedIn ? 'Write a note' : 'Sign in' });
+      els.start.classList.toggle('promptpro-glass__main--quiet', any);
+      write(els.problem, { hidden: !problem, text: problem });
+      drawFooter(any);
+
+      fill(els.places, [...(state?.projects || []), { id: null, name: 'General' }], { key: ({ id }) => `project:${id || ''}`, create: createProject, draw: drawProject });
+      write(els.none, { hidden: !!state?.projects.length });
+
+      // What had the focus may be moved, hidden or gone. Lost focus would send keys to the page.
+      const usable = focused && focused.isConnected && !focused.disabled && focused.getClientRects().length;
+      if (focused && (root.activeElement !== focused || !usable)) (usable ? focused : panel).focus({ preventScroll: true });
       place();
     }
 
+    /** Goes to the notes or to the list of projects, inside the same panel. */
+    function turnTo(view) {
+      home.inert = view !== home;
+      projectsPage.inert = view === home;
+      place();
+      (view === home ? els.projects : els.back).focus({ preventScroll: true });
+    }
+
+    /** Above the whole message box when there is room, else above or below the button. */
     function place() {
-      if (!open || !button.isConnected) return;
+      if (!open || !element.isConnected) return;
       const at = button.getBoundingClientRect();
-      const width = Math.min(320, window.innerWidth - 16);
-      const above = at.top - 16;
-      const below = window.innerHeight - at.bottom - 16;
-      const up = above >= 320 || above >= below;
-      panel.style.width = `${width}px`;
-      panel.style.left = `${Math.max(8, Math.min(at.left, window.innerWidth - width - 8))}px`;
-      panel.style.top = up ? 'auto' : `${at.bottom + 8}px`;
-      panel.style.bottom = up ? `${window.innerHeight - at.top + 8}px` : 'auto';
-      panel.style.maxHeight = `${Math.max(160, Math.min(460, up ? above : below))}px`;
+      const width = panel.offsetWidth;
+      const height = (home.inert ? projectsPage : home).offsetHeight;
+      const tallest = Math.max(home.offsetHeight, projectsPage.offsetHeight); // so that turning a page never moves the panel
+      const box = Math.min(getBox()?.top ?? at.top, at.top);
+      const edge = [box, at.top].find((top) => top - EDGE * 2 >= tallest);
+      const below = edge === undefined && window.innerHeight - at.bottom > at.top;
+      const left = Math.max(EDGE, Math.min(at.left - 8, window.innerWidth - width - EDGE));
+      const room = window.innerHeight - height - 8;
+      const from = below ? at.bottom + EDGE : window.innerHeight - (edge ?? at.top) + EDGE;
+      views.style.height = `${height}px`;
+      panel.style.left = `${left}px`;
+      panel.style.top = below ? `${Math.max(8, Math.min(from, room))}px` : 'auto';
+      panel.style.bottom = below ? 'auto' : `${Math.max(8, Math.min(from, room))}px`;
+      panel.style.transformOrigin = `${at.left + 20 - left}px ${below ? '0' : '100%'}`;
     }
 
     function show(byKeyboard) {
-      onOpen();
-      if (!panel.isConnected) panelRoot().append(panel);
-      open = true;
-      panel.classList.toggle('promptpro-picker--light', !isDark(getInput()));
-      panel.hidden = false;
-      render();
-      (byKeyboard && panel.querySelector('[data-key]') || panel).focus();
+      if (!open) {
+        onOpen();
+        if (!panel.isConnected) panelRoot().append(panel);
+        open = true;
+        panel.classList.toggle('promptpro-glass--light', !isDark(getInput()));
+        home.inert = false;
+        projectsPage.inert = true;
+        render();
+        panel.offsetWidth; // the panel grows from the button's place, not from where it was last
+        panel.inert = false;
+        panel.classList.add('promptpro-glass--open');
+      }
+      (byKeyboard ? panel.querySelector('.promptpro-picker__home button:not([hidden], :disabled)') : panel).focus({ preventScroll: true });
       load('GET_CONTEXT', { refresh: 'stale' });
     }
 
     function close() {
       if (!open) return;
       open = false;
-      panel.hidden = true;
+      panel.inert = true;
+      panel.classList.remove('promptpro-glass--open');
       renderButton();
     }
 
     button.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
       if (open) close(); else show(e.detail === 0); // a key press clicks without a mouse
     });
+    quick.addEventListener('click', (e) => {
+      const shown = quick.dataset.status;
+      renderButton();
+      if (busy || e.detail > 1 || quick.dataset.status !== shown) return; // the message changed: the user sees that first
+      if (shown === 'added') put('', null);
+      else if (!toAttach().blocks.length) show(e.detail === 0);
+      else { onOpen(); attach(); }
+    });
+    element.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+    els.projects.addEventListener('click', () => turnTo(projectsPage));
+    els.back.addEventListener('click', () => turnTo(home));
+    els.library.addEventListener('click', openLibrary);
+    els.start.addEventListener('click', openLibrary); // it asks for the sign-in when there is none
+    els.attach.addEventListener('click', () => { if (els.attach.getAttribute('aria-disabled') !== 'true') attach(); });
+    els.remove.addEventListener('click', () => put('', null));
+
+    stopHeldEnter([element, panel]);
     // Keep the site's own shortcuts and "click outside" rules away from the panel
     for (const type of ['keydown', 'keyup', 'keypress', 'input', 'pointerdown', 'mousedown', 'mouseup', 'click']) {
       panel.addEventListener(type, (e) => e.stopPropagation());
@@ -470,12 +609,13 @@
     panel.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
+      if (home.inert) { turnTo(home); return; }
       close();
       button.focus();
     });
     document.addEventListener('pointerdown', (e) => {
       const path = e.composedPath();
-      if (open && !path.includes(panel) && !path.includes(button)) close();
+      if (open && !path.includes(panel) && !path.includes(element)) close();
     }, true);
     window.addEventListener('resize', () => { renderButton(); place(); });
     chrome.storage.onChanged.addListener((changes, area) => {
@@ -483,8 +623,8 @@
     });
 
     load();
-    return { button, close, update: renderButton, attachment, ownText, replaceUserText, inUse, state: () => state };
+    return { element, close, update: renderButton, attachment, ownText, replaceUserText, inUse, state: () => state };
   }
 
-  globalThis.PromptProPicker = { create, replacePart, isLexical, insertInLexical };
+  globalThis.PromptProPicker = { create, replacePart, isLexical, insertInLexical, icon, stopHeldEnter };
 })();

@@ -98,7 +98,7 @@ export function ProjectControls({
         className={selectClass}
       >
         <option value="all">Everything</option>
-        <option value="shared">All projects (shared blocks)</option>
+        <option value="shared">General</option>
         {projects.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}

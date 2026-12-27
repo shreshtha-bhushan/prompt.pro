@@ -1189,9 +1189,7 @@ html.light .promptpro-btn:hover,
 /* ── Backslash menu: context blocks and saved prompts ──
    The Rewrite Preview's glass, with the popup's headings, prompt rows and icons. */
 
-.promptpro-slash-menu,
-.promptpro-picker,
-.promptpro-save {
+.promptpro-slash-menu {
   --pp-menu-bg: rgba(20, 20, 26, 0.85);
   --pp-menu-title: #ffffff;
   --pp-menu-text: rgba(255, 255, 255, 0.68);
@@ -1230,9 +1228,7 @@ html.light .promptpro-btn:hover,
 }
 
 /* The same glass in white, for light pages */
-.promptpro-slash-menu--light,
-.promptpro-picker--light,
-.promptpro-save--light {
+.promptpro-slash-menu--light {
   --pp-menu-bg: rgba(255, 255, 255, 0.88);
   --pp-menu-title: #1c1c1e;
   --pp-menu-text: rgba(0, 0, 0, 0.62);
@@ -1317,322 +1313,548 @@ html.light .promptpro-btn:hover,
   .promptpro-slash-menu { transition: none; }
 }
 
-/* ── Project button and panel ──
-   The button is on the site's page, so it takes the site's text colour. The panel has the
-   backslash menu's glass and lives in the shadow root. */
+/* ── Context and Save: a capsule in the message box, and glass panels ──
+   The capsule is on the site's page, so it takes the site's text colour. The panels live in
+   the shadow root and share everything that starts with promptpro-glass. */
 
-.promptpro-container .promptpro-picker-btn {
+.promptpro-container .promptpro-picker-cap {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 32px;
+  margin-right: 4px;
+  border-radius: 16px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: inherit;
+}
+
+.promptpro-container .promptpro-picker-cap i {
+  width: 1px;
+  height: 14px;
+  background: color-mix(in srgb, currentColor 24%, transparent);
+}
+
+.promptpro-container .promptpro-picker-cap button {
   all: unset;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
+  gap: 6px;
+  flex: none;
   height: 32px;
-  max-width: 192px;
-  margin-right: 4px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-  border-radius: 16px;
+  padding: 0 8px 0 11px;
+  border-radius: 16px 6px 6px 16px;
   color: inherit;
   font: 500 13px/1 var(--pp-font-sans);
   white-space: nowrap;
   cursor: pointer;
 }
 
-.promptpro-container .promptpro-picker-btn:hover,
-.promptpro-container .promptpro-picker-btn[aria-expanded="true"] {
+.promptpro-container .promptpro-picker-cap .promptpro-picker-add {
+  padding: 0 10px 0 7px;
+  border-radius: 6px 16px 16px 6px;
+}
+
+.promptpro-container .promptpro-picker-cap button:hover,
+.promptpro-container .promptpro-picker-cap button[aria-expanded="true"] {
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
 
-.promptpro-container .promptpro-picker-btn:focus-visible {
+.promptpro-container .promptpro-picker-cap button:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
 
-.promptpro-picker-btn svg { flex: none; }
-.promptpro-picker-btn__name { overflow: hidden; text-overflow: ellipsis; line-height: 18px; }
-.promptpro-picker-btn__name:empty,
-.promptpro-picker-btn__count:empty { display: none; }
-.promptpro-picker-btn__count { font-variant-numeric: tabular-nums; }
+.promptpro-picker-cap svg { display: block; flex: none; }
 
-.promptpro-picker,
-.promptpro-save__form {
+.promptpro-picker-cap span {
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 18px;
+}
+
+.promptpro-picker-cap span:empty { display: none; }
+
+.promptpro-glass {
+  --pp-glass: rgba(38, 38, 43, 0.72);
+  --pp-solid: #26262b;
+  --pp-ink: #f5f5f7;
+  --pp-soft: #a9a9b2;
+  --pp-cell: rgba(255, 255, 255, 0.07);
+  --pp-press: rgba(255, 255, 255, 0.08);
+  --pp-line: rgba(255, 255, 255, 0.09);
+  --pp-off: rgba(255, 255, 255, 0.18);
+  --pp-main: #ffffff;
+  --pp-on-main: #1d1d1f;
+  --pp-thumb: #6a6a73;
+  --pp-lit: rgba(255, 255, 255, 0.44);
+  --pp-dim: rgba(255, 255, 255, 0.06);
+  --pp-drop: rgba(0, 0, 0, 0.65);
+  --pp-bad: #f87171;
+  --pp-spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.045, 1.051 24%, 1.035 29%, 1.005 38%, 0.998 45%, 1);
+  --pp-settle: cubic-bezier(0.22, 1, 0.36, 1);
   position: fixed;
   z-index: 2147483647;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  background: var(--pp-menu-bg);
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
-  border: 1px solid var(--pp-menu-border);
-  border-radius: 16px;
-  box-shadow: 0 24px 50px -10px var(--pp-menu-shadow),
-              0 0 0 1px var(--pp-menu-ring),
-              inset 0 1px 1px var(--pp-menu-edge);
-  color: var(--pp-menu-title);
+  background: var(--pp-glass);
+  backdrop-filter: blur(36px) saturate(185%);
+  -webkit-backdrop-filter: blur(36px) saturate(185%);
+  box-shadow: 0 0 0 0.5px var(--pp-line), 0 28px 64px -12px var(--pp-drop), 0 4px 14px -4px var(--pp-drop);
+  color: var(--pp-ink);
   color-scheme: dark;
-  font-family: var(--pp-font-sans);
-  font-size: 13px;
-  line-height: 20px;
+  font: 400 15px/20px var(--pp-font-sans);
+  letter-spacing: -0.005em;
+  text-align: start;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.promptpro-glass--light {
+  --pp-glass: rgba(248, 248, 250, 0.74);
+  --pp-solid: #f8f8fa;
+  --pp-ink: #1d1d1f;
+  --pp-soft: #5f5f66;
+  --pp-cell: rgba(255, 255, 255, 0.66);
+  --pp-press: rgba(0, 0, 0, 0.06);
+  --pp-line: rgba(0, 0, 0, 0.08);
+  --pp-off: rgba(0, 0, 0, 0.14);
+  --pp-main: #1d1d1f;
+  --pp-on-main: #ffffff;
+  --pp-thumb: #ffffff;
+  --pp-lit: #ffffff;
+  --pp-dim: rgba(0, 0, 0, 0.05);
+  --pp-drop: rgba(0, 0, 0, 0.18);
+  --pp-bad: #b91c1c;
+  color-scheme: light;
+}
+
+.promptpro-glass--open {
+  opacity: 1;
+  visibility: visible;
   pointer-events: auto;
 }
 
-.promptpro-picker--light,
-.promptpro-save--light .promptpro-save__form { color-scheme: light; }
-.promptpro-picker[hidden],
-.promptpro-save [hidden] { display: none; }
-.promptpro-picker:focus,
-.promptpro-save__form:focus { outline: none; }
-
-/* Opens with the backslash menu's motion */
-@media (prefers-reduced-motion: no-preference) {
-  .promptpro-picker,
-  .promptpro-save__button,
-  .promptpro-save__form { animation: promptpro-picker-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .promptpro-container .promptpro-picker-btn { transition: background 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-}
-@keyframes promptpro-picker-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+/* A highlight along the edge, as light on glass. Without the mask it would cover the panel (Chrome before 120). */
+@supports (mask-composite: exclude) {
+  .promptpro-glass::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background: linear-gradient(150deg, var(--pp-lit), var(--pp-dim) 38%, var(--pp-dim) 66%, var(--pp-lit));
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
 }
 
-.promptpro-picker__project {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.promptpro-glass *,
+.promptpro-glass *::before { box-sizing: border-box; min-width: 0; }
+.promptpro-glass [hidden] { display: none !important; }
+.promptpro-glass svg { display: block; flex: none; }
+.promptpro-glass:focus { outline: none; }
+
+.promptpro-glass :focus-visible {
+  outline: 2px solid var(--pp-ink);
+  outline-offset: -2px;
 }
 
-.promptpro-picker__project select,
-.promptpro-save__field select,
-.promptpro-save__field input[type="text"],
-.promptpro-save textarea {
-  flex: 1;
-  min-width: 0;
-  height: 32px;
-  padding: 0 8px;
-  background: var(--pp-menu-active);
-  border: 1px solid var(--pp-menu-border);
-  border-radius: 8px;
-  color: inherit;
-  font: inherit;
-}
-
-.promptpro-picker__project option,
-.promptpro-save option { background: #1c1c1e; color: #ffffff; }
-.promptpro-save--light option,
-.promptpro-picker--light .promptpro-picker__project option { background: #ffffff; color: #1c1c1e; }
-
-.promptpro-picker__list,
-.promptpro-save__body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.promptpro-picker__heading {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--pp-menu-label);
-}
-
-.promptpro-picker__note,
-.promptpro-picker__empty,
-.promptpro-picker__characters,
-.promptpro-save__note,
-.promptpro-save__characters {
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--pp-menu-text);
-}
-
-.promptpro-picker__characters,
-.promptpro-save__characters { margin-right: auto; }
-.promptpro-picker__problem,
-.promptpro-save__problem { font-size: 12px; line-height: 18px; color: #f87171; }
-.promptpro-picker--light .promptpro-picker__problem,
-.promptpro-save--light .promptpro-save__problem { color: #b91c1c; }
-
-.promptpro-picker__block {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 0;
-  cursor: pointer;
-}
-
-.promptpro-picker__block span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.promptpro-picker__block input {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin: 0 0 0 2px;
-  accent-color: var(--pp-menu-title);
-}
-
-.promptpro-picker__footer {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-top: 12px;
-  border-top: 1px solid var(--pp-menu-border);
-}
-
-.promptpro-picker__row,
-.promptpro-save__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.promptpro-picker__attach,
-.promptpro-save__submit {
-  height: 32px;
-  padding: 0 16px;
-  background: var(--pp-menu-title);
-  border: 0;
-  border-radius: 8px;
-  color: #1c1c1e;
-  font: 600 13px/1 var(--pp-font-sans);
-  cursor: pointer;
-}
-
-.promptpro-picker--light .promptpro-picker__attach,
-.promptpro-save--light .promptpro-save__submit { color: #ffffff; }
-.promptpro-picker__attach:disabled,
-.promptpro-save__submit:disabled,
-.promptpro-save__submit[aria-disabled="true"] { opacity: 0.4; cursor: default; }
-
-.promptpro-picker__link,
-.promptpro-save__link {
+.promptpro-glass button {
+  margin: 0;
   padding: 0;
   background: none;
   border: 0;
-  color: var(--pp-menu-title);
-  font: 500 12px/18px var(--pp-font-sans);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
   cursor: pointer;
 }
 
-.promptpro-picker :focus-visible,
-.promptpro-save__button:focus-visible,
-.promptpro-save__form :focus-visible {
-  outline: 2px solid var(--pp-menu-title);
-  outline-offset: 2px;
+.promptpro-glass__bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  margin-bottom: 6px;
 }
 
-/* ── Save to project: the button by selected text, and its form ──
-   Both are in the shadow root. The form shares the picker's rules above. */
+.promptpro-glass__heading,
+.promptpro-glass .promptpro-picker__title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 24px;
+  letter-spacing: -0.02em;
+}
 
-.promptpro-save__button {
-  position: fixed;
-  z-index: 2147483647;
-  box-sizing: border-box;
-  display: inline-flex;
+.promptpro-glass .promptpro-glass__round {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-left: auto;
+  background: var(--pp-cell);
+  border-radius: 50%;
+}
+
+.promptpro-glass__group {
+  overflow: hidden;
+  background: var(--pp-cell);
+  border-radius: 20px;
+}
+
+.promptpro-glass .promptpro-glass__row {
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 12px;
-  background: var(--pp-menu-bg);
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
-  border: 1px solid var(--pp-menu-border);
-  border-radius: 16px;
-  box-shadow: 0 8px 24px -8px var(--pp-menu-shadow);
-  color: var(--pp-menu-title);
-  font: 500 13px/20px var(--pp-font-sans);
+  gap: 14px;
+  width: 100%;
+  min-height: 58px;
+  padding: 9px 14px;
+  border-radius: 0;
+  text-align: start;
+}
+
+/* For the focus outline, which the group would cut off */
+.promptpro-glass .promptpro-glass__row:first-child { border-top-left-radius: 20px; border-top-right-radius: 20px; }
+.promptpro-glass .promptpro-glass__row:last-child { border-bottom-left-radius: 20px; border-bottom-right-radius: 20px; }
+
+.promptpro-glass__row + .promptpro-glass__row::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 14px;
+  height: 1px;
+  background: var(--pp-line);
+}
+
+.promptpro-glass__text { flex: 1; }
+
+.promptpro-glass__text b,
+.promptpro-glass__text small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.promptpro-glass__text b { font-weight: 550; }
+
+.promptpro-glass__text small,
+.promptpro-glass__note,
+.promptpro-glass__problem,
+.promptpro-picker__label {
+  color: var(--pp-soft);
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: 0;
+}
+
+.promptpro-glass__note,
+.promptpro-glass__problem {
+  margin: 10px 14px 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.promptpro-glass__problem { color: var(--pp-bad); }
+
+.promptpro-glass__switch {
+  flex: none;
+  width: 44px;
+  height: 27px;
+  padding: 2px;
+  background: var(--pp-off);
+  border-radius: 14px;
+}
+
+.promptpro-glass__switch::before {
+  content: "";
+  display: block;
+  width: 23px;
+  height: 23px;
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+}
+
+[aria-checked="true"] > .promptpro-glass__switch,
+.promptpro-glass__switch:checked { background: var(--pp-main); }
+[aria-checked="true"] > .promptpro-glass__switch::before,
+.promptpro-glass__switch:checked::before { background: var(--pp-on-main); transform: translateX(17px); }
+
+/* The one thing to do next */
+.promptpro-glass .promptpro-glass__main {
+  display: block;
+  width: 100%;
+  height: 46px;
+  margin-top: 12px;
+  background: var(--pp-main);
+  border-radius: 23px;
+  color: var(--pp-on-main);
+  font-weight: 600;
+}
+
+.promptpro-glass .promptpro-glass__main:focus-visible { outline-offset: 2px; }
+.promptpro-glass .promptpro-glass__main + .promptpro-glass__main:not([hidden]) { margin-top: 8px; }
+
+.promptpro-glass .promptpro-glass__main--quiet { background: var(--pp-cell); color: inherit; }
+
+.promptpro-glass .promptpro-glass__main[aria-disabled="true"] {
+  background: var(--pp-cell);
+  color: var(--pp-soft);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .promptpro-glass .promptpro-glass__round:hover,
+  .promptpro-glass .promptpro-glass__row:hover,
+  .promptpro-glass .promptpro-picker__title:not(:disabled):hover { background: var(--pp-press); }
+}
+
+.promptpro-picker {
+  width: min(340px, calc(100vw - 24px));
+  overflow: hidden;
+  border-radius: 30px;
+}
+
+.promptpro-picker__views { position: relative; overflow: hidden; }
+
+.promptpro-picker__view {
+  position: absolute;
+  inset: 0 0 auto;
+  max-height: calc(100vh - 16px);
+  padding: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.promptpro-picker__view[inert] { opacity: 0; }
+
+.promptpro-glass .promptpro-picker__title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  margin-left: -2px;
+  padding: 0 10px;
+  border-radius: 14px;
+  white-space: nowrap;
+}
+
+.promptpro-picker__title span { overflow: hidden; text-overflow: ellipsis; }
+.promptpro-picker__title svg { color: var(--pp-soft); }
+.promptpro-glass .promptpro-picker__title:disabled { color: inherit; cursor: default; }
+.promptpro-picker__title:disabled svg { display: none; }
+.promptpro-picker__projects .promptpro-glass__round { margin: 0 6px 0 0; }
+
+.promptpro-picker__list {
+  max-height: min(340px, 46vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 20px;
+  scrollbar-width: none;
+}
+
+.promptpro-picker__label { margin: 14px 14px 6px; font-weight: 500; }
+.promptpro-glass__group[hidden] + .promptpro-picker__label { margin-top: 2px; }
+
+.promptpro-picker__tick { opacity: 0; transform: scale(0.6); }
+[aria-current="true"] > .promptpro-picker__tick { opacity: 1; transform: none; }
+
+.promptpro-picker__empty { padding: 22px 18px 8px; text-align: center; }
+.promptpro-picker__empty svg { margin: auto; color: var(--pp-soft); }
+.promptpro-picker__empty b { display: block; margin: 12px 0 4px; font-size: 17px; font-weight: 600; }
+.promptpro-picker__empty span { color: var(--pp-soft); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .promptpro-glass {
+    transform: scale(0.86);
+    transition: transform 0.22s var(--pp-settle), opacity 0.16s, visibility 0s 0.16s;
+  }
+  .promptpro-glass--open {
+    transform: none;
+    transition: transform 0.5s var(--pp-spring), opacity 0.14s;
+  }
+  .promptpro-glass button { transition: transform 0.16s var(--pp-settle), background 0.15s; }
+  .promptpro-glass .promptpro-glass__main:not([aria-disabled="true"]):active,
+  .promptpro-glass .promptpro-glass__round:active { transform: scale(0.96); }
+  .promptpro-glass__switch { transition: background 0.22s; }
+  .promptpro-glass__switch::before { transition: transform 0.42s var(--pp-spring), width 0.16s, background 0.2s; }
+  .promptpro-glass__row:active > .promptpro-glass__switch::before { width: 27px; }
+  .promptpro-glass__row[aria-checked="true"]:active > .promptpro-glass__switch::before { transform: translateX(13px); }
+  .promptpro-glass--open .promptpro-picker__views { transition: height 0.38s var(--pp-settle); }
+  .promptpro-picker__view { transition: transform 0.38s var(--pp-settle), opacity 0.24s; }
+  .promptpro-picker__home[inert] { transform: translateX(-24%); }
+  .promptpro-picker__projects[inert] { transform: translateX(38%); }
+  .promptpro-picker__tick { transition: opacity 0.2s, transform 0.2s; }
+  .promptpro-container .promptpro-picker-cap button { transition: background 0.15s, transform 0.15s cubic-bezier(0.22, 1, 0.36, 1); }
+  .promptpro-container .promptpro-picker-cap button:active { transform: scale(0.96); }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .promptpro-glass {
+    background: var(--pp-solid);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Saving selected text: a bar by the selection, and the form */
+.promptpro-save__bar {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  border-radius: 22px;
+  font-weight: 550;
   white-space: nowrap;
   user-select: none;
-  pointer-events: auto;
-  cursor: pointer;
 }
 
-.promptpro-save__title { font-weight: 600; }
+/* It leaves at once, so that it never stays behind the text it belongs to */
+.promptpro-save__bar:not(.promptpro-glass--open) { transition: none; }
 
-/* Room for the focus outlines, which scrolling would cut off */
-.promptpro-save__body { margin: -4px; padding: 4px; }
-
-.promptpro-save__field {
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-}
-
-/* A select adds 4px of its own */
-.promptpro-save__field select { padding: 0 4px; }
-
-.promptpro-save__kinds { display: flex; gap: 16px; }
-
-.promptpro-save__kinds label {
+.promptpro-save__bar button,
+.promptpro-save__bar output {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
-  cursor: pointer;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
 }
 
-.promptpro-save input[type="radio"],
-.promptpro-save input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--pp-menu-title);
+.promptpro-save__bar button:first-child,
+.promptpro-save__bar output { padding-left: 16px; }
+.promptpro-save__bar button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+.promptpro-save__bar i { width: 1px; height: 20px; background: var(--pp-off); }
+.promptpro-save__bar span { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+
+@media (hover: hover) {
+  .promptpro-save__bar button:hover { background: var(--pp-press); }
 }
 
-.promptpro-save__field input[type="text"],
-.promptpro-save textarea { box-sizing: border-box; width: 100%; }
+.promptpro-save__form {
+  display: flex;
+  flex-direction: column;
+  width: min(340px, calc(100vw - 24px));
+  max-height: calc(100vh - 16px);
+  padding: 12px;
+  border-radius: 30px;
+}
 
-.promptpro-save textarea {
-  flex: none;
-  height: 120px;
-  padding: 8px;
-  resize: none;
+.promptpro-save__form > * { flex: none; }
+.promptpro-save__form .promptpro-glass__heading { padding-left: 8px; }
+
+.promptpro-save__body {
+  flex: 0 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto;
   overscroll-behavior: contain;
+  border-radius: 20px;
+  scrollbar-width: none;
 }
 
-/* The note stands below the words, not below the checkbox */
-.promptpro-save__active {
+.promptpro-save__body .promptpro-glass__group { margin-top: 12px; }
+
+.promptpro-save__kinds {
+  position: relative;
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  align-items: center;
-  column-gap: 8px;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  background: var(--pp-press);
+  border-radius: 19px;
+}
+
+.promptpro-save__kinds::before {
+  content: "";
+  position: absolute;
+  inset: 3px 50% 3px 3px;
+  background: var(--pp-thumb);
+  border-radius: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.13);
+}
+
+.promptpro-save__kinds:has(label + label :checked)::before { transform: translateX(100%); }
+
+.promptpro-save__kinds label { position: relative; cursor: pointer; }
+
+.promptpro-save__kinds input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  appearance: none;
+  border-radius: 16px;
   cursor: pointer;
 }
 
-.promptpro-save__active .promptpro-save__note { grid-column: 2; }
+.promptpro-save__kinds span {
+  display: block;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 32px;
+  text-align: center;
+}
 
-.promptpro-save__cancel {
-  height: 32px;
-  padding: 0 12px;
+.promptpro-save__words { padding: 12px 14px; }
+
+.promptpro-save__words input,
+.promptpro-save__words textarea {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
   background: none;
   border: 0;
-  border-radius: 8px;
-  color: var(--pp-menu-title);
-  font: 500 13px/1 var(--pp-font-sans);
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.promptpro-save__words input { margin-bottom: 4px; text-overflow: ellipsis; font-size: 16px; font-weight: 600; }
+.promptpro-save__words input::placeholder { color: var(--pp-soft); }
+.promptpro-save__words textarea { height: 84px; line-height: 21px; resize: none; overscroll-behavior: contain; }
+.promptpro-glass .promptpro-save__words :focus-visible { outline: none; }
+.promptpro-save__words:focus-within { box-shadow: inset 0 0 0 2px var(--pp-ink); }
+
+.promptpro-save__form .promptpro-glass__row { min-height: 48px; cursor: pointer; }
+.promptpro-save__form .promptpro-glass__row:has(select:focus-visible) { outline: 2px solid var(--pp-ink); outline-offset: -2px; }
+
+/* The arrows are drawn beside it; a press anywhere on the row's end opens it */
+.promptpro-save__form select {
+  max-width: 180px;
+  margin-right: -33px;
+  padding: 5px 33px 5px 0;
+  appearance: none;
+  background: none;
+  border: 0;
+  outline: none !important;
+  color: var(--pp-soft);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: right;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
-.promptpro-save__cancel:hover { background: var(--pp-menu-active); }
+.promptpro-save__form select + svg { color: var(--pp-soft); pointer-events: none; }
+.promptpro-save__form option { background: var(--pp-solid); color: var(--pp-ink); }
+
+.promptpro-save__form input[role="switch"] { margin: 0; appearance: none; cursor: pointer; }
+
+.promptpro-save__form [data-key="upgrade"] {
+  color: var(--pp-ink);
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .promptpro-save__kinds::before { transition: transform 0.42s var(--pp-spring); }
+}
 
 /* What Upgrade used, in the Rewrite Preview */
 .promptpro-context-used {

@@ -1583,14 +1583,14 @@
     const project = currentProject();
 
     contextEls['project-bar'].hidden = !signedIn && projects.length === 0;
-    fillProjectSelect(contextEls.project, currentProjectId || '', [['', 'No project'], [NEW_PROJECT, 'New project…']]);
+    fillProjectSelect(contextEls.project, currentProjectId || '', [['', 'General'], [NEW_PROJECT, 'New project…']]);
     contextEls['project-rename'].hidden = !project;
     contextEls['project-delete'].hidden = !project;
     if (!signedIn) contextEls['project-form'].hidden = true;
 
     // Redrawing must not change what the person picked in the form
     const picked = contextEls['block-project'].options.length ? contextEls['block-project'].value : currentProjectId || '';
-    fillProjectSelect(contextEls['block-project'], picked, [['', 'All projects']]);
+    fillProjectSelect(contextEls['block-project'], picked, [['', 'General']]);
     contextEls['block-project'].hidden = projects.length === 0;
 
     contextEls.note.textContent = !signedIn ? 'Sign in to use projects.' : refreshFailed ? "Couldn't refresh" : '';
@@ -1606,7 +1606,7 @@
       children.push(...(own.length ? own.map(contextRow) : [contextEmpty(`No context in ${project.name} yet.`)]));
     }
     if (shared.length) {
-      if (projects.length) children.push(contextGroup('All projects', 'Playbooks and notes for any client'));
+      if (projects.length) children.push(contextGroup('General', 'Used with every project'));
       children.push(...shared.map(contextRow));
     } else if (!project) {
       children.push(contextEmpty(blocks.length

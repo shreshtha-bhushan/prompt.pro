@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PromptPro panel prototype</title>
+<meta name="claude:search" content="Clickable prototype of two glass panels for the PromptPro browser extension, shown over a sample AI chat. People switch notes on, add them to a message, change project, and save highlighted text. Black, white and grey, in light and dark. Also called a UI mockup or redesign.">
+<style>
+:root{color-scheme:light dark;
+--page:light-dark(#fff,#151517);--ink:light-dark(#1d1d1f,#f5f5f7);--soft:light-dark(#5f5f66,#a9a9b2);--box:light-dark(#fff,#232326);--edge:light-dark(#0000001a,#ffffff1c);--mark:light-dark(#d5d5db,#4a4a52);
+--glass:light-dark(#f8f8fabd,#26262bb8);--solid:light-dark(#f8f8fa,#26262b);--cell:light-dark(#ffffffa8,#ffffff12);--press:light-dark(#0000000f,#ffffff14);--line:light-dark(#00000014,#ffffff17);--off:light-dark(#00000024,#ffffff2e);
+--cta:light-dark(#1d1d1f,#fff);--on:light-dark(#fff,#1d1d1f);--lit:light-dark(#fff,#ffffff70);--dim:light-dark(#0000000d,#ffffff0f);--drop:light-dark(#0000002e,#000000a6);
+--spring:linear(0,.009,.035 2.1%,.141,.281 6.7%,.723 12.9%,.938 16.7%,1.017,1.045,1.051 24%,1.035 29%,1.005 38%,.998 45%,1);
+--settle:cubic-bezier(.22,1,.36,1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+button,select,textarea,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:10px 20px;border-bottom:1px solid var(--line);font-size:14px}
+header h1{font-size:15px;font-weight:600;margin:0 auto 0 0}
+header button,header select{height:34px;padding:0 14px;border-radius:17px;background:var(--press);border:0}
+main{overflow:auto;padding:28px 20px 40px}
+.col{max-width:720px;margin:auto}
+.me{width:fit-content;max-width:80%;margin:0 0 28px auto;padding:10px 18px;border-radius:22px;background:var(--press)}
+.col p{margin:0 0 16px}
+mark{background:none;color:inherit;border-radius:3px;cursor:text;transition:background .2s}
+mark.sel{background:var(--mark)}
+.dock{padding:0 20px 20px}
+.box{max-width:760px;margin:auto;padding:14px 14px 10px;border:1px solid var(--edge);border-radius:28px;background:var(--box);box-shadow:0 6px 24px #0000000f}
+.ctx{max-height:118px;overflow:auto;margin:0 6px;white-space:pre-wrap;font-size:15px;line-height:1.5}
+.ctx:empty{display:none}
+textarea{display:block;width:100%;border:0;outline:0;background:none;resize:none;padding:2px 6px;height:34px}
+.tools{display:flex;align-items:center;gap:8px;margin-top:6px}
+.tools>button{height:36px}.sp{flex:1}
+.send{width:36px;border-radius:50%;background:var(--ink);color:var(--page);display:grid;place-items:center}
+.cap{display:flex;height:36px;border-radius:18px;background:var(--press);font-size:14px;font-weight:500}
+.cap button{display:flex;align-items:center;gap:8px;height:36px;padding:0 10px 0 13px;border-radius:18px 6px 6px 18px;transition:background .15s,transform .15s var(--settle)}
+.cap button+button{padding:0 11px 0 9px;border-radius:6px 18px 18px 6px}
+.cap button:hover,.cap [aria-expanded=true]{background:var(--press)}
+.cap i{width:1px;margin:10px 0;background:var(--off)}
+.cap span{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.up{padding:0 14px;border-radius:18px;font-size:14px;font-weight:500;background:var(--press)}
+.glass{position:fixed;z-index:9;color:var(--ink);background:var(--glass);backdrop-filter:blur(36px) saturate(185%);-webkit-backdrop-filter:blur(36px) saturate(185%);box-shadow:0 28px 64px -12px var(--drop),0 4px 14px -4px var(--drop);opacity:0;visibility:hidden;transform:scale(.86);transition:transform .22s var(--settle),opacity .16s,visibility 0s .22s}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(150deg,var(--lit),var(--dim) 38%,var(--dim) 66%,var(--lit));mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.glass.open{opacity:1;visibility:visible;transform:none;transition:transform .5s var(--spring),opacity .14s}
+.panel:focus{outline:0}.panel{width:min(340px,calc(100vw - 24px));border-radius:30px;font-size:15px;line-height:20px;letter-spacing:-.005em;overflow:hidden}
+.views{position:relative;transition:height .38s var(--settle);overflow:hidden}
+.view{position:absolute;inset:0 0 auto;padding:12px;transition:transform .38s var(--settle),opacity .24s}
+.view[inert]{opacity:0;transform:translateX(38%)}.view.home[inert]{transform:translateX(-24%)}
+.bar{display:flex;align-items:center;gap:4px;height:44px;margin-bottom:6px}
+.bar h2,.ttl{margin:0;font-size:19px;line-height:24px;font-weight:650;letter-spacing:-.02em}
+.ttl{display:flex;align-items:center;gap:7px;height:40px;padding:0 10px;margin-left:-2px;border-radius:14px;overflow:hidden;white-space:nowrap}
+.ttl span{overflow:hidden;text-overflow:ellipsis}
+.ttl svg{color:var(--soft)}
+.rd{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--cell);margin-left:auto}
+.back{margin:0 6px 0 0}
+.ttl:hover,.rd:hover{background:var(--press)}
+.list{max-height:min(340px,46vh);overflow:auto;border-radius:20px;scrollbar-width:none}
+.lab{margin:14px 0 6px 14px;font-size:13px;line-height:18px;color:var(--soft);font-weight:500}
+.grp{border-radius:20px;background:var(--cell);overflow:hidden}
+.row{position:relative;display:flex;align-items:center;gap:14px;width:100%;min-height:58px;padding:9px 14px;text-align:start;transition:background .15s}
+.row+.row::before{content:"";position:absolute;inset:0 0 auto 14px;height:1px;background:var(--line)}
+button.row:hover{background:var(--press)}
+.tx{flex:1}.tx b,.tx small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tx b{font-weight:550}.tx small{font-size:13px;line-height:18px;color:var(--soft);letter-spacing:0}
+.sw{flex:none;width:44px;height:27px;border-radius:14px;background:var(--off);padding:2px;transition:background .22s}
+.sw::before{content:"";display:block;width:23px;height:23px;border-radius:12px;background:#fff;box-shadow:0 2px 5px #0003;transition:transform .42s var(--spring),width .16s,background .2s}
+[aria-checked=true] .sw{background:var(--cta)}[aria-checked=true] .sw::before{transform:translateX(17px);background:var(--on)}
+.row:active .sw::before{width:27px}[aria-checked=true].row:active .sw::before{transform:translateX(13px)}
+.tick{opacity:0;transform:scale(.6);transition:.2s}[aria-current=true] .tick{opacity:1;transform:none}
+.cta{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:46px;margin-top:12px;border-radius:23px;background:var(--cta);color:var(--on);font-weight:600;transition:transform .16s var(--settle),background .2s,color .2s}
+.cta:active,.cap button:active,.pill button:active,.rd:active,.up:active,.send:active{transform:scale(.96)}
+.cta[aria-disabled=true]{background:var(--cell);color:var(--soft);cursor:default;transform:none}
+.quiet{background:var(--cell)!important;color:var(--ink)!important}
+.note{margin:10px 14px 0;font-size:13px;line-height:18px;color:var(--soft)}
+.note:empty{display:none}
+.empty{padding:22px 18px 8px;text-align:center}.empty b{display:block;font-size:17px;font-weight:600;margin:12px 0 4px}.empty svg{margin:auto;color:var(--soft)}.empty span{color:var(--soft)}
+.pill{display:flex;height:44px;border-radius:22px;font-size:15px;font-weight:550;white-space:nowrap}
+.pill button,.pill output{display:flex;align-items:center;gap:8px;height:44px;padding:0 14px 0 16px}
+.pill button{border-radius:22px;transition:transform .16s var(--settle),background .15s}.pill button:hover{background:var(--press)}
+.pill i{width:1px;margin:12px 0;background:var(--off)}.pill .un{color:var(--soft)}
+.seg{position:relative;display:grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:19px;background:var(--press)}
+.seg::before{content:"";position:absolute;inset:3px 50% 3px 3px;border-radius:16px;background:light-dark(#fff,#6a6a73);box-shadow:0 2px 8px #0002;transition:transform .42s var(--spring)}
+.seg[data-p="1"]::before{transform:translateX(100%)}
+.seg button{position:relative;height:32px;font-size:14px;font-weight:550}
+.sheet{padding:12px}.sheet .grp{margin-top:12px}
+.fld{padding:12px 14px}.fld input,.fld textarea{display:block;width:100%;border:0;outline:0;background:none;padding:0}
+.fld input{font-weight:600;font-size:16px;margin-bottom:4px}.fld textarea{height:80px;font-size:15px;line-height:21px}
+.fld:focus-within{box-shadow:inset 0 0 0 2px var(--ink);border-radius:20px}
+.val{display:flex;align-items:center;gap:6px;color:var(--soft)}.row.sm{min-height:48px}
+[hidden]{display:none!important}
+@media(max-width:560px){.cap span,.wide{display:none}header{padding:8px 12px}main{padding:20px 16px}.dock{padding:0 12px 12px}}
+@media(prefers-reduced-motion:reduce){*,*::before{transition-duration:.01ms!important}.glass{transform:none}}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){.glass{background:var(--solid);backdrop-filter:none;-webkit-backdrop-filter:none}}
+</style></head><body>
+<header><h1>PromptPro prototype</h1>
+<button id="goAdd">Add context</button><button id="goSave">Save text</button>
+<select id="state" aria-label="Situation to show"><option value="">Signed in</option><option value="empty">No notes yet</option><option value="out">Signed out</option><option value="long">Very long notes</option></select>
+<button id="theme">Light</button></header>
+<main><div class="col">
+<div class="me">When should we launch the lunch menu?</div>
+<p>A March launch gives you time to train the kitchen and still catches the first busy weeks of spring.</p>
+<p><mark id="pick" class="sel" tabindex="0">Launch the lunch menu in March and keep prices the same until June.</mark> That gives regulars a reason to come back before anything costs more.</p>
+<p>Start with six dishes. Two should be ready in under ten minutes, for people on a work break. Print the menu on a single card, and put the daily special on the board by the door so the card never goes out of date.</p>
+<p>Tell your regulars first. A short message a week before opening day does more than a poster, because they already know the food and will bring someone with them.</p>
+<p>After two weeks, compare the lunch takings with the extra staff hours. If a dish sells fewer than five plates a day, swap it out.</p>
+<p>Would you like me to write the message to your regulars?</p>
+</div></main>
+<div class="dock"><div class="box"><div class="ctx" id="ctx" tabindex="0" aria-label="Context in your message"></div>
+<textarea id="msg" aria-label="Message">Write the message to our regulars.</textarea>
+<div class="tools"><button class="send quiet" aria-label="Attach a file"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+<div class="cap"><button id="cap" aria-haspopup="dialog" aria-expanded="false" aria-label="Choose context"><svg width="18" height="18" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3.5 12.5 12 17l8.5-4.5M3.5 16.8 12 21l8.5-4.2"/></svg><span id="capN"></span></button><i></i><button id="quick"></button></div>
+<div class="sp"></div><button class="up wide">Upgrade</button><button class="send" aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div></div></div>
+
+<div class="glass panel" id="panel" tabindex="-1" role="dialog" aria-label="Context"><div class="views" id="views">
+<div class="view home" id="home"><div class="bar"><button class="ttl" id="sw"><span id="pn"></span><svg width="14" height="14" viewBox="0 0 24 24" style="stroke-width:2.4"><path d="m7 9 5-5 5 5M7 15l5 5 5-5"/></svg></button><button class="rd" aria-label="Open your Library" title="Open your Library"><svg width="17" height="17" viewBox="0 0 24 24"><path d="M8 16 17 7M9 7h8v8"/></svg></button></div><div id="body"></div></div>
+<div class="view" id="projs" inert><div class="bar"><button class="rd back" id="back" aria-label="Back"><svg width="18" height="18" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button><h2>Projects</h2></div><div class="grp" id="plist"></div></div>
+</div></div>
+
+<div class="glass pill" id="pill" role="group" aria-label="Save selected text"></div>
+<div class="glass panel" id="sheet" role="dialog" aria-label="Save selected text"><div class="sheet">
+<div class="bar"><h2 style="padding-left:8px">Save</h2><button class="rd" id="x" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<div class="seg" id="seg" data-p="0"><button aria-pressed="true">Context</button><button aria-pressed="false">Prompt</button></div>
+<p class="note" id="why"></p>
+<div class="grp fld"><input id="ti" aria-label="Title"><textarea id="tb" aria-label="Text"></textarea></div>
+<div class="grp" id="opts"><button class="row sm" id="to"><span class="tx">Project</span><span class="val"><span id="toN"></span><svg width="13" height="13" viewBox="0 0 24 24" style="stroke-width:2.4"><path d="m7 9 5-5 5 5M7 15l5 5 5-5"/></svg></span></button>
+<button class="row sm" id="auto" role="switch" aria-checked="true"><span class="tx">Turn on after saving</span><span class="sw"></span></button></div>
+<button class="cta" id="save"></button></div></div>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>s.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const ok='<svg width="17" height="17" viewBox="0 0 24 24" style="stroke-width:2.4"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',plus='<svg width="17" height="17" viewBox="0 0 24 24" style="stroke-width:2"><path d="M12 5v14M5 12h14"/></svg>',dots='<svg width="18" height="18" viewBox="0 0 24 24" style="stroke-width:2.6"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>';
+const P=[{n:'Acme Cafe',notes:[{t:'Who we serve',b:'Office workers nearby, and families at weekends.',on:1},{t:'Opening hours',b:'Tuesday to Sunday, 8am to 4pm.',on:0}]},{n:'Harbor Studio',notes:[{t:'Site rules',b:'React 18, Tailwind and TypeScript.',on:1}]}];
+const G=[{t:'Brand tone',b:'Energetic and concise. Short sentences.',on:1},{t:'Checks before finishing',b:'Look for edge cases and say what was not tested.',on:0}];
+let p=0,st='',added=null,kind=0,dest=0,timer,last;
+const text=$('pick').textContent,own=()=>p<0?[]:P[p].notes,use=()=>[...own(),...G].filter(n=>n.on),name=i=>i<0?'General':P[i].n,key=()=>JSON.stringify(use().map(n=>n.t+n.b));
+const row=(n,k)=>`<button class="row" role="switch" aria-checked="${!!n.on}" data-k="${k}"><span class="tx"><b>${esc(n.t)}</b><small>${esc(n.b)}</small></span><span class="sw"></span></button>`;
+const size=()=>{const v=$('projs').inert?$('home'):$('projs');$('views').style.height=v.offsetHeight+'px'};
+function foot(){
+ const n=use().length,same=added===key(),f=$('foot');
+ $('capN').textContent=st==='out'?'Context':name(p);
+ $('quick').innerHTML=same?ok:plus;$('quick').ariaLabel=same?'Remove context from message':`Add ${n} notes to message`;$('quick').title=$('quick').ariaLabel;
+ if(!f)return;
+ const notes=n===1?'1 note':n+' notes';
+ f.innerHTML=(st==='long'?'<p class="note">These notes are long. Upgrade can use only the first 12,000 characters.</p>':'')+
+ (same&&n?`<button class="cta quiet" data-a="rm">Remove from message</button>`
+ :`<button class="cta" data-a="add" aria-disabled="${!n&&!added}">${added?(n?'Update message':'Remove from message'):n?`Add ${notes}`:'Turn on a note to add it'}</button>`);
+ size()}
+function draw(){
+ $('pn').textContent=st==='out'?'Context':name(p);$('sw').disabled=st==='out';$('sw').querySelector('svg').style.display=st==='out'?'none':'';
+ const none=(h,s,b)=>`<div class="empty"><svg width="34" height="34" viewBox="0 0 24 24" style="stroke-width:1.4"><path d="m12 3 9 5-9 5-9-5zM3.5 12.5 12 17l8.5-4.5M3.5 16.8 12 21l8.5-4.2"/></svg><b>${h}</b><span>${s}</span></div><button class="cta">${b}</button>`;
+ $('body').innerHTML=st==='out'?none('Your notes, in every chat','Sign in to use your projects here.','Sign in')
+ :st==='empty'?none('Nothing saved yet','Highlight text in any chat to save it, or write a note in your Library.','Write a note')
+ :`<div class="list">${own().length?`<div class="grp">${own().map((n,i)=>row(n,'o'+i)).join('')}</div><p class="lab">General</p>`:''}<div class="grp">${G.map((n,i)=>row(n,'g'+i)).join('')}</div></div><div id="foot"></div>`;
+ $('plist').innerHTML=[0,1,-1].map(i=>{const c=(i<0?G:P[i].notes).length;return`<button class="row" data-p="${i}" aria-current="${i===p}"><span class="tx"><b>${esc(name(i))}</b><small>${i<0?'Used with every project':c===1?'1 note':c+' notes'}</small></span><span class="tick">${ok}</span></button>`}).join('');
+ foot();size()}
+function nav(list){$('home').inert=list;$('projs').inert=!list;size();(list?$('back'):$('sw')).focus({preventScroll:true})}
+function put(on){
+ if(on&&use().length){added=key();$('ctx').textContent=[p<0?'Context':'Context: '+name(p),...use().map(n=>n.t+'\n'+n.b),'---',' '].join('\n\n');$('ctx').scrollTop=0}
+ else{added=null;$('ctx').textContent=''}
+ foot();if($('panel').classList.contains('open'))place()}
+function place(){const a=$('cap').getBoundingClientRect(),e=$('panel');e.style.left=Math.max(12,Math.min(a.left-8,innerWidth-e.offsetWidth-12))+'px';const b=document.querySelector('.box').getBoundingClientRect().top;e.style.bottom=innerHeight-(b-20>e.offsetHeight?b:a.top)+10+'px';e.style.transformOrigin='44px 100%'}
+function open(on,back){if(on){hide();$('home').inert=false;$('projs').inert=true;draw();place()}$('panel').classList.toggle('open',on);$('panel').inert=!on;$('cap').ariaExpanded=on;if(on)$('panel').focus({preventScroll:true});else if(back)$('cap').focus()}
+function at(e,h){const r=$('pick').getClientRects()[0],w=e.offsetWidth,l=Math.max(12,Math.min(r.left+r.width/2-w/2,innerWidth-w-12));e.style.left=l+'px';const up=r.top-e.offsetHeight-10;e.style.top=Math.max(12,Math.min(h?r.bottom+12:up>60?up:r.bottom+10,innerHeight-e.offsetHeight-12))+'px';e.style.transformOrigin=h?'50% 0':'50% 100%'}
+function pill(done){clearTimeout(timer);$('pick').classList.add('sel');
+ $('pill').innerHTML=done?`<output>${ok}Saved to ${esc(done)}</output><i></i><button class="un" data-a="undo">Undo</button>`:st==='out'?'<button data-a="more">Save</button>':`<button data-a="now">Save to ${esc(name(p))}</button><i></i><button data-a="more" aria-label="More options" title="More options">${dots}</button>`;
+ $('sheet').classList.remove('open');$('sheet').inert=true;$('pill').inert=false;at($('pill'));$('pill').classList.add('open');if(done)timer=setTimeout(hide,6000)}
+function hide(){if(document.activeElement?.closest('#pill,#sheet'))document.activeElement.blur();clearTimeout(timer);for(const i of['pill','sheet']){$(i).classList.remove('open');$(i).inert=true}$('pick').classList.remove('sel')}
+function sheet(){dest=p;kind=0;$('ti').value='Lunch menu launch';$('tb').value=text;$('auto').ariaChecked=true;form();$('pill').classList.remove('open');$('pill').inert=true;$('sheet').inert=false;at($('sheet'),1);$('sheet').classList.add('open');$('x').focus({preventScroll:true})}
+function form(){$('seg').dataset.p=kind;[...$('seg').children].forEach((b,i)=>b.ariaPressed=i===kind);$('why').textContent=kind?'Something you ask for again and again.':'Something the AI should know.';$('opts').hidden=!!kind||st==='out';$('toN').textContent=name(dest);$('save').textContent=st==='out'&&!kind?'Sign in to save':kind?'Save to prompts':`Save to ${name(dest)}`}
+function keep(i,n){(i<0?G:P[i].notes).unshift(n);last=[i,n];draw();pill(name(i))}
+$('cap').onclick=()=>open(!$('panel').classList.contains('open'));
+$('quick').onclick=()=>st==='out'||st==='empty'?open(true):put(added!==key());
+$('sw').onclick=()=>nav(true);$('back').onclick=()=>nav(false);
+$('plist').onclick=e=>{const b=e.target.closest('[data-p]');if(b){p=+b.dataset.p;draw();nav(false)}};
+$('body').onclick=e=>{const r=e.target.closest('[data-k]'),a=e.target.closest('[data-a]')?.dataset.a;if(r){const n=(r.dataset.k[0]==='o'?own():G)[+r.dataset.k.slice(1)];n.on=!n.on;r.ariaChecked=!!n.on;foot()}else if(a==='add'){if(e.target.closest('.cta').ariaDisabled==='true')return;put(true);open(false,1)}else if(a==='rm'){put(false);$('foot').querySelector('.cta').focus()}};
+$('pill').onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(a==='now')keep(p,{t:'Lunch menu launch',b:text,on:p<0?0:1});if(a==='more')sheet();if(a==='undo'){if(last[0]!==null){const l=last[0]<0?G:P[last[0]].notes;l.splice(l.indexOf(last[1]),1)}draw();pill()}};
+$('seg').onclick=e=>{const i=[...$('seg').children].indexOf(e.target);if(i>=0){kind=i;form();at($('sheet'),1)}};
+$('to').onclick=()=>{dest=dest===0?1:dest===1?-1:0;$('auto').ariaChecked=dest>=0;form()};
+$('auto').onclick=()=>$('auto').ariaChecked=$('auto').ariaChecked!=='true';
+$('save').onclick=()=>{if(st==='out'&&!kind)return;if(kind){last=[null];pill('prompts')}else keep(dest,{t:$('ti').value||'Untitled',b:$('tb').value,on:$('auto').ariaChecked==='true'?1:0})};
+$('x').onclick=()=>{hide();$('pick').focus()};
+$('pick').onclick=()=>{open(false);pill()};$('pick').onkeydown=e=>{if(e.key==='Enter')$('pick').click()};
+$('goAdd').onclick=()=>open(true);$('goSave').onclick=()=>{open(false);$('pick').scrollIntoView({block:'center'});pill();$('pill').querySelector('button').focus()};
+$('state').onchange=()=>{st=$('state').value;put(false);draw();if($('panel').classList.contains('open'))place();if($('pill').classList.contains('open'))pill()};
+const dark=()=>getComputedStyle(document.documentElement).colorScheme==='dark'||(!document.documentElement.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches),lab=()=>$('theme').textContent=dark()?'Light':'Dark';
+$('theme').onclick=()=>{document.documentElement.dataset.theme=dark()?'light':'dark';lab()};
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('panel').classList.contains('open'))$('projs').inert?open(false,1):nav(false);else hide()});
+document.addEventListener('pointerdown',e=>{if(e.target.closest('.glass,header,.cap,#pick'))return;open(false);hide()});
+addEventListener('resize',()=>{if($('panel').classList.contains('open'))place();if($('pill').classList.contains('open'))at($('pill'));if($('sheet').classList.contains('open'))at($('sheet'),1)});
+lab();draw();open(true);
+}</script></body></html>

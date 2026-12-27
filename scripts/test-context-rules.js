@@ -16,7 +16,7 @@ const all = [playbook, voice, other, aboutMe, decisions];
 const titles = (list) => list.map((b) => b.title);
 
 const tests = {
-  'blocks in use are the ticked ones of the project, then of All projects'() {
+  'blocks in use are the ticked ones of the project, then of General'() {
     assert.deepStrictEqual(titles(blocksInUse(all, 'acme')), ['Brand voice', 'Decisions so far', 'Newsletter playbook']);
   },
   'a ticked block of another project is never used'() {
@@ -27,7 +27,7 @@ const tests = {
   'visible blocks include unticked ones'() {
     assert.deepStrictEqual(titles(visibleBlocks(all, 'acme')), ['Brand voice', 'Decisions so far', 'Newsletter playbook', 'About me']);
   },
-  'blocks from an older version have no projectId and count as All projects'() {
+  'blocks from an older version have no projectId and count as General'() {
     assert.deepStrictEqual(titles(blocksInUse([{ title: 'Old', content: 'x', active: true }], 'acme')), ['Old']);
     assert.deepStrictEqual(blocksInUse(undefined, null), []);
   },

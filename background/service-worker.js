@@ -1545,7 +1545,7 @@ async function uploadPending(userId) {
       const mine = s.promptDb.contextBlocks.find((b) => b.id === block.id);
       if (!mine) return;
       delete mine.pending;
-      if (mine.projectId && !sent.projectId) mine.active = false; // moved to "All projects"
+      if (mine.projectId && !sent.projectId) mine.active = false; // moved to General
       mine.projectId = sent.projectId ?? null;
     });
   }

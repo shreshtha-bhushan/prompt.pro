@@ -1,11 +1,11 @@
 /**
  * Rules for projects and context blocks, shared by the popup and the content script.
- * A block without a project belongs to "All projects".
+ * A block without a project belongs to "General", which is used with every project.
  */
 (() => {
   const withoutSpaces = (text) => String(text || '').replace(/\s+/g, '');
 
-  /** The current project's blocks, then the "All projects" ones, each in the order given. */
+  /** The current project's blocks, then the General ones, each in the order given. */
   function visibleBlocks(blocks, currentProjectId) {
     const list = Array.isArray(blocks) ? blocks : [];
     return [

@@ -384,11 +384,11 @@ const tests = {
   } }, async (p) => {
     assert.deepStrictEqual(p.saved().sort(), ['Greeting', 'Mine']);
   }],
-  'the project menu shows that project, then All projects': [{ account: three() }, async (p) => {
+  'the project menu shows that project, then General': [{ account: three() }, async (p) => {
     assert.deepStrictEqual(await p.rows(), ['Playbook']);
     await p.page.selectOption('#context-project', { label: 'Acme Co' }); await p.page.waitForTimeout(300);
     assert.deepStrictEqual(await p.rows(), ['Voice', 'Playbook']);
-    assert.match(await p.text('#context-list'), /Playbooks and notes for any client/);
+    assert.match(await p.text('#context-list'), /Used with every project/);
     assert.strictEqual(p.worker.store.currentProjectId, ACME.id);
     await p.shot('popup-project');
   }],
