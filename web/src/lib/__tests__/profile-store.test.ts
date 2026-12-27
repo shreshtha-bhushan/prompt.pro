@@ -73,7 +73,8 @@ describe("findOrCreateProfile", () => {
     assert.deepEqual(await findOrCreateProfile(f.client, "user_1", identity), paid);
     assert.deepEqual(f.rows, [paid]);
     assert.deepEqual(f.log, [
-      "read", "POST auth user", "insert resolution=ignore-duplicates", "read", "DELETE auth user",
+      "read", "POST auth user", "insert resolution=ignore-duplicates", "read",
+      "GET auth user", "DELETE auth user", // the library reads a user before it deletes one
     ]);
   });
 });
