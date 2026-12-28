@@ -327,3 +327,35 @@ describe("apply_whop_event", () => {
     assert.equal((await one("select processed_at p from whop_webhook_events where event_id='evt_x'")).p, null);
   });
 });
+
+describe("usage reporting", () => {
+  it("isolates users, counts settled charges once, and excludes grants, pending and swept debits", async () => {
+    await db.exec("alter table optimization_logs add column site text, add column score_before integer, add column score_after integer");
+    const {readFileSync} = await import("node:fs");
+    await db.exec(readFileSync(new URL("../../../../supabase/migrations/20261228100000_usage_summary.sql",import.meta.url),"utf8"));
+    const read = async () => (await one("select usage_summary($1,7) as usage",[USER])).usage;
+    await addProfile("another");
+    await db.exec(`
+      insert into optimization_logs(user_id,site,score_after)
+        select 'user_test','Claude',80 from generate_series(1,1501);
+      insert into optimization_logs(user_id) values ('another');
+      insert into credit_ledger(profile_clerk_id,delta,reason)
+        values ('another',-10,'max_optimize'), ('user_test',40,'admin_grant');
+    `);
+    const paid = await reserve("paid-0001",{mode:"advanced",cost:5});
+    assert.deepEqual((await read()).charges,[]);
+    assert.equal(await settle(paid.reservation_id,{}),true);
+    assert.equal(await refund(paid.reservation_id),false);
+    const abandoned = await reserve("lost-0001");
+    await age(abandoned.reservation_id,"1 day");
+    await sweep();
+    await sweep();
+    const result = await read();
+    assert.equal(result.activity[0].operations,1501);
+    assert.equal(result.charges.length,1);
+    assert.equal(result.charges[0].credits,5);
+    assert.equal(result.charges[0].mode,"advanced");
+    assert.equal(await balance(),45);
+    assert.equal((await one("select has_function_privilege('authenticated','usage_summary(text,integer)','EXECUTE') ok")).ok,false);
+  });
+});

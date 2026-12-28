@@ -47,12 +47,12 @@ interface AnalyticsData {
   overview: {
     optimizations: {
       value: number
-      prevValue: number
+      prevValue: number | null
       changePct: number | null
     }
     creditsUsed: {
       value: number
-      prevValue: number
+      prevValue: number | null
       changePct: number | null
       monthlyAllowance: number
       usagePctOfAllowance: number
@@ -124,13 +124,16 @@ export function AnalyticsDashboard({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const generation = React.useRef(0)
   const fetchAnalytics = useCallback(async (selectedRange: string) => {
+    const request = ++generation.current
     setLoading(true)
     setError(null)
     try {
       // Only for the first load: a refresh or another range asks again
       const first = await takeServerAnswer(initial)
-      if (first) {
+      if (request !== generation.current) return
+      if (first && first.range === selectedRange) {
         setData(first)
         return
       }
@@ -140,12 +143,13 @@ export function AnalyticsDashboard({
         throw new Error(`Failed to load analytics (${res.status})`)
       }
       const json = await res.json()
-      setData(json)
+      if (request === generation.current) setData(json)
     } catch (err: any) {
+      if (request !== generation.current) return
       console.error("[Analytics] fetch error:", err)
       setError(err.message || "Failed to load analytics")
     } finally {
-      setLoading(false)
+      if (request === generation.current) setLoading(false)
     }
   }, [initial])
 
@@ -221,6 +225,7 @@ export function AnalyticsDashboard({
               <h1 className="text-[32px] font-semibold tracking-tight text-white mb-1">
                 Analytics &amp; Intelligence
               </h1>
+              <p className="text-xs text-white/60">UTC calendar days · Retained history only{range === "1y" ? " · Prior year unavailable" : ""}</p>
               {data?.isAdmin && (
                 <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-bold tracking-wider uppercase font-mono flex items-center gap-1">
                   <ShieldCheck className="w-3.5 h-3.5" />
@@ -421,7 +426,7 @@ export function AnalyticsDashboard({
                     tick={{ fill: "rgba(255,255,255,0.35)", fontSize: 10, fontFamily: "monospace" }}
                     tickFormatter={(val) => {
                       const d = new Date(val)
-                      return `${d.getMonth() + 1}/${d.getDate()}`
+                      return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`
                     }}
                   />
                   <YAxis
@@ -524,7 +529,7 @@ export function AnalyticsDashboard({
                       tick={{ fill: "rgba(255,255,255,0.35)", fontSize: 10, fontFamily: "monospace" }}
                       tickFormatter={(val) => {
                         const d = new Date(val)
-                        return `${d.getMonth() + 1}/${d.getDate()}`
+                        return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`
                       }}
                     />
                     <YAxis
@@ -582,7 +587,7 @@ export function AnalyticsDashboard({
               <div>
                 <h2 className="text-[16px] font-semibold text-white">Optimization Modes</h2>
                 <p className="text-[12px] text-white/40">
-                  Compute breakdown across Quick, Advanced, and Max.
+                  Paid runs by execution mode, excluding refunded reservations.
                 </p>
               </div>
             </div>
@@ -621,7 +626,7 @@ export function AnalyticsDashboard({
             </div>
 
             <div className="mt-4 pt-4 border-t border-white/[0.05] text-[11px] font-mono text-white/40 flex items-center justify-between">
-              <span>Total operations: {overview?.optimizations.value || 0}</span>
+              <span>Paid runs: {data?.modes.reduce((sum,m)=>sum+m.count,0) ?? 0}</span>
               <span>Modes respect active plan tier</span>
             </div>
           </div>
@@ -693,7 +698,7 @@ export function AnalyticsDashboard({
 
                 <div className="text-right">
                   <div className="text-[18px] font-semibold text-white/80">
-                    {data?.credits.creditsUsed.toLocaleString()} used
+                    {data?.credits.creditsUsed.toLocaleString()} used in selected range
                   </div>
                   <div className="text-[12px] font-mono text-white/40">
                     {data?.isAdmin ? "Unlimited quota" : `of ${data?.credits.monthlyAllowance} monthly`}
@@ -712,7 +717,7 @@ export function AnalyticsDashboard({
                   </div>
                   <div className="flex items-center justify-between text-[11px] font-mono text-white/40">
                     <span>0%</span>
-                    <span>{data?.credits.usagePct}% utilized</span>
+                    <span>{data?.credits.usagePct}% of monthly balance used</span>
                     <span>100%</span>
                   </div>
                 </div>

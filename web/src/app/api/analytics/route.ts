@@ -10,5 +10,11 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  return Response.json(await getAnalytics(userId, searchParams.get("range") || "30d"));
+  const range = searchParams.get("range") || "30d";
+  if (!["7d","30d","90d","1y"].includes(range)) return Response.json({error:"invalid_range"}, {status:400});
+  try {
+    return Response.json(await getAnalytics(userId, range), { headers: {"Cache-Control":"private, no-store"} });
+  } catch {
+    return Response.json({error:"analytics_unavailable"}, {status:503});
+  }
 }
