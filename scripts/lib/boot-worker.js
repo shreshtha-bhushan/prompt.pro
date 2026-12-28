@@ -42,9 +42,9 @@ function fakeIndexedDB(data) {
  * server(url, init) returns { status, body }, or throws for a network error.
  * With `clock`, waits of a second or more happen only when the test calls wait(ms), which moves the time on.
  * To start the worker again as Chrome does, call stop() and boot with the same `store`, `ahead` by the time that passed.
- * `tabs` are the open tabs; what the worker does with them is in `opened`, `moved` and `closed`.
+ * `tabs` are the open tabs; what the worker does with them is in `opened`, `moved` and `closed`. `onOpen(tab)` hears of a new one.
  */
-function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, clock = false, ahead = 0, tabs = [] }) {
+function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, clock = false, ahead = 0, tabs = [], onOpen = () => {} }) {
   let stopped = false;
   const db = new Map(refresh ? [['current', refresh]] : []);
   const calls = []; const opened = []; const events = []; const messageListeners = []; const storageListeners = [];
@@ -94,7 +94,7 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, c
     tabs: {
       onUpdated: event(tabUpdated),
       onRemoved: event(tabRemoved),
-      create: ({ url }, cb) => { opened.push(url); const tab = { id: 1000 + opened.length, url }; cb?.(tab); return Promise.resolve(tab); },
+      create: ({ url, windowId, active }, cb) => { opened.push(url); const tab = { id: 1000 + opened.length, url }; onOpen({ ...tab, windowId, active }); cb?.(tab); return Promise.resolve(tab); },
       query: (_q, cb) => { cb?.(tabs); return Promise.resolve(tabs); },
       update: (id, { url }) => { moved.push([id, url]); return Promise.resolve(); },
       remove: (id) => { closed.push(id); return Promise.resolve(); }
