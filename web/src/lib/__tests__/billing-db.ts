@@ -20,9 +20,12 @@ export async function createBillingDb(): Promise<PGlite> {
     "20260813_paywall_schema.sql",
     "20260818120000_function_security.sql",
     "20260824_credit_ledger_reasons.sql",
+    "20261104_history_retention_180d.sql",
     "20261225162332_credit_reservations.sql",
     "20261225162350_whop_events_atomic.sql",
     "20261225162354_history_user_indexes.sql",
+    "20261225_profiles_lockdown.sql",
+    "20261228070000_history_retention_by_plan.sql",
   ]) {
     await db.exec(migration(name));
   }

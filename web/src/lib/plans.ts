@@ -178,3 +178,27 @@ export const MONTHLY_CREDITS: Record<PlanTier, number> = {
   plus: 500,
   max: 2000,
 };
+
+/**
+ * How long upgrades are kept before the nightly clean-up deletes them. The clean-up
+ * itself is cleanup_old_optimization_logs() in supabase/migrations: change both together.
+ */
+export const HISTORY_KEPT_DAYS = 180;
+const ULTRA_HISTORY_KEPT_DAYS = PLAN_CONFIG.max.historyDays;
+const ULTRA_GRACE_DAYS = 30;
+
+/** Until when someone who left Ultra keeps the upgrades older than 180 days. Null when that doesn't apply. */
+export function olderHistoryUntil(
+  tier: string,
+  ultraEndedAt: string | Date | null | undefined,
+  now: Date
+): Date | null {
+  if (tier === "max" || !ultraEndedAt) return null;
+  const until = new Date(new Date(ultraEndedAt).getTime() + ULTRA_GRACE_DAYS * 24 * 60 * 60 * 1000);
+  return until > now ? until : null;
+}
+
+/** The number of days of upgrades this account has. */
+export function historyKeptDays(tier: string, ultraEndedAt: string | Date | null | undefined, now: Date): number {
+  return tier === "max" || olderHistoryUntil(tier, ultraEndedAt, now) ? ULTRA_HISTORY_KEPT_DAYS : HISTORY_KEPT_DAYS;
+}
