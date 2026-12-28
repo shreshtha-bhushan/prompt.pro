@@ -34,7 +34,7 @@ assert(ratelimitContent.includes('autocomplete: { max: 60'), 'FAIL: autocomplete
 console.log('✓ Check 3: ratelimit.ts includes autocomplete configuration (60 req / 60s).');
 
 // 4. Verify /api/upgrade/route.ts
-const upgradeContent = fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8');
+const upgradeContent = (fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8') + fs.readFileSync('web/src/lib/upgrade-request.ts', 'utf8'));
 assert(!upgradeContent.includes('function resolveAuthenticatedUserId'), 'FAIL: upgrade route still has local unverified auth function');
 assert(upgradeContent.includes('resolveAuthUserId'), 'FAIL: upgrade route does not use resolveAuthUserId');
 assert(!upgradeContent.includes('x-promptpro-user-id'), 'FAIL: upgrade route still contains x-promptpro-user-id');
@@ -43,7 +43,7 @@ assert(upgradeContent.includes('status: 503'), 'FAIL: upgrade route does not fai
 console.log('✓ Check 4: /api/upgrade is hardened with central auth and fail-closed DB error handling.');
 
 // 5. Verify /api/optimize/route.ts
-const optimizeContent = fs.readFileSync('web/src/app/api/optimize/route.ts', 'utf8');
+const optimizeContent = (fs.readFileSync('web/src/app/api/optimize/route.ts', 'utf8') + fs.readFileSync('web/src/lib/upgrade-request.ts', 'utf8'));
 assert(!optimizeContent.includes('function resolveAuthenticatedUserId'), 'FAIL: optimize route still has local unverified auth function');
 assert(optimizeContent.includes('resolveAuthUserId'), 'FAIL: optimize route does not use resolveAuthUserId');
 assert(!optimizeContent.includes('x-promptpro-user-id'), 'FAIL: optimize route still contains x-promptpro-user-id');

@@ -32,9 +32,6 @@
     --layer-3:        var(--surface-2, #1A1A1C);
     --border-mid:     var(--border-subtle, rgba(255,255,255,0.05));
     --border-side:    var(--border-dim, rgba(255,255,255,0.03));
-    --text-primary:   var(--text-primary, rgba(255,255,255,0.92));
-    --text-secondary: var(--text-secondary, rgba(255,255,255,0.52));
-    --text-tertiary:  var(--text-tertiary, rgba(255,255,255,0.28));
     --accent-green:   var(--score-positive, rgba(52,199,89,0.90));
     --accent-cyan:    var(--accent-primary, #32D74B);
     --accent-amber:   var(--warning, rgba(255,159,10,0.90));

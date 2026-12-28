@@ -16,17 +16,15 @@
  *  12. Resilient OpenRouter calls with retry, a fallback model and one shared deadline
  */
 
+import { prepareUpgrade } from "@/lib/upgrade-request";
 import type { NextRequest } from "next/server";
-import { NextResponse, after } from "next/server";
-import { resolveAuthUserId } from "@/lib/auth-resolver";
+import { after } from "next/server";
 import { type OptimizationMode } from "@/lib/plans";
 import { runMeteredUpgrade } from "@/lib/metered-upgrade";
 import { modelCaller, upgradeDeps, upgradeResponse } from "@/lib/upgrade-deps";
-import { getPostHogClient, shutdownPosthog } from "@/lib/posthog-server";
-import { rateLimit, buildRateLimitResponse } from "@/lib/ratelimit";
+import { getPostHogClient, flushPosthog } from "@/lib/posthog-server";
 import { optimizeSchema } from "@/lib/validations/api";
-import { getCorsHeaders, handleOptions } from "@/lib/cors";
-import { resolveRequestId, logPrefix } from "@/lib/request-id";
+import { handleOptions } from "@/lib/cors";
 import type { OpenRouterResult } from "@/lib/openrouter";
 import {
   estimateTokens,
@@ -45,74 +43,16 @@ export async function OPTIONS(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const startedAt = Date.now();
-  const corsHeaders = getCorsHeaders(request);
-  const requestId = resolveRequestId(request);
-  const lp = (msg: string) => logPrefix(requestId, "/api/optimize") + " " + msg;
+  const ready = await prepareUpgrade(request,"/api/optimize",optimizeSchema);
+  if (ready.response) return ready.response;
+  const {startedAt,corsHeaders,requestId,lp,userId,parsed} = ready;
+  const {mode,prompt} = parsed;
 
-  // Attach request ID to all responses
-  corsHeaders["x-request-id"] = requestId;
-
-  // ── 1. Authentication ─────────────────────────────────────
-  const userId = await resolveAuthUserId(request);
-  if (!userId) {
-    return NextResponse.json(
-      { error: "unauthorized", code: "AUTH_REQUIRED" },
-      { status: 401, headers: corsHeaders }
-    );
-  }
-
-  // ── 2. Rate Limiting ──────────────────────────────────────
-  const rateLimitResult = await rateLimit("optimize", userId);
-  if (!rateLimitResult.success) {
-    return buildRateLimitResponse(rateLimitResult, corsHeaders);
-  }
-
-  // ── 3. Input Validation via Zod ───────────────────────────
-  let rawBody: unknown;
-  try {
-    rawBody = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "invalid_json", detail: "Request body must be valid JSON", code: "INVALID_JSON" },
-      { status: 400, headers: corsHeaders }
-    );
-  }
-
-  const parseResult = optimizeSchema.safeParse(rawBody);
-  if (!parseResult.success) {
-    return NextResponse.json(
-      {
-        error: "invalid_request",
-        detail: parseResult.error.issues[0]?.message || "Validation failed",
-        code: "VALIDATION_FAILED",
-      },
-      { status: 400, headers: corsHeaders }
-    );
-  }
-
-  const { mode, prompt } = parseResult.data;
-
-  // ── 4. Fail closed before spending credits if AI provider is unconfigured ──
-  if (!process.env.OPENROUTER_API_KEY) {
-    console.error(lp("OPENROUTER_API_KEY is not configured — aborting before credit deduction."));
-    return NextResponse.json(
-      {
-        error: "provider_not_configured",
-        message: "AI optimization service is temporarily unavailable.",
-        code: "PROVIDER_NOT_CONFIGURED",
-        requestId,
-      },
-      { status: 503, headers: corsHeaders }
-    );
-  }
-
-  // ── 5. Plan check, credit reservation, model call, settle or refund ──
   const reply = await runMeteredUpgrade(
     {
       userId,
       requestId,
-      input: parseResult.data,
+      input: parsed,
       inputTokens: estimateTokens(prompt),
       mode,
       startedAt,
@@ -164,7 +104,7 @@ export async function POST(request: NextRequest) {
             properties: { mode, error_type: reply.body.code, requestId },
           }),
     });
-    await shutdownPosthog();
+    await flushPosthog();
   });
 
   return upgradeResponse(reply, corsHeaders);

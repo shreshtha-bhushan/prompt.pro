@@ -20,11 +20,11 @@ assert(mainJs.includes('findInjectPoint()') && mainJs.includes('setPromptText(te
 console.log('✓ 2. Content script verification passed: Monotone SVG icon everywhere, submit guards on all platforms including Grok.');
 
 // 3. Check upgrade/route.ts & optimize/route.ts
-const upgradeRoute = fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8');
+const upgradeRoute = (fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8') + fs.readFileSync('web/src/lib/upgrade-request.ts', 'utf8'));
 assert(upgradeRoute.includes('resolveAuthUserId') || upgradeRoute.includes('resolveAuthenticatedUserId'), 'upgrade/route.ts must use resolveAuthUserId');
 assert(upgradeRoute.includes('verifyToken') || upgradeRoute.includes('auth-resolver'), 'upgrade/route.ts must use verified auth');
 
-const optimizeRoute = fs.readFileSync('web/src/app/api/optimize/route.ts', 'utf8');
+const optimizeRoute = (fs.readFileSync('web/src/app/api/optimize/route.ts', 'utf8') + fs.readFileSync('web/src/lib/upgrade-request.ts', 'utf8'));
 assert(optimizeRoute.includes('resolveAuthUserId') || optimizeRoute.includes('resolveAuthenticatedUserId'), 'optimize/route.ts must use resolveAuthUserId');
 assert(optimizeRoute.includes('verifyToken') || optimizeRoute.includes('auth-resolver'), 'optimize/route.ts must use verified auth');
 console.log('✓ 3. API route verification passed: Multi-strategy Clerk auth supporting extension Bearer tokens and session sync.');

@@ -15,16 +15,13 @@
  *  11. Resilient OpenRouter calls with retry, a fallback model and one shared deadline
  */
 
+import { prepareUpgrade } from "@/lib/upgrade-request";
 import type { NextRequest } from "next/server";
-import { NextResponse } from "next/server";
-import { resolveAuthUserId } from "@/lib/auth-resolver";
-import { type OptimizationMode } from "@/lib/plans";
+import { mapStrategyToMode } from "@/lib/plans";
 import { runMeteredUpgrade, type ModelOutcome } from "@/lib/metered-upgrade";
 import { modelCaller, upgradeDeps, upgradeResponse } from "@/lib/upgrade-deps";
-import { rateLimit, buildRateLimitResponse } from "@/lib/ratelimit";
 import { upgradeSchema } from "@/lib/validations/api";
-import { getCorsHeaders, handleOptions } from "@/lib/cors";
-import { resolveRequestId, logPrefix } from "@/lib/request-id";
+import { handleOptions } from "@/lib/cors";
 import { estimateTokens, type ModelSlot } from "@/lib/models";
 import { runUpgradeModel } from "@/lib/run-upgrade";
 import { isEngineV4Enabled } from "@/lib/engine";
@@ -33,85 +30,17 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 
-function mapStrategyToMode(strategy?: string, requestedMode?: OptimizationMode): OptimizationMode {
-  if (requestedMode && ["quick", "advanced", "max"].includes(requestedMode)) {
-    return requestedMode;
-  }
-  if (strategy === "max") return "max";
-  if (strategy === "cot" || strategy === "role" || strategy === "elaborate") return "advanced";
-  return "quick";
-}
-
 export async function OPTIONS(request: NextRequest) {
   return handleOptions(request);
 }
 
 export async function POST(request: NextRequest) {
-  const startedAt = Date.now();
-  const corsHeaders = getCorsHeaders(request);
-  const requestId = resolveRequestId(request);
-  const lp = (msg: string) => logPrefix(requestId, "/api/upgrade") + " " + msg;
-
-  // Attach request ID to all responses
-  corsHeaders["x-request-id"] = requestId;
-
-  // ── 1. Authentication ─────────────────────────────────────
-  const userId = await resolveAuthUserId(request);
-  if (!userId) {
-    return NextResponse.json(
-      { error: "unauthorized", message: "Sign in required to optimize prompts.", code: "AUTH_REQUIRED" },
-      { status: 401, headers: corsHeaders }
-    );
-  }
-
-  // ── 2. Rate Limiting ──────────────────────────────────────
-  const rateLimitResult = await rateLimit("optimize", userId);
-  if (!rateLimitResult.success) {
-    return buildRateLimitResponse(rateLimitResult, corsHeaders);
-  }
-
-  // ── 3. Input Validation via Zod ───────────────────────────
-  let rawBody: unknown;
-  try {
-    rawBody = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "invalid_json", detail: "Request body must be valid JSON", code: "INVALID_JSON" },
-      { status: 400, headers: corsHeaders }
-    );
-  }
-
-  const parseResult = upgradeSchema.safeParse(rawBody);
-  if (!parseResult.success) {
-    return NextResponse.json(
-      {
-        error: "invalid_request",
-        detail: parseResult.error.issues[0]?.message || "Validation failed",
-        code: "VALIDATION_FAILED",
-      },
-      { status: 400, headers: corsHeaders }
-    );
-  }
-
-  const parsed = parseResult.data;
+  const ready = await prepareUpgrade(request,"/api/upgrade",upgradeSchema);
+  if (ready.response) return ready.response;
+  const {startedAt,corsHeaders,requestId,lp,userId,parsed} = ready;
   const { text, contextBlocks } = parsed;
   const mode = mapStrategyToMode(parsed.strategy, parsed.mode);
 
-  // ── 4. Fail closed before spending credits if AI provider is unconfigured ──
-  if (!process.env.OPENROUTER_API_KEY) {
-    console.error(lp("OPENROUTER_API_KEY is not configured — aborting before credit deduction."));
-    return NextResponse.json(
-      {
-        error: "provider_not_configured",
-        message: "AI optimization service is temporarily unavailable.",
-        code: "PROVIDER_NOT_CONFIGURED",
-        requestId,
-      },
-      { status: 503, headers: corsHeaders }
-    );
-  }
-
-  // ── 5. Plan check, credit reservation, model call, settle or refund ──
   const inputTokens = estimateTokens(
     text,
     ...(contextBlocks ?? []).flatMap((b) => [b.title, b.content])
