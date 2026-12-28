@@ -163,7 +163,7 @@ export function AnalyticsDashboard({
   }
 
   // ── 1. Global Empty State (0 optimizations ever) ──
-  if (!loading && data && data.totalLogsCount === 0) {
+  if (!loading && !error && data && data.totalLogsCount === 0 && data.credits.creditsUsed === 0 && range === initialRange) {
     return (
       <div className="space-y-8">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-white/[0.06]">
@@ -225,7 +225,6 @@ export function AnalyticsDashboard({
               <h1 className="text-[32px] font-semibold tracking-tight text-white mb-1">
                 Analytics &amp; Intelligence
               </h1>
-              <p className="text-xs text-white/60">UTC calendar days · Retained history only{range === "1y" ? " · Prior year unavailable" : ""}</p>
               {data?.isAdmin && (
                 <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-bold tracking-wider uppercase font-mono flex items-center gap-1">
                   <ShieldCheck className="w-3.5 h-3.5" />
@@ -234,7 +233,7 @@ export function AnalyticsDashboard({
               )}
             </div>
             <p className="text-[14px] text-white/50">
-              Usage intelligence, prompt quality lift, platform distribution, and credit telemetry.
+              UTC calendar days · Retained history only{range === "1y" ? " · Prior year unavailable" : ""}
             </p>
           </div>
 
@@ -293,9 +292,9 @@ export function AnalyticsDashboard({
                     </span>
                   )
                 ) : (
-                  <span className="text-white/40">Baseline period</span>
+                  <span className="text-white/40">No comparable baseline</span>
                 )}
-                <span className="text-white/40">vs prior period</span>
+                {overview?.optimizations.changePct != null && <span className="text-white/40">vs prior period</span>}
               </div>
             </div>
           </div>
@@ -315,7 +314,7 @@ export function AnalyticsDashboard({
                   <span className="text-white/60">Unlimited (Admin)</span>
                 ) : (
                   <span className="text-white/50">
-                    {overview?.creditsUsed.usagePctOfAllowance}% of monthly quota
+                    Net charges for this range
                   </span>
                 )}
                 {overview?.creditsUsed.changePct !== null && overview?.creditsUsed.changePct !== undefined && (
@@ -344,7 +343,7 @@ export function AnalyticsDashboard({
               <div className="mt-2 flex items-center gap-1.5 text-[11px] font-mono">
                 {overview?.averageScore.hasScoringData && overview.averageScore.changePct !== null ? (
                   <span className={overview.averageScore.changePct >= 0 ? "text-emerald-400 font-medium" : "text-red-400 font-medium"}>
-                    {overview.averageScore.changePct >= 0 ? `+${overview.averageScore.changePct}%` : `${overview.averageScore.changePct}%`}
+                    {overview.averageScore.changePct >= 0 ? `+${overview.averageScore.changePct.toFixed(1)}%` : `${overview.averageScore.changePct.toFixed(1)}%`}
                   </span>
                 ) : (
                   <span className="text-white/40">
@@ -691,7 +690,7 @@ export function AnalyticsDashboard({
               <div className="flex items-baseline justify-between">
                 <div>
                   <div className="text-[28px] font-bold text-white tracking-tight">
-                    {data?.credits.creditsRemaining.toLocaleString() || "0"}
+                    {data?.isAdmin ? "Unlimited" : data?.credits.creditsRemaining.toLocaleString() || "0"}
                   </div>
                   <div className="text-[12px] font-mono text-white/40">Credits remaining</div>
                 </div>
@@ -701,7 +700,7 @@ export function AnalyticsDashboard({
                     {data?.credits.creditsUsed.toLocaleString()} used in selected range
                   </div>
                   <div className="text-[12px] font-mono text-white/40">
-                    {data?.isAdmin ? "Unlimited quota" : `of ${data?.credits.monthlyAllowance} monthly`}
+                    {data?.isAdmin ? "Unlimited quota" : `Monthly allowance ${data?.credits.monthlyAllowance}`}
                   </div>
                 </div>
               </div>
@@ -760,7 +759,7 @@ export function AnalyticsDashboard({
             <div>
               <h2 className="text-[16px] font-semibold text-white">Activity Heatmap</h2>
               <p className="text-[12px] text-white/40">
-                Annual PromptPro interaction density.
+                Retained prompt history over the last 365 UTC days.
               </p>
             </div>
             <div className="flex items-center gap-2 text-[11px] font-mono text-white/40">
@@ -777,22 +776,23 @@ export function AnalyticsDashboard({
             <div
               className="inline-grid gap-[3px] min-w-[700px]"
               style={{
-                gridTemplateColumns: "repeat(52, 11px)",
+                gridTemplateColumns: "repeat(53, 11px)",
                 gridTemplateRows: "repeat(7, 11px)",
                 gridAutoFlow: "column",
               }}
             >
               {(() => {
-                const today = new Date()
+                const today = new Date(data?.activity.at(-1)?.date ?? Date.now())
                 const heatmapMap = new Map(data?.heatmap.map((h) => [h.date, h.count]) || [])
                 const cells = []
-                for (let i = 363; i >= 0; i--) {
+                for (let i = 364; i >= 0; i--) {
                   const d = new Date(today.getTime() - i * 24 * 60 * 60 * 1000)
                   const dateStr = d.toISOString().split("T")[0]
                   const count = heatmapMap.get(dateStr) || 0
                   
                   let bg = "rgba(255,255,255,0.05)"
-                  if (count === 1) bg = "rgba(255,255,255,0.25)"
+                  if (count === 0) bg = "rgba(255,255,255,0.05)"
+                  else if (count === 1) bg = "rgba(255,255,255,0.25)"
                   else if (count <= 3) bg = "rgba(255,255,255,0.50)"
                   else if (count <= 7) bg = "rgba(255,255,255,0.75)"
                   else if (count > 7) bg = "#FFFFFF"

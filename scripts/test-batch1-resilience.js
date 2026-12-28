@@ -118,7 +118,7 @@ check(
 
 // ─── 3. Upgrade Route Integration ───────────────────────────────
 
-const upgradeRoute = fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8');
+const upgradeRoute = (fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8') + fs.readFileSync('web/src/lib/upgrade-request.ts', 'utf8'));
 // The route hands the model run to run-upgrade.ts and the reply to metered-upgrade.ts
 const runUpgrade = fs.readFileSync('web/src/lib/run-upgrade.ts', 'utf8');
 const meteredUpgrade = fs.readFileSync('web/src/lib/metered-upgrade.ts', 'utf8');
@@ -161,7 +161,7 @@ check(
 
 // ─── 4. Optimize Route Integration ─────────────────────────────
 
-const optimizeRoute = fs.readFileSync('web/src/app/api/optimize/route.ts', 'utf8');
+const optimizeRoute = (fs.readFileSync('web/src/app/api/optimize/route.ts', 'utf8') + fs.readFileSync('web/src/lib/upgrade-request.ts', 'utf8'));
 
 check(
   'optimize/route.ts: imports resolveRequestId',

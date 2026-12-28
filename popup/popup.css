@@ -34,11 +34,6 @@
   --accent-green: #30d158;
 
   /* Usage Meter Tokens */
-  --meter-track: rgba(255, 255, 255, 0.08);
-  --meter-fill: var(--color-silver-300);
-  --meter-fill-low: var(--color-amber-400);
-  --meter-height: 4px;
-  --meter-radius: 2px;
 
   /* Borders & Surfaces */
   --border-subtle: rgba(255, 255, 255, 0.06);
@@ -46,8 +41,7 @@
   --border-strong: rgba(255, 255, 255, 0.15);
 
   /* Dimensions & Spacing */
-  --radius-card: 16px;
-  --radius-pill: 999px;
+  --radius-card: var(--radius-lg);
   --dock-height: 54px;
   --dock-offset: 16px;
 
@@ -290,7 +284,7 @@ textarea:focus-visible,
   padding: 2.5px 7px;
   border-radius: 6px;
   line-height: 1.2;
-  transition: all 0.2s ease;
+  transition: all var(--duration-normal) ease;
 }
 
 /* ── Sync Indicator & Tooltip ── */
@@ -309,7 +303,7 @@ textarea:focus-visible,
   border-radius: 50%;
   background: #30d158;
   box-shadow: 0 0 6px rgba(48, 209, 88, 0.5);
-  transition: all 0.2s ease;
+  transition: all var(--duration-normal) ease;
   flex-shrink: 0;
 }
 
@@ -549,7 +543,7 @@ textarea:focus-visible,
   border-radius: 10px;
   color: #86868b;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--duration-normal) ease;
   position: relative;
   z-index: 2;
   font-family: inherit;
@@ -2030,7 +2024,7 @@ textarea:focus-visible,
   border-radius: 10px;
   color: #86868b;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--duration-normal) ease;
   position: relative;
   z-index: 2;
   font-family: inherit;
