@@ -200,12 +200,45 @@ describe('Upgrade: when it does not work', () => {
     await p.press();
     await p.end('lost', { code: 'NO_ANSWER', message: "We couldn't get this upgrade back." });
     expect(screen.getByRole('heading', { name: "We couldn't get this upgrade back" })).toBeInTheDocument();
-    expect(p.page()).toHaveTextContent('You have 342 credits.');
+    expect(p.page()).toHaveTextContent('Try again looks for it once more. You won’t pay twice. You have 342 credits.');
     await p.user.click(screen.getByRole('button', { name: 'Try again' }));
     await p.c.settle();
     expect(p.c.asked('START_UPGRADE')).toHaveLength(2);
     expect(p.c.asked('START_UPGRADE')[1]).toMatchObject({ text: 'write a post', mode: 'quick', basic: false, blocks: BLOCKS, tabId: 1, url: CHAT_URL });
     expect(p.waiting()).toBeInTheDocument();
+  });
+
+  it.each([['gone from the server', 'RESULT_GONE', 0], ['too old', 'NO_ANSWER', 11 * 60 * 1000]])('lost, and %s: says that trying again is a new upgrade, and what it costs', async (_why, code, age) => {
+    const p = await open();
+    await p.press();
+    await p.end('lost', { code, message: '' });
+    await act(async () => { await p.c.api.storage.local.set({ upgrades: p.all().map((u: any) => ({ ...u, startedAt: u.startedAt - age })) }); });
+    expect(p.page()).toHaveTextContent('It may have used 1 credit. Trying again uses 1 more. You have 342 credits.');
+  });
+
+  it('while it runs, the worker is asked to go on, also when the panel is seen again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = await open();
+    await act(() => vi.advanceTimersByTimeAsync(40_000));
+    expect(p.c.asked('RESUME_UPGRADES')).toHaveLength(0);
+    await p.press();
+    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    expect(p.c.asked('RESUME_UPGRADES')).toHaveLength(2);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(p.c.asked('RESUME_UPGRADES')).toHaveLength(3);
+    await p.finish();
+    await act(() => vi.advanceTimersByTimeAsync(40_000));
+    expect(p.c.asked('RESUME_UPGRADES')).toHaveLength(3);
+    vi.useRealTimers();
+  });
+
+  it('says to the worker when the notes are in the message already', async () => {
+    const p = await open({ answers: { PANEL_READ: () => ({ ok: true, text: 'write a post', blocks: BLOCKS, attached: true, url: CHAT_URL }) } });
+    await p.press();
+    expect(p.c.asked('START_UPGRADE')[0]).toMatchObject({ attached: true });
+    await p.end('failed', { code: 'OPT_PROVIDER_ERROR', message: 'x', status: 502 });
+    await p.user.click(screen.getByRole('button', { name: 'Use the basic rewrite' }));
+    expect(p.c.asked('START_UPGRADE')[1]).toMatchObject({ attached: true, basic: true });
   });
 
   it.each([

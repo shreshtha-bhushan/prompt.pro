@@ -293,7 +293,7 @@ describe('The first upgrade', () => {
     } });
     await press('Use an example');
     expect(c.toldPage('PANEL_WRITE').every((m) => m.expected === '')).toBe(true);
-    expect(within(screen.getByRole('dialog')).getByText('Your message changed')).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByText('Your chat has a message')).toBeInTheDocument();
   });
 
   it('a message: press Upgrade; and the line can be hidden for good', async () => {

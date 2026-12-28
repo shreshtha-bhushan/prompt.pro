@@ -75,6 +75,7 @@ describe('Home: every state', () => {
 
   it('session ended: sign in, or the basic rewrite', async () => {
     const { card } = await open({ store: withNotes({ authExpired: true }) });
+    expect(screen.queryByRole('status', { name: 'Loading credits' })).toBeNull(); // nobody is asking for them
     expect(within(card()).getByRole('button', { name: 'Sign in to upgrade' })).toBeEnabled();
     expect(within(card()).getByRole('button', { name: 'Use the basic rewrite' })).toBeEnabled();
     expect(card()).toHaveTextContent('write landing page copy');

@@ -30,7 +30,7 @@ describe('Profile', () => {
   });
 
   it.each([
-    ['Autocomplete', 'autocompleteEnabled', false], ['No filler', 'noFluff', true], ['Low token mode', 'lowTokenEnabled', true],
+    ['Autocomplete', 'autocompleteEnabled', false], ['No filler', 'noFluff', false], ['Low token mode', 'lowTokenEnabled', true],
     ['Remember each site', 'siteMemory', false], ['Score badge', 'showScoreBadge', false]
   ])('%s changes the setting that the chat reads', async (name, key, value) => {
     const { c, user, page } = await open();
@@ -74,6 +74,12 @@ describe('Profile', () => {
     c.answers.SYNC_ACCOUNT = { ok: false, code: 'OFFLINE' };
     await press(/Sync now/);
     expect(row()).toHaveTextContent("Couldn't sync. Check your connection and try again.");
+  });
+
+  it('says what is too long for the account', async () => {
+    const long = { id: 'h1', owner: 'user_a', text: 'x'.repeat(10001), timestamp: 1 };
+    const { page } = await open({ store: signedIn({ promptDb: { history: [long, { ...long, id: 'h2', text: 'short' }], library: [], contextBlocks: [], historyLimit: 50 } }) });
+    expect(page.getByRole('button', { name: /Sync now/ })).toHaveTextContent('1 upgrade is too long for your account and stays on this device.');
   });
 
   it('signs out at once when everything is in the account', async () => {

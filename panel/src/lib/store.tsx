@@ -30,7 +30,7 @@ export interface Store {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  defaultStrategy: 'enhance', defaultTone: null, showScoreBadge: true, noFluff: false, lowTokenEnabled: false,
+  defaultStrategy: 'enhance', defaultTone: null, showScoreBadge: true, noFluff: true, lowTokenEnabled: false,
   siteMemory: true, openrouterEnabled: true, autocompleteEnabled: true
 };
 
@@ -54,7 +54,7 @@ export function toStore(raw: Raw): Store {
   const mine = <T extends Owned>(list: T[] | undefined) => (list ?? []).filter((x) => (x.owner ?? null) === id);
 
   const snapshot = raw.entitlementSnapshot;
-  const plan: Plan = account && snapshot && snapshot.owner === id ? { ...NO_PLAN, ...snapshot, known: true } : NO_PLAN;
+  const plan: Plan = account && !raw.authExpired && snapshot && snapshot.owner === id ? { ...NO_PLAN, ...snapshot, known: true } : NO_PLAN;
   const allowed = plan.isAdmin ? (['quick', 'advanced', 'max'] as Mode[]) : plan.allowedModes;
   const contextIsOurs = (raw.contextMeta?.ownerId ?? null) === id;
   const known = !!account || !!raw.skipLogin; // from before there was a welcome

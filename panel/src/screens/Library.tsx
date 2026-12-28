@@ -2,7 +2,7 @@ import { Fragment, useRef, useState } from 'react';
 import { useChat } from '../lib/chat';
 import { ask, type Answer, type Prompt } from '../lib/chrome';
 import { useDelete } from '../lib/remove';
-import { blanksIn, isLimitReached, limitOf } from '../lib/shared';
+import { blanksIn, isLimitReached, limitOf, LONGEST_PROMPT } from '../lib/shared';
 import { useStore } from '../lib/store';
 import { CopyButton } from '../ui/CopyButton';
 import { Find } from '../ui/Find';
@@ -88,7 +88,7 @@ function NewPrompt() {
       return res.ok ? null : res;
     }}>
       <Field label="Title" name="title" maxLength={120} placeholder="Meeting summary" />
-      <TextField label="Prompt" name="text" style={{ height: 168 }} placeholder="Write a newsletter for {{client}} about {{topic}}." />
+      <TextField label="Prompt" name="text" maxLength={LONGEST_PROMPT} style={{ height: 168 }} placeholder="Write a newsletter for {{client}} about {{topic}}." />
     </Form>
   );
 }

@@ -150,6 +150,8 @@ Two things keep time of their own: the toggle, which is the old one (300–400 m
 2. Is the text still exactly what we last read or wrote? If not, it changes nothing and the panel asks. **Keep my message** is the main button; **Replace anyway** or **Undo anyway** is the other.
 3. Reading, comparing and writing happen in one step, so no key press fits between them.
 
+Insert has one more rule: when the box already has a message, it always asks first, because that message was never shown beside the text being inserted.
+
 "Anyway" accepts only the text that was in the box when the question was asked. If you type again, it asks again.
 
 **Recovery.** The server keeps a paid result for about 10 minutes under the request's own number. After an interruption the extension asks for that number again. This needs one small read-only addition on the server, because sending a request again could start, and charge for, a new one if the first had been refunded. Until that addition is released, an upgrade you are still waiting for is sent again under the same number, and one you had left is not: the panel then says "We couldn't get this upgrade back" and shows the balance from the server.

@@ -71,6 +71,8 @@ export interface RunningUpgrade {
   change?: string | null;
   original?: string | null;
   cost?: number;
+  /** The notes are in the message already, above the user's words */
+  attached?: boolean;
   state: 'ready' | 'sent' | 'done' | 'failed' | 'lost';
   /** The user stopped waiting for it */
   left?: boolean;

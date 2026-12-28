@@ -30,7 +30,7 @@ export async function writeToChat({ tabId, url, text, expected }: { tabId: numbe
 const bare = (url: string | undefined) => { try { const { origin, pathname } = new URL(url ?? ''); return origin + pathname; } catch { return ''; } };
 const REFUSED = "Couldn't change the message. Copy the text instead.";
 
-interface Put { place: Place; text: string; expected: string; why: string; label: string }
+interface Put { place: Place; text: string; expected: string; why: string; label: string; title?: string }
 
 /** Changes a message, and asks the user where that needs them. */
 export function useWrite() {
@@ -57,7 +57,7 @@ export function useWrite() {
       if (answer.code === 'NO_BOX') return toast('There is no message box on this page.', undefined, 'bad');
       if (answer.code !== 'CHANGED') return toast(REFUSED, undefined, 'bad');
       // "Anyway" means the text that is there now. If more is written meanwhile, it asks again.
-      sheet.open('Your message changed', <Changed why={job.why} label={job.label} onAnyway={() => { sheet.close(); void put({ ...job, expected: answer.now ?? '' }, done); }} />);
+      sheet.open(job.title ?? 'Your message changed', <Changed why={job.why} label={job.label} onAnyway={() => { sheet.close(); void put({ ...job, expected: answer.now ?? '' }, done); }} />);
     }
 
     const undo = (place: Place, { previous, written }: Written) => () => {
@@ -67,13 +67,13 @@ export function useWrite() {
     return {
       put,
       undo,
-      /** Puts a text in the open chat, in place of what is in its box, or of `over` only. `done` gets the Undo. */
-      async insert(text: string, done: (undo: () => void, site: string) => void | Promise<void>, over?: string) {
+      /** Puts a text in the open chat. When there is a message, the user is asked first. `done` gets the Undo. */
+      async insert(text: string, done: (undo: () => void, site: string) => void | Promise<void>) {
         const { tabId, site, send } = now.current;
         const read = await send<{ text: string; url: string }>('PANEL_READ');
         if (!read.ok || tabId === null) return toast("Couldn't reach the chat. Reload the page and try again.", undefined, 'bad');
         const place = { tabId, url: read.url, site };
-        return put({ place, text, expected: over ?? read.text, why: 'You wrote in the chat just now. Inserting removes that.', label: 'Insert anyway' }, (w) => done(undo(place, w), site ? SITES[site] : ''));
+        return put({ place, text, expected: read.text.trim() ? '' : read.text, title: 'Your chat has a message', why: 'Inserting this text removes your message.', label: 'Replace anyway' }, (w) => done(undo(place, w), site ? SITES[site] : ''));
       },
       /** Asks for the {{blanks}} in a text first, when it has any. */
       fill(text: string, button: string, run: (text: string) => void) {

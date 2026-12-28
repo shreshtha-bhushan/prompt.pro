@@ -38,8 +38,8 @@ beforeEach(() => {
   };
 });
 
-async function open(more: object = {}) {
-  let box = 'hello';
+async function open(more: object = {}, text = 'hello') {
+  let box = text;
   const c = fakeChrome({
     store: signedIn({ promptDb: { history: [], library: [PROMPT], contextBlocks: [], historyLimit: 50 }, ...more }), page: chatPage({ text: box, score: 40 }),
     answers: {
@@ -89,7 +89,7 @@ describe('the star that leaves', () => {
   });
 
   it('after Insert in the Library: the same, and Undo comes last', async () => {
-    const p = await open();
+    const p = await open({}, '');
     await p.user.click(screen.getByRole('tab', { name: 'Library' }));
     order = [];
     const button = screen.getByRole('button', { name: 'Insert' });
@@ -104,7 +104,7 @@ describe('the star that leaves', () => {
   });
 
   it.each([['Replace message', 'Replaced', upgraded], ['Insert', 'Inserted', async () => {
-    const p = await open();
+    const p = await open({}, '');
     await p.user.click(screen.getByRole('tab', { name: 'Library' }));
     return p;
   }]] as const)('%s, pressed twice, writes and flies once', async (name, says, start) => {
@@ -121,7 +121,7 @@ describe('the star that leaves', () => {
   });
 
   it('does not fly for the keyboard. The message is written all the same', async () => {
-    const p = await open();
+    const p = await open({}, '');
     await p.user.click(screen.getByRole('tab', { name: 'Library' }));
     order = [];
     moves.length = 0;

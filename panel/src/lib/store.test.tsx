@@ -13,6 +13,11 @@ async function read(store: Record<string, unknown>) {
 const upgrade = (owner: string | null) => ({ id: `u-${owner}`, owner, tabId: 1, state: 'sent', text: 'hi', startedAt: 1 });
 
 describe('useStore', () => {
+  it('after the session ended, the plan is not known: what is stored can be a stand-in', async () => {
+    expect((await read(signedIn())).now.plan.known).toBe(true);
+    expect((await read(signedIn({ authExpired: true }))).now.plan.known).toBe(false);
+  });
+
   it('is loading until the storage has answered', async () => {
     const c = fakeChrome({ store: signedIn() });
     const hook = renderHook(() => useStore(), { wrapper: StoreProvider });

@@ -11,7 +11,7 @@ const item = (id: string, timestamp: number, more: object = {}) => ({ id, owner:
 const HISTORY = [item('one', daysAgo(0)), item('two', daysAgo(1), { site: 'claude' }), item('three', daysAgo(5)), item('four', daysAgo(20)), item('five', daysAgo(400))];
 const db = (history: object[]) => ({ promptDb: { history, library: [], contextBlocks: [], historyLimit: 50 } });
 
-async function open({ history = HISTORY, store = signedIn(db(history)), text = 'hello', ...options }: Parameters<typeof fakeChrome>[0] & { history?: object[]; text?: string } = {}) {
+async function open({ history = HISTORY, store = signedIn(db(history)), text = '', ...options }: Parameters<typeof fakeChrome>[0] & { history?: object[]; text?: string } = {}) {
   let box = text;
   const c = fakeChrome({
     store, page: chatPage({ text }), ...options,
@@ -75,11 +75,27 @@ describe('History', () => {
     expect(within(page).queryByRole('button', { name: 'Shorter' })).toBeNull();
     await p.user.click(within(page).getByRole('button', { name: 'Insert in ChatGPT' }));
     await waitFor(() => expect(p.box).toBe('Better one'));
-    expect(p.c.toldPage('PANEL_WRITE')[0]).toMatchObject({ expected: 'hello', url: CHAT_URL });
+    expect(p.c.toldPage('PANEL_WRITE')[0]).toMatchObject({ expected: '', url: CHAT_URL });
     expect(within(page).getByRole('button', { name: 'Inserted' })).toBeInTheDocument();
     await p.user.click(await screen.findByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(p.box).toBe('hello'));
+    await waitFor(() => expect(p.box).toBe(''));
     await waitFor(() => expect(within(page).getByRole('button', { name: 'Insert in ChatGPT' })).toBeInTheDocument(), { timeout: 2500 });
+  });
+
+  it('asks before it takes the place of a message in the chat', async () => {
+    const p = await open({ text: 'hello' });
+    await p.user.click(p.row('Ask one'));
+    await p.user.click(screen.getByRole('button', { name: 'Insert in ChatGPT' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Your chat has a message' });
+    expect(p.box).toBe('hello');
+    await p.user.click(within(sheet).getByRole('button', { name: 'Keep my message' }));
+    expect(p.box).toBe('hello');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 2500 });
+    await p.user.click(screen.getByRole('button', { name: 'Insert in ChatGPT' }));
+    await p.user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Replace anyway' }));
+    await waitFor(() => expect(p.box).toBe('Better one'));
+    await p.user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(p.box).toBe('hello'));
   });
 
   it('opens old ones that have no original message or score', async () => {

@@ -70,11 +70,12 @@ async function openWorld(browser, { who = 'user_1', tier = 'plus', account = {},
   accounts.hook = hook;
   const server = makeServer({ extension: (call) => accounts.server(call), plan: { tier, isAdmin: false, monthlyCredits: 500, creditsResetAt: new Date(Date.now() + 12 * 864e5).toISOString(), allowedModes: MODES[tier], limits: LIMITS[tier] } });
   server.balance = { ...balance };
-  let worker = null; const listeners = []; const panels = []; const tabs = []; const problems = []; const ports = new Map(); const closing = []; let lastTab = 0; let opening = null;
+  let worker = null; const listeners = []; const panels = []; const tabs = []; const problems = []; const ports = new Map(); const closing = []; let lastTab = 0; let opening = null; let asleep = false;
   const start = (stored, ahead = 0) => {
     worker = boot({ clock: true, ahead, store: stored, server: (call) => server.server(call), onOpen: ({ id, url, windowId, active }) => { if (windowId !== undefined) opening = addTab({ id, url, windowId, active: active !== false }); } });
     listeners.forEach((l) => worker.onStorage(l));
   };
+  const restart = (ahead = 0) => { const old = worker; asleep = false; old.stop(); start(old.store, old.now() - Date.now() + ahead); };
   // Whoever is connected to the worker stays so when it is stopped and started
   const hub = { send: (...args) => worker.send(...args), local: { get: (a) => worker.local.get(a), set: (a) => worker.local.set(a), remove: (a) => worker.local.remove(a) }, onStorage: (l) => { listeners.push(l); worker.onStorage(l); } };
   start({
@@ -162,7 +163,7 @@ async function openWorld(browser, { who = 'user_1', tier = 'plus', account = {},
       return route.fulfill({ contentType: TYPES[path.extname(file)], headers: { 'content-security-policy': RULES }, body: fs.readFileSync(file) });
     });
     const orders = does(panel);
-    await page.exposeFunction('__send', (m) => worker.send(m.type, m.payload, OWN_PAGE));
+    await page.exposeFunction('__send', (m) => { if (asleep) restart(); return worker.send(m.type, m.payload, OWN_PAGE); });
     await page.exposeFunction('__storage', (op, arg) => worker.local[op](arg));
     await page.exposeFunction('__browser', (op, args) => orders[op](...args));
     await page.addInitScript(browserInPage, windowId);
@@ -210,7 +211,9 @@ async function openWorld(browser, { who = 'user_1', tier = 'plus', account = {},
     website: async (id) => { await opening; await tick(); const { token, user } = as(id); return worker.send('SYNC_CLERK_TOKEN', { token, user }, { origin: PROD, url: `${PROD}/dashboard`, tab: { id: 1001 } }); },
     websiteSignsOut: () => worker.send('CLEAR_AUTH_SESSION'),
     /** As Chrome does after 30 quiet seconds, and at the next message */
-    restart: (ahead = 0) => { const old = worker; old.stop(); start(old.store, old.now() - Date.now() + ahead); },
+    restart,
+    /** The same, but it starts only when the panel sends a message */
+    sleep: () => { worker.stop(); asleep = true; },
     wait: (ms) => worker.wait(ms),
     async close() {
       for (const p of panels.splice(0)) await p.page.context().close().catch(() => {});

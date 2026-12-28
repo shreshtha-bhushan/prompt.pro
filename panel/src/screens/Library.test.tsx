@@ -11,7 +11,7 @@ const LIBRARY = [
 const db = (library: object[]) => ({ promptDb: { history: [], library, contextBlocks: [], historyLimit: 50 } });
 
 async function open({ library = LIBRARY, store = signedIn(db(library)), ...options }: Parameters<typeof fakeChrome>[0] & { library?: object[] } = {}) {
-  let box = 'hello';
+  let box = '';
   const c = fakeChrome({
     store, page: chatPage({ text: box }), ...options,
     answers: {
@@ -39,7 +39,7 @@ describe('Library', () => {
     await act(() => vi.advanceTimersByTimeAsync(450)); // the button is read first
     await p.user.click(screen.getByRole('button', { name: 'Undo' }));
     await p.c.settle();
-    expect(p.box).toBe('hello');
+    expect(p.box).toBe('');
     await act(() => vi.advanceTimersByTimeAsync(1600));
     expect(p.card('Code reviewer').getByRole('button', { name: 'Insert' })).toBeInTheDocument();
   });

@@ -346,6 +346,14 @@ const workTests = {
     let p = await w.openPanel(); await synced(w); await removeUpgrade(p); await p.toast('Deleted from history'); await p.close(); p = await w.openPanel(); await synced(w); await p.tab('History'); await p.sees('No upgrades yet'); eq(deletions(w), []);
     await w.wait(8000); await until(() => eq([deletions(w).length, w.mine().history], [1, []])); await w.wait(20000); eq(deletions(w).length, 1);
   }],
+  '[R] the worker stopped, and nothing else wakes it: the panel that waits does': [{}, async (w) => {
+    await w.openChat('Claude', { text: DRAFT }); const p = await w.openPanel(); const g = gate(); w.server.running = g.wait; await pressUpgrade(p); await waits(p); await g.reached();
+    w.sleep(); g.open(); await p.page.waitForTimeout(500); await waits(p); await p.page.waitForTimeout(16000); await w.wait(5000); await hasResult(p); eq([w.server.charges, history(w)], [[1], [better()]]);
+  }],
+  '[R] Insert asks before it takes the place of a message': [{ account: { library: [inAccount()] } }, async (w) => {
+    const c = await w.openChat('ChatGPT', { text: DRAFT }); const p = await w.openPanel(); await synced(w); await p.tab('Library'); await p.press('Insert'); await p.sees('Your chat has a message'); await c.says(DRAFT);
+    await p.press('Replace anyway'); await p.toast('Inserted in ChatGPT'); await c.says(PROMPT.text); await p.press('Undo'); await c.says(DRAFT);
+  }],
   '[R] the worker stopped during an upgrade: one charge, and the result': [{}, async (w) => {
     const c = await w.openChat('Claude', { text: DRAFT }); const p = await w.openPanel(); const g = gate(); w.server.running = g.wait; await pressUpgrade(p); await waits(p); await g.reached();
     w.restart(); await w.wait(5000); await waits(p); g.open(); await w.wait(5000); await hasResult(p); await p.press('Replace message'); await c.says(better()); eq([w.server.charges, history(w)], [[1], [better()]]);

@@ -90,7 +90,7 @@ export function Home({ active }: { active: boolean }) {
         <span className="val">{TONES.find((t) => t.toLowerCase() === tone) ?? tone}<Icon name="updown" size={15} /></span>
       </button>
     </div>
-    {store.account && <CreditsRow />}
+    {store.account && !store.expired && <CreditsRow />}
   </>;
 }
 
@@ -183,7 +183,7 @@ function Tip({ text, site }: { text: string; site: string }) {
   );
   return (
     <p className="tip"><span>Write anything in {site}. No idea?</span>
-      <button type="button" className="link" onClick={() => { void write.insert(EXAMPLE, (undo) => toast('Example added', undo), ''); }}>Use an example</button></p>
+      <button type="button" className="link" onClick={() => { void write.insert(EXAMPLE, (undo) => toast('Example added', undo)); }}>Use an example</button></p>
   );
 }
 

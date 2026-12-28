@@ -10,7 +10,7 @@ Draft. Nothing here is released. Each release below needs its own approval.
 
 New in the panel:
 
-- Upgrade the message in your chat, compare it with your own text, then replace, insert or copy it. Undo puts your text back.
+- Upgrade the message in your chat, compare it with your own text, then replace, insert or copy it. Undo puts your text back. Inserting a saved prompt asks first when your chat already has a message.
 - If you typed something in the meantime, PromptPro asks before it replaces your message.
 - Close the panel during an upgrade, and the result is there when you open it again.
 - Delete an upgrade, a prompt or a note, and undo it for a few seconds.

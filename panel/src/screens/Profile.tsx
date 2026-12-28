@@ -4,6 +4,7 @@ import { ago, initials, listCounts, midnight } from '../lib/format';
 import { useGo } from '../lib/go';
 import { PLANS, planName } from '../lib/plans';
 import { saveSettings } from '../lib/settings';
+import { LONGEST_PROMPT, LONGEST_UPGRADE } from '../lib/shared';
 import { sound } from '../lib/sound';
 import { useStore } from '../lib/store';
 import { Activity } from '../ui/Activity';
@@ -80,12 +81,14 @@ function Preference({ name, label, note }: { name: OnOff; label: string; note: s
 }
 
 function SyncRow() {
-  const { sync } = useStore();
+  const { sync, history, library } = useStore();
   const [mine, run] = useAction(syncAccount);
   const state = mine || (sync?.state === 'syncing' ? 'busy' : '');
+  const long = listCounts([[history.filter((h) => onlyHere(h) && h.text.length > LONGEST_UPGRADE).length, 'upgrade'], [library.filter((l) => onlyHere(l) && l.text.length > LONGEST_PROMPT).length, 'prompt']]);
+  const kept = !long ? '' : /^1 \w+$/.test(long) ? `. ${long} is too long for your account and stays on this device.` : `. ${long} are too long for your account and stay on this device.`;
   const note = {
     busy: 'Syncing', ok: 'Up to date', bad: "Couldn't sync. Check your connection and try again.",
-    '': sync?.state === 'synced' ? `Updated ${ago(sync.at)}` : 'Not synced'
+    '': sync?.state === 'synced' ? `Updated ${ago(sync.at)}${kept}` : 'Not synced'
   }[state];
   return (
     <button type="button" className="row" aria-disabled={state === 'busy' || undefined} onClick={() => { if (state !== 'busy') void run(); }}>
@@ -134,6 +137,9 @@ function SignOut() {
   );
 }
 
+/** The account does not have it */
+const onlyHere = (x: { id: string; synced?: boolean }) => !x.synced && !isUuid(x.id);
+
 /** What only this device has would be gone */
 function Unsaved() {
   const { history, library, blocks, pendingDeletes, account } = useStore();
@@ -144,8 +150,7 @@ function Unsaved() {
     if (!res.ok) { toast("Couldn't sign out. Try again.", undefined, 'bad'); return false; }
     sheet.close();
   });
-  const onlyHere = (items: { id: string; synced?: boolean }[]) => items.filter((x) => !x.synced && !isUuid(x.id)).length;
-  const lost = listCounts([[onlyHere(history), 'upgrade'], [onlyHere(library), 'prompt'], [blocks.filter((b) => b.pending || !isUuid(b.id)).length, 'note'], [pendingDeletes.length, 'deletion']]);
+  const lost = listCounts([[history.filter(onlyHere).length, 'upgrade'], [library.filter(onlyHere).length, 'prompt'], [blocks.filter((b) => b.pending || !isUuid(b.id)).length, 'note'], [pendingDeletes.length, 'deletion']]);
   return <>
     <p className="soft">{lost || 'Some of your latest changes'} could not be sent to {account?.email || 'your account'}. If you sign out now, you lose {lost ? 'this' : 'them'}.</p>
     <button type="button" className="cta wide" onClick={sheet.close}>Stay signed in</button>

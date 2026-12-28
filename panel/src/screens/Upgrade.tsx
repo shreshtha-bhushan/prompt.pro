@@ -43,11 +43,12 @@ function makeJob(first: Partial<Followed>) {
 const running = (u: RunningUpgrade | undefined) => !u || u.state === 'ready' || u.state === 'sent';
 const messageOf = (u: RunningUpgrade) => u.original ?? u.text;
 /** What an upgrade was started with, to start another like it */
-const startedWith = ({ tabId, url, siteId, projectId, projectName, blocks, text, strategy, tone, mode, basic, change, original }: RunningUpgrade) =>
-  ({ tabId, url, siteId, projectId, projectName, blocks, text, strategy, tone, mode, basic, change, original });
+const startedWith = ({ tabId, url, siteId, projectId, projectName, blocks, text, strategy, tone, mode, basic, change, original, attached }: RunningUpgrade) =>
+  ({ tabId, url, siteId, projectId, projectName, blocks, text, strategy, tone, mode, basic, change, original, attached });
 
 type Begin = (job: Job, choices: object, as?: 'id' | 'changeId') => Promise<Answer<{ id: string }>>;
 
+const WAKE_MS = 15 * 1000;
 /** Starts upgrades, and shows the one of this window that someone is waiting for, also after the panel was closed. */
 export function useUpgrades() {
   const { upgrades, account, project, loading } = useStore();
@@ -68,6 +69,15 @@ export function useUpgrades() {
     const uses = res.ok ? (res.sent ? res.cost : 0) : cost;
     toast(uses ? `Still finishing. This may use ${count(uses, 'credit')}.` : 'Stopped.', undefined, 'plain');
   }, [forAccount, toast]);
+  // Chrome stops a quiet service worker, for example while the computer sleeps. A message starts it, and it goes on by itself.
+  const waiting = upgrades.some((u) => u.state === 'ready' || u.state === 'sent');
+  useEffect(() => {
+    if (!waiting) return;
+    const wake = () => { if (!document.hidden) void ask('RESUME_UPGRADES'); };
+    const timer = setInterval(wake, WAKE_MS);
+    document.addEventListener('visibilitychange', wake);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', wake); };
+  }, [waiting]);
   const drop = useCallback((id: string) => { void ask('CLOSE_UPGRADE', { id, forAccount }); }, [forAccount]);
 
   const begin = useCallback<Begin>(async (job, choices, as = 'id') => {
@@ -118,14 +128,14 @@ export function useUpgrades() {
       page.close();
       toast(why, undefined, 'bad');
     };
-    const reading = send<{ text: string; blocks: Block[]; url: string }>('PANEL_READ');
+    const reading = send<{ text: string; blocks: Block[]; attached: boolean; url: string }>('PANEL_READ');
     show(job, reading);
     const read = await reading;
     if (job.get().over) return;
     if (!read.ok) return stop("Couldn't read your message. Reload the page and try again.");
     if (!read.text.trim()) return stop('Write a message first.');
     const res = await begin(job, {
-      tabId, url: read.url, siteId: site, projectId: project?.id ?? null, projectName: project?.name ?? '', blocks: read.blocks, text: read.text, ...choices
+      tabId, url: read.url, siteId: site, projectId: project?.id ?? null, projectName: project?.name ?? '', blocks: read.blocks, attached: read.attached, text: read.text, ...choices
     });
     if (!res.ok) stop(res.message ?? "Couldn't start the upgrade. Try again.");
   }, [begin, chat, page, project, show, toast]);
@@ -189,6 +199,16 @@ function Problem({ job, upgrade, begin, drop }: { upgrade: RunningUpgrade } & Pa
   const page = usePage();
   const toast = useToast();
   const lost = upgrade.state === 'lost';
+  // Until then our server has the result of this very upgrade, and does not charge for it again (background/upgrades.js)
+  const freshFor = upgrade.error?.code === 'RESULT_GONE' ? 0 : upgrade.startedAt + 10 * 60 * 1000 - Date.now();
+  const [, look] = useState(0);
+  useEffect(() => {
+    if (freshFor <= 0) return;
+    const timer = setTimeout(() => look((n) => n + 1), freshFor);
+    return () => clearTimeout(timer);
+  }, [freshFor]);
+  const uses = upgrade.cost ?? 0;
+  const again = freshFor > 0 ? 'Try again looks for it once more. You won’t pay twice.' : `It may have used ${count(uses, 'credit')}. Trying again uses ${uses} more.`;
   const start = async (basic: boolean) => {
     const res = await begin(job, { ...startedWith(upgrade), basic });
     if (!res.ok) toast(res.message ?? "Couldn't start the upgrade. Try again.", undefined, 'bad');
@@ -205,7 +225,7 @@ function Problem({ job, upgrade, begin, drop }: { upgrade: RunningUpgrade } & Pa
     <Page title="Upgrade">
       <div className="none" role="alert">
         <h2>{lost ? "We couldn't get this upgrade back" : "The upgrade didn't work"}</h2>
-        <p>{lost ? (plan.known && !plan.isAdmin ? `You have ${count(plan.creditsBalance, 'credit')}.` : 'Your message is unchanged.') : upgrade.error?.message}</p>
+        <p>{lost ? (plan.isAdmin ? 'Your message is unchanged.' : `${again}${plan.known ? ` You have ${count(plan.creditsBalance, 'credit')}.` : ''}`) : upgrade.error?.message}</p>
         <div className="ways">{ways.map((way, i) => <button key={way} type="button" className={i ? 'ghost wide' : 'cta'} onClick={steps[way][1]}>{steps[way][0]}</button>)}</div>
       </div>
     </Page>

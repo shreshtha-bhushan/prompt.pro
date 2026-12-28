@@ -21,3 +21,7 @@ const all = globalThis as unknown as { PromptProVariables: Variables; PromptProC
 export const { visibleBlocks, blocksInUse, formatAttachment } = all.PromptProContext;
 export const { parse: blanksIn, fill: fillBlanks } = all.PromptProVariables;
 export const { suggestTitle, limitOf, isLimitReached } = all.PromptProSaveRules;
+
+/** What an account can hold. background/account-sync.js has the same numbers. */
+export const LONGEST_UPGRADE = 10000;
+export const LONGEST_PROMPT = 20000;
