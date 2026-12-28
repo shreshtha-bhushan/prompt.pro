@@ -171,6 +171,46 @@ describe('useToast', () => {
   });
 });
 
+describe('the focus after a toast', () => {
+  function List() {
+    const say = useToast();
+    const [there, setThere] = useState(true);
+    return <>
+      <button role="tab" aria-selected="true">History</button>
+      {there && <button onClick={() => say('Deleted', () => {})}>Delete</button>}
+      <button onClick={() => setThere(false)}>Take away</button>
+      <button onClick={() => say('Copied')}>Copy</button>
+    </>;
+  }
+  const open = async () => {
+    const user = userEvent.setup();
+    render(<ToastProvider><nav className="nav"><List /></nav></ToastProvider>);
+    await user.click(screen.getByText('Delete'));
+    act(() => screen.getByText('Undo').focus());
+    return user;
+  };
+
+  it('goes back to where it was when Undo is pressed', async () => {
+    const user = await open();
+    await user.keyboard('{Enter}');
+    expect(screen.getByText('Delete')).toHaveFocus();
+  });
+
+  it('goes to the open tab when that is gone', async () => {
+    const user = await open();
+    act(() => fireEvent.click(screen.getByText('Take away')));
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('tab')).toHaveFocus();
+  });
+
+  it('is not lost when other words take the place of Undo', async () => {
+    await open();
+    act(() => fireEvent.click(screen.getByText('Copy')));
+    expect(screen.queryByText('Undo')).toBeNull();
+    expect(screen.getByText('Delete')).toHaveFocus();
+  });
+});
+
 describe('CopyButton', () => {
   it('copies, says so, and turns back', async () => {
     vi.useFakeTimers();

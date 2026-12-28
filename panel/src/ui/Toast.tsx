@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { focusBack } from './focus';
 import { Icon } from './icons';
 import { Status } from './Status';
 
@@ -16,8 +17,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [low, setLow] = useState(false);
   const [held, setHeld] = useState(false);
   const count = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+  const back = useRef(() => {});
+  /** The button that has the focus is about to go */
+  const leave = () => { if (box.current?.contains(document.activeElement)) back.current(); };
 
   const say = useCallback<Say>((text, undo, kind = 'ok') => {
+    leave();
     setMessage({ text, undo, kind, id: ++count.current });
     setShown(true);
     setHeld(false);
@@ -34,14 +40,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <Context value={say}>
       <Place value={setLow}>{children}</Place>
       <div
+        ref={box}
         role="status"
         className={`toast${shown ? '' : ' gone'}${low ? ' low' : ''}`}
         onPointerEnter={() => setHeld(true)}
         onPointerLeave={() => setHeld(false)}
-        onFocus={() => setHeld(true)}
+        onFocus={(e) => { setHeld(true); back.current = focusBack(e.relatedTarget as HTMLElement | null); }}
         onBlur={() => setHeld(false)}
       >
-        {message && <Words key={message.id} message={message} shown={shown} onUndo={() => { setShown(false); message.undo?.(); }} />}
+        {message && <Words key={message.id} message={message} shown={shown} onUndo={() => { leave(); setShown(false); message.undo?.(); }} />}
       </div>
     </Context>
   );

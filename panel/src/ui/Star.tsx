@@ -3,6 +3,9 @@ import { prefersCalm } from '../lib/motion';
 import type { Lamp } from './shader';
 
 const REST_MS = 20_000;
+/** Its start holds the graphics card, and with it every other drawing, for a moment. So it waits this long, and until nobody has pressed anything for a second. */
+const AFTER_MS = 3000;
+const QUIET_MS = 1000;
 const ACTIVITY = ['pointermove', 'pointerdown', 'keydown', 'wheel'];
 
 interface Props {
@@ -44,9 +47,10 @@ export function Star({ place, gone, ready = true, active = true }: Props) {
         setLamp((mine = lit));
       } catch { /* the still picture stays */ }
     };
-    // Someone waits for an upgrade already, and at the start of the panel everything else comes first
-    if (place === 'upgrade') void start(); else requestIdleCallback(() => void start(), { timeout: 2000 });
-    return end;
+    // Someone waits for an upgrade already. At the start of the panel, what people press first comes first.
+    if (place === 'upgrade') { void start(); return end; }
+    const stop = whenQuiet(() => requestIdleCallback(() => void start(), { timeout: 2000 }));
+    return () => { stop(); end(); };
   }, [wanted, place]);
 
   const run = active && !gone && !calm && !hidden && seen && !resting;
@@ -55,6 +59,19 @@ export function Star({ place, gone, ready = true, active = true }: Props) {
   return <div ref={box} className={`heat ${place}${gone ? ' gone' : ''}`} aria-hidden="true"><div /><div className="live" ref={live} /></div>;
 }
 
+function whenQuiet(run: () => void) {
+  let due = Date.now() + AFTER_MS;
+  let timer = setTimeout(look, AFTER_MS);
+  const busy = () => { due = Math.max(due, Date.now() + QUIET_MS); };
+  const presses = ACTIVITY.filter((type) => type !== 'pointermove');
+  const stop = () => { clearTimeout(timer); for (const type of presses) document.removeEventListener(type, busy); };
+  function look() {
+    const left = due - Date.now();
+    if (left > 0) timer = setTimeout(look, left); else { stop(); run(); }
+  }
+  for (const type of presses) document.addEventListener(type, busy, { passive: true });
+  return stop;
+}
 function followCalm(tell: () => void) {
   const media = matchMedia('(prefers-reduced-motion:reduce)');
   media.addEventListener('change', tell);

@@ -20,13 +20,14 @@ const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const runs = () => made.run.mock.lastCall?.[0];
 
 describe('Star', () => {
-  it('is a still picture until the screen can be used, and asks for the moving one only then', async () => {
+  it('is a still picture until the panel has been usable for 3 seconds, and asks for the moving one only then', async () => {
     const { container, rerender } = render(<Star place="home" ready={false} />);
     await wait(5000);
     expect(light).not.toHaveBeenCalled();
     rerender(<Star place="home" />);
-    expect(light).not.toHaveBeenCalled(); // not in the same moment either
-    await wait(100);
+    await wait(2900);
+    expect(light).not.toHaveBeenCalled(); // the first things people press come first
+    await wait(200);
     expect(light).toHaveBeenCalledOnce();
     expect(runs()).toBe(true);
     expect(container.querySelector('.heat')).toHaveAttribute('aria-hidden', 'true');
@@ -39,14 +40,14 @@ describe('Star', () => {
     const bad = vi.spyOn(console, 'error');
     make();
     const { container } = render(<Star place="home" />);
-    await wait(100);
+    await wait(3100);
     expect(container.querySelector('.heat > div')).toBeInTheDocument();
     expect(bad).not.toHaveBeenCalled();
   });
 
   it('is a still picture again when the graphics card drops it', async () => {
     render(<Star place="home" />);
-    await wait(100);
+    await wait(3100);
     act(() => lost());
     expect(made.end).toHaveBeenCalledOnce();
     look(true); await wait(100);
@@ -55,7 +56,7 @@ describe('Star', () => {
 
   it('stops while it can not be seen', async () => {
     const { rerender, unmount } = render(<Star place="home" />);
-    await wait(100);
+    await wait(3100);
     look(false); expect(runs()).toBe(false);
     look(true); expect(runs()).toBe(true);
     rerender(<Star place="home" active={false} />); expect(runs()).toBe(false);
@@ -69,8 +70,8 @@ describe('Star', () => {
 
   it('comes to rest after 20 seconds without activity, but not while an upgrade runs', async () => {
     const { unmount } = render(<Star place="home" />);
-    await wait(100);
-    await wait(15000);
+    await wait(3100);
+    await wait(12000);
     act(() => { document.dispatchEvent(new Event('pointermove')); });
     await wait(15000); expect(runs()).toBe(true);
     await wait(6000); expect(runs()).toBe(false);
@@ -79,6 +80,15 @@ describe('Star', () => {
     made = lamp();
     render(<Star place="upgrade" />);
     await wait(60000); expect(runs()).toBe(true);
+  });
+
+  it('does not start in the middle of what someone does', async () => {
+    render(<Star place="home" />);
+    await wait(2500);
+    for (const type of ['pointerdown', 'wheel', 'keydown']) { act(() => { document.dispatchEvent(new Event(type)); }); await wait(900); }
+    expect(light).not.toHaveBeenCalled();
+    await wait(200);
+    expect(light).toHaveBeenCalledOnce();
   });
 
   it('is never asked for with reduced motion', async () => {

@@ -253,6 +253,18 @@ describe('Upgrade: the result', () => {
     expect(p.paper().querySelector('ins')).not.toBeNull();
   });
 
+  it('Tab goes on from the text to the changes and to Replace, and round again', async () => {
+    const p = await result();
+    p.paper().focus();
+    await p.user.tab();
+    expect(screen.getByRole('button', { name: 'Shorter' })).toHaveFocus();
+    await p.user.tab({ shift: true });
+    expect(p.paper()).toHaveFocus();
+    screen.getByRole('button', { name: 'Save to Library' }).focus();
+    await p.user.tab();
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus();
+  });
+
   it('replaces the message at once, says so, goes back, and can undo it', async () => {
     const p = await result();
     await p.user.click(replace());

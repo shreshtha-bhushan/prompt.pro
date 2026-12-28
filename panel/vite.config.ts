@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 
-const DECORATION = ['decoration', 'styles', 'ui/words', 'ui/Star', 'ui/fly', 'ui/stage', 'lib/sound'].map((name) => `src/${name}.test.*`);
+const DECORATION = ['decoration', 'styles', 'ui/words', 'ui/shader', 'ui/Star', 'ui/fly', 'ui/stage', 'lib/sound'].map((name) => `src/${name}.test.*`);
 
 /** `--mode plain`: the same tests, with every decoration replaced by nothing */
 export default defineConfig(({ mode }) => ({

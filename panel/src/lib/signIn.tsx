@@ -51,8 +51,8 @@ export function SignInProvider({ children }: { children: ReactNode }) {
   if (state && !before) setBefore({ who });
   if (!state && before) {
     setBefore(null);
-    if (who && who !== before.who) { setDone(done + 1); setBack(from); }
-    setFrom(null);
+    // After Cancel it is kept: the next try may start from the website's tab
+    if (who && who !== before.who) { setDone(done + 1); setBack(from); setFrom(null); }
   }
 
   // Back there by themselves, or the tab is closed

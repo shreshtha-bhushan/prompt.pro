@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -124,6 +124,15 @@ describe('Menu', () => {
     await user.keyboard('{ArrowUp}');
     expect(screen.getByRole('menuitemradio', { name: 'General' })).toHaveFocus();
     expect(moves).toEqual([]);
+  });
+
+  it('closes when the panel gets another size, for its place was worked out for the old one', async () => {
+    const { user, trigger } = setup();
+    await user.click(trigger);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    fireEvent(window, new Event('resize'));
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(trigger).toHaveFocus();
   });
 
   it('typing finds a line, Enter takes it and gives the focus back', async () => {

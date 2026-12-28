@@ -191,7 +191,8 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .none svg{margin:0 auto 14px;color:var(--soft)}
 .none h2{font-size:17px;line-height:24px;font-weight:600}
 .none p{margin:4px auto 18px;color:var(--soft);max-width:30ch;text-wrap:balance}
-.none .cta{margin:auto;width:fit-content}
+.none .cta{position:relative;margin:auto;width:fit-content}
+.none .cta::after{content:"";position:absolute;inset:-4px 0} /* 44 px for a finger */
 .none .ways{display:grid;gap:8px;width:fit-content;min-width:200px;margin:auto}
 .none .ways button{width:100%}
 .proj{display:flex;align-items:center;gap:8px;margin-right:auto;border-radius:12px;font-size:28px;line-height:34px;font-weight:700;letter-spacing:-.02em;overflow:hidden}
@@ -301,8 +302,8 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .fld input,.fld textarea{display:block;width:100%;border:0;outline:0;background:none;padding:0;font-size:15px;line-height:22px}
 .fld .choose{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:26px;font-size:15px;line-height:22px;text-align:left}
 .fld .choose::after{content:"";position:absolute;inset:0}
-.fld .choose span{margin:0;font-size:15px;line-height:22px;color:var(--ink)}
-.fld .choose svg{color:var(--soft)}
+.fld .choose span{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:22px;color:var(--ink)}
+.fld .choose svg{flex:none;color:var(--soft)}
 .fld .choose:focus{outline:0}
 .fld:has(.choose:not(:focus-visible)):focus-within{box-shadow:none}
 .pick .tick{opacity:0;scale:.6;transition:opacity .16s,scale .16s var(--out)}
@@ -406,7 +407,7 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .menu hr{height:1px;margin:5px 12px;border:0;background:var(--line)}
 
 /* rows that slide aside */
-.swipe.lazy{content-visibility:auto;contain-intrinsic-size:auto 56px}
+#p-history .swipe{content-visibility:auto;contain-intrinsic-size:auto 56px}
 .swipe{position:relative;touch-action:pan-y;transition:--sx .32s var(--drawer);overflow:clip}
 .swipe.drag{transition:none}
 .swipe>.row{background:var(--surface);transform:translateX(var(--sx));user-select:none;transition:background .15s,border-radius .16s var(--out)}

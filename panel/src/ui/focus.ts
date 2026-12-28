@@ -3,9 +3,8 @@ import type { KeyboardEvent } from 'react';
 const CAN = 'button,input,textarea,a[href],[contenteditable="plaintext-only"],[tabindex]';
 const usable = (el: HTMLElement) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && !el.closest('[inert],[hidden]');
 
-/** Remembers what has the focus now. The function it gives puts the focus back there, or on the open tab. */
-export function focusBack() {
-  const from = document.activeElement as HTMLElement | null;
+/** Remembers `from`, or what has the focus now. The function it gives puts the focus back there, or on the open tab. */
+export function focusBack(from = document.activeElement as HTMLElement | null) {
   return () => {
     const there = from?.isConnected && from !== document.body && !from.closest('[inert]') ? from : document.querySelector<HTMLElement>('.nav [aria-selected=true]');
     there?.focus({ preventScroll: true });

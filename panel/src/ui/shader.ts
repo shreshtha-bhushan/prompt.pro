@@ -13,9 +13,18 @@ const load = () => (picture ??= (async () => {
   return image;
 })().catch((e) => { picture = undefined; throw e; }));
 
+let warm: Promise<void> | undefined;
+/** Has the star's program built in a worker: the first time it would hold up the whole panel for seconds. */
+const prepare = () => (warm ??= new Promise((resolve, reject) => {
+  const worker = new Worker(new URL('./warm.ts', import.meta.url), { type: 'module' });
+  const end = (works: boolean) => { worker.terminate(); if (works) resolve(); else reject(new Error('The star cannot be drawn here')); };
+  worker.onmessage = (e: MessageEvent<boolean>) => end(e.data);
+  worker.onerror = () => end(false);
+}));
+
 /** Draws the moving star over the still one. Throws when this computer can't. */
 export async function light(el: HTMLElement, place: keyof typeof STARS, lost: () => void): Promise<Lamp> {
-  const image = await load();
+  const [image] = await Promise.all([load(), prepare()]);
   const { frame, speed } = STARS[place];
   let mount: ShaderMount;
   try {

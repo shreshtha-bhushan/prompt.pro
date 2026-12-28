@@ -93,8 +93,10 @@ function Box({ menu: { from, items, label, at, by, wide, keys }, onGone }: { men
   useEffect(() => {
     if (!open) return;
     const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) { e.preventDefault(); shut(); } };
+    const resized = () => shut(true); // its place was worked out for the old size
     document.addEventListener('pointerdown', away, true);
-    return () => document.removeEventListener('pointerdown', away, true);
+    window.addEventListener('resize', resized);
+    return () => { document.removeEventListener('pointerdown', away, true); window.removeEventListener('resize', resized); };
   }, [open, shut]);
 
   const key = (e: KeyboardEvent) => {

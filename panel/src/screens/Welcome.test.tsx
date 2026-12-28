@@ -143,6 +143,20 @@ describe('Signing in later', () => {
     expect(screen.queryByRole('button', { name: 'Back to Claude' })).toBeNull(); // once is enough
   });
 
+  it('cancelled and started again from the website: still a way back to the chat', async () => {
+    const { c, press, signsIn } = await open({ store: GUEST, tabs: [
+      { id: 1, windowId: 1, active: true, url: 'https://claude.ai/chat/a', page: chatPage({ site: 'claude' }) }, { id: 100, windowId: 1, active: false, url: SITE }
+    ] });
+    await press('Sign in');
+    await c.activate(100);
+    await press('Cancel');
+    await gone();
+    await press('Sign in');
+    await signsIn();
+    await gone();
+    expect(screen.getByRole('button', { name: 'Back to Claude' })).toBeInTheDocument();
+  });
+
   it('no way back to a chat that was closed', async () => {
     const { c, press, signsIn } = await open({ store: GUEST, tabs: [
       { id: 1, windowId: 1, active: true, url: 'https://claude.ai/chat/a', page: chatPage({ site: 'claude' }) }, { id: 100, windowId: 1, active: false, url: SITE }

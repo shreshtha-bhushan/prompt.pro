@@ -102,7 +102,7 @@ function Changes({ before, after }: { before: string; after: string }) {
 function Editor({ text, onText, wait }: { text: string; onText: (text: string) => void; wait: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (el.current!.textContent !== text) el.current!.textContent = text; }, [text]);
-  return <div ref={el} className={`paper${wait ? ' wait' : ''}`} contentEditable={wait ? 'false' : 'plaintext-only'} suppressContentEditableWarning role="textbox" aria-multiline="true"
+  return <div ref={el} className={`paper${wait ? ' wait' : ''}`} contentEditable={wait ? 'false' : 'plaintext-only'} suppressContentEditableWarning tabIndex={0} role="textbox" aria-multiline="true"
     aria-label="Upgraded message, you can edit it" spellCheck={false} onInput={(e) => onText(e.currentTarget.textContent ?? '')} />;
 }
 
