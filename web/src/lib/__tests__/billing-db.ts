@@ -25,7 +25,7 @@ export async function createBillingDb(): Promise<PGlite> {
     "20261225162350_whop_events_atomic.sql",
     "20261225162354_history_user_indexes.sql",
     "20261225_profiles_lockdown.sql",
-    "20261228070000_history_retention_by_plan.sql",
+    "20261228081753_history_retention_by_plan.sql",
   ]) {
     await db.exec(migration(name));
   }

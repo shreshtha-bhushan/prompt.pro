@@ -63,7 +63,7 @@ assert(fs.existsSync('supabase/migrations/20261104_history_retention_180d.sql'),
 const migrationContent = fs.readFileSync('supabase/migrations/20261104_history_retention_180d.sql', 'utf8');
 assert(migrationContent.includes('cleanup_old_optimization_logs'), 'FAIL: retention migration missing function');
 assert(migrationContent.includes('180'), 'FAIL: retention migration missing 180 day threshold');
-const byPlan = fs.readFileSync('supabase/migrations/20261228070000_history_retention_by_plan.sql', 'utf8');
+const byPlan = fs.readFileSync('supabase/migrations/20261228081753_history_retention_by_plan.sql', 'utf8');
 assert(byPlan.includes('cleanup_old_optimization_logs') && byPlan.includes('365 days') && byPlan.includes('30 days'), 'FAIL: Ultra must keep 365 days, and 30 days after it ends');
 console.log('✓ Check 7: retention migrations exist: 180 days, 365 on Ultra.');
 
