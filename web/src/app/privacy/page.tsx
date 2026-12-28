@@ -22,7 +22,7 @@ export default function PrivacyPage() {
               Privacy Policy
             </h1>
             <p className="text-[13px] text-white/40 font-mono mt-1">
-              Last updated: December 27, 2026 · Effective immediately
+              Last updated: December 28, 2026 · Effective immediately
             </p>
           </div>
 
@@ -109,7 +109,7 @@ export default function PrivacyPage() {
               5. Data Retention Policy
             </h2>
             <p className="text-[14px] text-white/60 leading-relaxed font-sans">
-              Prompt optimization history and analytical logs are retained for a rolling period of <strong className="text-white/80">180 days</strong>. Records older than 180 days are automatically deleted on an automated database maintenance cycle. Users can manually delete any history item or purge their entire prompt history at any time through their private dashboard.
+              Prompt optimization history and analytical logs are retained for a rolling period of <strong className="text-white/80">180 days</strong>, or <strong className="text-white/80">365 days</strong> on the Ultra plan. When an Ultra plan ends, its older records stay for another 30 days. Older records are deleted automatically by a daily clean-up. Users can manually delete any history item or purge their entire prompt history at any time through their private dashboard.
             </p>
           </section>
 

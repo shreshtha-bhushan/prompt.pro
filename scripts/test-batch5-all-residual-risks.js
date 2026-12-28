@@ -70,8 +70,8 @@ const vercelJson = fs.readFileSync('web/vercel.json', 'utf8').replace(/\r\n/g, '
 const migrationSql = fs.readFileSync('supabase/migrations/20261104_history_retention_180d.sql', 'utf8').replace(/\r\n/g, '\n');
 
 check(
-  'prune-logs route: exists and enforces 180-day retention threshold',
-  pruneRoute.includes('const daysThreshold = 180;')
+  'prune-logs route: deletes only through the database function, which knows who is on Ultra',
+  pruneRoute.includes('days_threshold: HISTORY_KEPT_DAYS') && !pruneRoute.includes('.delete(')
 );
 
 check(
