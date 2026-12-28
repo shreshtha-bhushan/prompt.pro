@@ -332,7 +332,7 @@ describe("usage reporting", () => {
   it("isolates users, counts settled charges once, and excludes grants, pending and swept debits", async () => {
     await db.exec("alter table optimization_logs add column site text, add column score_before integer, add column score_after integer");
     const {readFileSync} = await import("node:fs");
-    await db.exec(readFileSync(new URL("../../../../supabase/migrations/20261228100000_usage_summary.sql",import.meta.url),"utf8"));
+    await db.exec(readFileSync(new URL("../../../../supabase/migrations/20261228085552_usage_summary.sql",import.meta.url),"utf8"));
     const read = async () => (await one("select usage_summary($1,7) as usage",[USER])).usage;
     await addProfile("another");
     await db.exec(`

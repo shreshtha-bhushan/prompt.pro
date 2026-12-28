@@ -2,7 +2,7 @@
 
 ## Release
 
-1. Apply supabase/migrations/20261228100000_usage_summary.sql to the target database first. Verify service_role can read the three tables and call public.usage_summary(text, integer). The function is invoker-only and uses the server-authenticated Clerk ID. The browser cannot call it directly. Check the profile and ledger schema against the migration before applying it.
+1. Apply supabase/migrations/20261228085552_usage_summary.sql to the target database first. Verify service_role can read the three tables and call public.usage_summary(text, integer). The function is invoker-only and uses the server-authenticated Clerk ID. The browser cannot call it directly. Check the profile and ledger schema against the migration before applying it.
 2. Compare a test account's settled transactions against the 7-day report. Test another account and the failure state. Then release the web app and package the extension including shared/foundations.css. Existing endpoints and extension request formats remain available.
 3. Roll back the app first if needed. The migration is additive. Once all consumers are rolled back, the usage_summary function and the ledger_usage_account_date and ledger_usage_ref indexes may be dropped. No history is rewritten.
 
