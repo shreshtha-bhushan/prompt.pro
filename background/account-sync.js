@@ -26,13 +26,19 @@ const promptKey = (item) => `${item.title}||${item.text}`;
 const wasInAccount = (item) => item.synced === true || isUuid(item.id);
 const isOwnedBy = (userId) => (item) => item.owner == null || item.owner === userId;
 
+/** The account refuses longer ones, and everything that is sent along with one (web/src/lib/validations/api.ts). They stay here. */
+const LONGEST_UPGRADE = 10000;
+const LONGEST_PROMPT = 20000;
+const upgradeFits = (h) => typeof h.text === 'string' && h.text.length <= LONGEST_UPGRADE;
+const promptFits = (l) => typeof l.text === 'string' && l.text.length <= LONGEST_PROMPT && String(l.title || '').length <= 200;
+
 /** Upgrades made on the dashboard have no scores, and some old items hold objects. */
 function toCloudHistory(h) {
   const number = (v) => (typeof v === 'number' ? v : typeof v?.total === 'number' ? v.total : undefined);
   return {
     text: h.text,
     score: number(h.score),
-    originalText: h.originalText || undefined,
+    originalText: h.originalText?.length <= LONGEST_UPGRADE ? h.originalText || undefined : undefined,
     scoreBefore: number(h.scoreBefore),
     site: h.site || undefined,
     strategy: h.strategy || undefined
@@ -199,8 +205,9 @@ async function deleteFromAccount(kind, item, owner) {
 // ── Saving a prompt ─────────────────────────────────────────────
 
 async function savePrompt({ title, text, tags, forAccount }) {
-  const words = { title: String(title || '').trim() || 'Untitled', text: String(text || '') };
+  const words = { title: String(title || '').trim().slice(0, 200) || 'Untitled', text: String(text || '') };
   if (!words.text.trim()) return contextError('INVALID', 'Add some text first.');
+  if (!promptFits(words)) return contextError('TOO_LONG', 'This prompt is too long. Keep it under 20,000 characters.');
   const id = `lib_${crypto.randomUUID()}`;
   const res = await withContext((s) => {
     if (forAccount !== s.contextMeta.ownerId) return contextError('ACCOUNT_CHANGED');
@@ -291,8 +298,8 @@ async function mergeAccount(userId) {
   const isLocalPrompt = (l) => isOurs(l) && !cloudKeys.has(promptKey(l)) && (libraryIsFull || !isGone(l));
 
   // With the upgrades the account already has, so that the server can correct their site
-  const historyToSend = history.filter((h) => isOurs(h) && (cloudTexts.has(h.text) || !wasInAccount(h)));
-  const libraryToSend = library.filter((l) => isLocalPrompt(l) && !wasInAccount(l));
+  const historyToSend = history.filter((h) => isOurs(h) && upgradeFits(h) && (cloudTexts.has(h.text) || !wasInAccount(h)));
+  const libraryToSend = library.filter((l) => isLocalPrompt(l) && promptFits(l) && !wasInAccount(l));
   const pushed = historyToSend.length || libraryToSend.length ? await pushToAccount(userId, historyToSend, libraryToSend) : {};
   const sent = !pushed.code;
   const sentTexts = new Set(sent ? historyToSend.map((h) => h.text) : []);
@@ -365,9 +372,11 @@ async function sendUnsaved(userId) {
   const db = await PromptDatabase.getDB();
   const unsent = (items = []) => items.filter((item) => isOwnedBy(userId)(item) && !wasInAccount(item));
   const [history, library] = [unsent(db.history), unsent(db.library)];
-  const pushed = history.length || library.length ? await pushToAccount(userId, history, library) : {};
+  const fit = [history.filter(upgradeFits), library.filter(promptFits)];
+  const allFit = fit[0].length === history.length && fit[1].length === library.length;
+  const pushed = fit[0].length || fit[1].length ? await pushToAccount(userId, ...fit) : {};
   const notes = await ContextStore.flush();
-  return deleted && !pushed.code && notes.ok && !running;
+  return deleted && allFit && !pushed.code && notes.ok && !running;
 }
 
 async function signOut({ discard = false } = {}) {
@@ -385,7 +394,7 @@ async function signOut({ discard = false } = {}) {
       s.pendingDeletes = s.pendingDeletes.filter((p) => p.owner !== userId);
       s.upgrades = s.upgrades.filter((u) => u.owner !== userId);
     });
-    await ContextStore.clear();
+    await ContextStore.clear(userId);
     return { ok: true };
   });
   if (res.ok) await signOutOnWebsite(authSession);

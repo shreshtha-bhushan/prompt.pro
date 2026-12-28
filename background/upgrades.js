@@ -3,12 +3,13 @@
  * and when Chrome stops this worker. Loaded by service-worker.js and uses its functions.
  *
  * Storage: upgrades [{ id, owner, tabId, url, siteId, projectId, projectName, blocks, text, strategy, tone, mode,
- *                      change, original, body, basic, cost, state, left, startedAt, result?, error? }]
+ *                      change, original, attached, body, basic, cost, state, left, startedAt, result?, error? }]
  *            `id` is also the request ID: the server charges once for it and keeps the result for 10 minutes.
  *            `body` is exactly what is sent, so that sending it again is the same request.
  *            `state` is 'ready' (stored, not sent), 'sent', 'done', 'failed', or 'lost' (paid for or not, we can't get it back).
  *            `change` names a quick change of an earlier result. Its text is that result with a directive below it, as the chat
  *            sends it, and `original` is the message it all began with.
+ *            `attached` is true when the notes are in the message already, above the user's words.
  *            `left` is true once the user stopped waiting. The result still goes to History.
  */
 
@@ -137,7 +138,7 @@ async function startUpgrade(payload) {
     s.upgrades.push({
       id, owner: forAccount,
       ...Object.fromEntries(UPGRADE_CHOICES.map((key) => [key, payload[key] ?? null])),
-      projectName: payload.projectName || '', blocks: used, text, strategy, tone, mode, body, basic,
+      projectName: payload.projectName || '', attached: !!payload.attached, blocks: used, text, strategy, tone, mode, body, basic,
       cost: basic ? 0 : UPGRADE_COSTS[mode], state: 'ready', left: false, startedAt: Date.now()
     });
   });
@@ -190,7 +191,7 @@ const recoverUpgrade = (id) => workOn(id, () => askForUpgrade(id));
 async function sendStoredUpgrade(id) {
   const { upgrades = [], authSession: session } = await chrome.storage.local.get(['upgrades', 'authSession']);
   const upgrade = upgrades.find((u) => u.id === id);
-  if (!upgrade) return;
+  if (!upgrade || !['ready', 'sent'].includes(upgrade.state)) return;
   if (upgrade.basic) return finishUpgrade(id, basicResult(upgrade));
   if ((session?.user?.id || null) !== upgrade.owner) return; // it waits for its own account
   if (!upgrade.owner) return failUpgrade(id, 'SIGNED_OUT');
@@ -215,12 +216,15 @@ async function sendStoredUpgrade(id) {
   if (answer.noConnection || answer.payload.code === 'REQUEST_IN_PROGRESS') return askForUpgrade(id, { waitFirst: true });
   if (answer.payload.code === 'REQUEST_ALREADY_COMPLETED') return loseUpgrade(id, 'RESULT_GONE');
   if (answer.status === 401) return failUpgrade(id, 'SIGNED_OUT');
-  return failUpgrade(id, answer.payload.code || `HTTP_${answer.status}`,
-    answer.payload.message || UPGRADE_REFUSALS[answer.status] || "The upgrade didn't work. Please try again.", answer.status);
+  const refused = [answer.payload.code || `HTTP_${answer.status}`,
+    answer.payload.message || UPGRADE_REFUSALS[answer.status] || "The upgrade didn't work. Please try again.", answer.status];
+  // Not our server's words but an error page on the way: the upgrade may be done and paid for
+  if (answer.status >= 500 && !answer.payload.code) return askForUpgrade(id, { waitFirst: true, refused });
+  return failUpgrade(id, ...refused);
 }
 
-/** For an upgrade that was sent and whose answer did not arrive. */
-async function askForUpgrade(id, { waitFirst = false } = {}) {
+/** For an upgrade that was sent and whose answer did not arrive. `refused` is how it failed, in case the server never had it. */
+async function askForUpgrade(id, { waitFirst = false, refused = null } = {}) {
   const until = Date.now() + UPGRADE_WAIT_MS;
   for (let first = !waitFirst; ; first = false) {
     if (!first) await new Promise((resolve) => setTimeout(resolve, UPGRADE_ASK_MS));
@@ -234,6 +238,8 @@ async function askForUpgrade(id, { waitFirst = false } = {}) {
       const { authSession } = await chrome.storage.local.get(['authSession']);
       return authSession?.user?.id === upgrade.owner ? failUpgrade(id, 'SIGNED_OUT') : undefined;
     }
+    if (refused && data?.state === 'unknown') return failUpgrade(id, ...refused);
+    if (refused && (status === 404 || status === 405)) return loseUpgrade(id, 'NO_ANSWER');
     // Never arrived, failed and refunded, or a server that can't say: the same request under the same ID is safe while it is fresh
     if (data?.state === 'unknown' || status === 404 || status === 405) {
       const now = await changeUpgrade(id, () => {});
@@ -247,7 +253,7 @@ async function askForUpgrade(id, { waitFirst = false } = {}) {
 // ── How it ends ─────────────────────────────────────────────────
 
 const basicResult = (u) => ({ rewritten: Object.hasOwn(BASIC_CHANGES, u.change || '') ? BASIC_CHANGES[u.change](u.text.replace(/\n\n\[Refinement Directive: [^\]]*\]$/, ''))
-  : fallbackLocal(appendContextBlocksForFallback(u.text, u.blocks), u.strategy, u.tone, u.body.lowTokenEnabled) });
+  : fallbackLocal(u.attached ? u.text : appendContextBlocksForFallback(u.text, u.blocks), u.strategy, u.tone, u.body.lowTokenEnabled) });
 
 /** Adds the result to its own account's History, once, and lets it go when nobody waits for it. */
 function handOver(u, s) {
@@ -314,6 +320,10 @@ async function resumeUpgrades() {
   }
 }
 
-const UPGRADE_MESSAGES = { START_UPGRADE: startUpgrade, LEAVE_UPGRADE: leaveUpgrade, CLOSE_UPGRADE: closeUpgrade };
+const UPGRADE_MESSAGES = {
+  START_UPGRADE: startUpgrade, LEAVE_UPGRADE: leaveUpgrade, CLOSE_UPGRADE: closeUpgrade,
+  // From a panel that waits. Any message starts a worker that Chrome has stopped, and keeps one from being stopped.
+  RESUME_UPGRADES: async () => { await resumeUpgrades(); return { ok: true }; }
+};
 
 resumeUpgrades();

@@ -65,7 +65,10 @@
         now = read().text;
       }
       if (now === previous && flat(text) !== flat(previous)) return { ok: false, code: 'REFUSED' };
-      return done === false ? { ok: false, code: 'CHANGED', now } : { ok: true, previous, written: now };
+      if (done === false) return { ok: false, code: 'CHANGED', now };
+      // Words typed at the end meanwhile are not ours: Undo has to ask about them
+      const typed = flat(now) !== flat(text) && flat(now).startsWith(flat(text));
+      return { ok: true, previous, written: typed ? text : now };
     }
 
     const answers = {
@@ -75,7 +78,7 @@
         await getPicker()?.refresh();
         const { text, attached } = read();
         const blocks = attached ? attached.blocks : PromptProContext.blocksNotInText(getPicker()?.inUse().blocks || [], text);
-        return { ok: true, text, blocks: blocks.map(({ title, content }) => ({ title, content })), url: here() };
+        return { ok: true, text, blocks: blocks.map(({ title, content }) => ({ title, content })), attached: !!attached, url: here() };
       },
       PANEL_WRITE: write
     };

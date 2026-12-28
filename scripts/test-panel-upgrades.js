@@ -46,7 +46,7 @@ const tests = {
     assert.deepStrictEqual([ok, w.one().id, w.posts()[0].id], [true, id, id]);
     assert.deepStrictEqual(states, ['ready', 'sent', 'sent']); // stored, stored, and what was stored when the server was asked
     const { body, startedAt, ...entry } = plain(w.one());
-    assert.deepStrictEqual(entry, { id, owner: 'user_1', ...CHOICES, change: null, original: null, cost: 5, state: 'sent', left: false });
+    assert.deepStrictEqual(entry, { id, owner: 'user_1', ...CHOICES, change: null, original: null, attached: false, cost: 5, state: 'sent', left: false });
     assert.deepStrictEqual(plain(w.posts()[0].body), body);
     assert.deepStrictEqual([body.text, body.mode, body.site, body.contextBlocks], ['write a post', 'advanced', 'claude', CHOICES.blocks]);
     g.release(); await settle();
@@ -221,8 +221,30 @@ const tests = {
       await w.start(); await settle();
       assert.deepStrictEqual([w.one().state, plain(w.one().error), w.one().result, w.history(), w.balance()], ['failed', { code, message: `Because ${status}`, status }, undefined, [], 3], status);
     }
-    const w = work(); w.server.answer = () => ({ status: 502, body: null }); await w.start(); await settle();
-    assert.deepStrictEqual([w.one().state, w.one().error.code, w.one().error.message.length > 10], ['failed', 'HTTP_502', true]);
+    const w = work(); w.server.answer = () => ({ status: 502, body: null }); await w.start(); await settle(); await w.wait(5000);
+    assert.deepStrictEqual([w.one().state, w.one().error.code, w.one().error.message.length > 10, w.posts().length], ['failed', 'HTTP_502', true, 1]);
+  },
+  async '[R] an error page in place of the answer, after the charge: the result is fetched, and nothing is paid twice'() {
+    for (const status of [true, false]) { // also with a server that can't say what became of it
+      const server = makeServer({ status }); const inner = server.server; let lost = 0;
+      server.server = async (call) => { const res = await inner(call); return call.method === 'POST' && call.url.endsWith('/api/upgrade') && !lost++ ? { status: 504, body: null } : res; };
+      const w = work({ server }); const { id } = await w.start(); await settle(); await w.wait(5000);
+      if (!status) { assert.strictEqual(w.one().state, 'lost'); await w.start(); await settle(); } // Try again
+      assert.deepStrictEqual([w.one().state, w.one().id, server.charges], ['done', id, [5]], `status ${status}`);
+    }
+  },
+  async 'the panel asks how a running one is doing: nothing is sent or finished twice'() {
+    const OWN = { url: 'chrome-extension://ext/panel/dist/index.html' }; const g = gate(); const w = work(); w.server.running = g.wait;
+    await w.start(); assert.strictEqual((await w.send('RESUME_UPGRADES', {}, OWN)).ok, true); await settle();
+    await w.send('RESUME_UPGRADES', {}, OWN); g.release(); await settle(); await w.send('RESUME_UPGRADES', {}, OWN); await settle();
+    assert.deepStrictEqual([w.one().state, w.posts().length, w.history().length, w.events.filter((e) => e.event === 'optimization_run').length], ['done', 1, 1, 1]);
+    assert.strictEqual((await w.send('RESUME_UPGRADES', {}, { tab: { id: 5 }, url: 'https://claude.ai/' })).ok, false);
+  },
+  async 'a basic rewrite adds the notes, but not when they are in the message already'() {
+    for (const attached of [false, true]) {
+      const w = work(); await w.start({ basic: true, attached }); await settle();
+      assert.strictEqual(w.one().result.rewritten.includes('Warm'), !attached);
+    }
   },
   async 'a basic rewrite is made on the device: free, done at once, no server'() {
     for (const who of ['user_1', null]) {

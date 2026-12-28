@@ -58,7 +58,7 @@ const everywhere = {
     await p.page.waitForTimeout(500);
     assert.deepStrictEqual([(await p.last()).text, (await p.last()).notes], [PROMPT, 'added']);
     const read = await p.read();
-    assert.deepStrictEqual(read, { ok: true, text: PROMPT, url: p.url, blocks: BLOCKS.slice(0, 2).map(({ title, content }) => ({ title, content })) });
+    assert.deepStrictEqual(read, { ok: true, text: PROMPT, attached: true, url: p.url, blocks: BLOCKS.slice(0, 2).map(({ title, content }) => ({ title, content })) });
     assert.deepStrictEqual(await p.tell('PANEL_ADD_NOTES'), { ok: true }); same(await p.text(), NOTES + PROMPT); // once
     assert.deepStrictEqual(await p.tell('PANEL_REMOVE_NOTES'), { ok: true });
     assert.strictEqual((await p.read()).text, PROMPT); same(await p.text(), PROMPT);
@@ -95,6 +95,14 @@ const everywhere = {
     assert.strictEqual((await p.write(NEW, PROMPT, { url: `${p.url}/another` })).code, 'MOVED');
     assert.strictEqual((await p.write(NEW, PROMPT, { url: undefined })).code, 'MOVED');
     assert.strictEqual(await p.text(), PROMPT);
+  }],
+  'words typed right after a change are the user\'s own: Undo does not take them along': [{}, async (p) => {
+    const writing = p.write(NEW, PROMPT);
+    await p.page.waitForFunction((start) => document.querySelector('#prompt-textarea, [contenteditable=true], textarea').textContent.replace(/\s+/g, '').startsWith(start), NEW.replace(/\s+/g, '').slice(0, 12));
+    await p.page.keyboard.insertText(' And mine.');
+    const done = await writing; same(done.written, NEW);
+    const no = await p.write(done.previous, done.written);
+    assert.deepStrictEqual([no.ok, no.code], [false, 'CHANGED']); assert.match(await p.text(), /mine/);
   }],
   'an empty box can be written in, and emptied again': [{ prompt: '' }, async (p) => {
     assert.deepStrictEqual([(await p.last()).text, (await p.last()).score], ['', 0]);

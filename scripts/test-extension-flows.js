@@ -481,7 +481,7 @@ const tests = {
       assert.strictEqual((await w.send('SIGN_OUT', { discard: false })).code, 'UNSAVED', name);
       assert.deepStrictEqual([plain(w.store.promptDb), !!w.store.authSession, w.moved.length + w.opened.length, w.store.pendingDeletes?.length || 0], [before, true, 0, name === 'delete' ? 1 : 0], name);
       assert.strictEqual((await w.send('SIGN_OUT', { discard: true })).ok, true, name);
-      assert.deepStrictEqual([w.titles(), w.upgrades(), w.notes(), w.store.authSession, w.store.pendingDeletes || [], w.store.parkedContext ?? null], [[], [], [], undefined, [], null], name);
+      assert.deepStrictEqual([w.titles(), w.upgrades(), w.notes(), w.store.authSession, w.store.pendingDeletes || [], w.store.parkedAccounts], [[], [], [], undefined, [], []], name);
     }
     const nothing = work({ store: { authExpired: true } }); nothing.cloud.hook = () => ({ status: 401, body: {} });
     assert.strictEqual((await nothing.send('SIGN_OUT', { discard: false })).ok, true);

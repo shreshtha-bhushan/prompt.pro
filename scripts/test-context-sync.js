@@ -29,6 +29,12 @@ function start({ accounts, blocks, who = 'user_1', cookie = null, refresh, ...st
   };
 }
 
+/** Kept for its own account for 30 days, and in no other place */
+const waitsFor = (s, id, words) => {
+  const { parkedAccounts, ...rest } = s.store;
+  assert(!JSON.stringify(rest).includes(words)); assert.deepStrictEqual(parkedAccounts.filter((p) => JSON.stringify(p).includes(words)).map((p) => p.ownerId), [id]);
+};
+
 const tests = {
   async 'the saved copy is answered at once, and the refresh arrives through storage'() {
     const s = start({ accounts: { user_1: { projects: [ACME], blocks: [B(1, 'Voice', ACME.id)] } }, blocks: [] });
@@ -190,7 +196,7 @@ const tests = {
     await s.signIn('user_2');
     assert.strictEqual((await s.state()).blocks.length, 0);
     assert.strictEqual(s.cloud.of('user_2').blocks.length, 0);
-    assert(!JSON.stringify(s.store).includes('Unsaved'));
+    waitsFor(s, 'user_1', 'Unsaved');
   },
   async 'unsaved blocks come back and upload when the same account returns'() {
     const s = start({ blocks: [{ ...B(2, 'Unsaved'), active: true, pending: true }] });
@@ -225,7 +231,7 @@ const tests = {
     const s = start({ who: null, lastUserId: 'user_1', blocks: [{ id: 'ctx_2', title: 'Unsent', content: 'u', active: true }] });
     await s.state(); await s.signIn('user_2');
     assert.deepStrictEqual([(await s.state()).blocks, s.cloud.of('user_2').blocks], [[], []]);
-    assert(!JSON.stringify(s.store).includes('Unsent'));
+    waitsFor(s, 'user_1', 'Unsent');
   },
   async 'an old block edited with an expired session replaces the server copy later'() {
     for (const content of ['edited', 'Voice text']) {

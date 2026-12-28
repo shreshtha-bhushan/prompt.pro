@@ -124,6 +124,57 @@ const tests = {
     for (const call of w.asked().filter((c) => c.auth === `Bearer ${token}`)) assert.ok(!JSON.stringify(call.body).includes(SECRET), call.url);
     assert.deepStrictEqual([w.store.pendingDeletes.length, w.store.upgrades.length], [1, 1]);
   },
+  async '[R] what an account had not sent waits for it, also when another one signs in and out meanwhile'() {
+    const note = { id: uuid(1), title: 'Voice', content: 'Warm', projectId: null, active: true, pending: true };
+    const mine = { history: [upgrade('a', 'user_1'), { ...upgrade('sent', 'user_1'), synced: true }], library: [prompt('b', 'user_1')], contextBlocks: [note] };
+    for (const signedOutFirst of [true, false]) {
+      const w = work({ store: { authSession: as('user_1'), lastUserId: 'user_1', contextMeta: { ownerId: 'user_1', checkedAt: Date.now(), failed: false }, promptDb: lists(mine) } });
+      w.server.hook = (call) => (call.auth === `Bearer ${w.store.authSession?.token}` && w.store.authSession.user.id === 'user_1' && !back ? { status: 503, body: {} } : null); let back = false;
+      if (signedOutFirst) { await w.send('CLEAR_AUTH_SESSION', {}, SITE); await settle(); }
+      await w.website('user_2'); await w.sync();
+      assert.deepStrictEqual([w.store.promptDb.history, w.store.promptDb.library, w.store.promptDb.contextBlocks], [[], [], []]);
+      await w.send('SIGN_OUT', {}, { url: 'chrome-extension://ext/panel/dist/index.html' }); await settle();
+      back = true; await w.wait(6000); await w.website('user_1'); await w.sync();
+      const [a, b] = [w.server.of('user_1'), w.server.of('user_2')];
+      assert.deepStrictEqual([a.history.map((h) => h.text), a.library.map((l) => l.text), a.blocks.map((n) => n.title)], [['text a'], ['text b'], ['Voice']], `signed out first: ${signedOutFirst}`);
+      assert.deepStrictEqual([b.history ?? [], b.library ?? [], b.blocks], [[], [], []]);
+    }
+  },
+  async 'it waits 30 days, and goes when that account signs out in the panel'() {
+    const store = () => ({ authSession: as('user_1'), lastUserId: 'user_1', contextMeta: { ownerId: 'user_1', checkedAt: Date.now(), failed: false }, promptDb: lists({ history: [upgrade('a', 'user_1')] }) });
+    const w = work({ store: store() }); await w.website('user_2');
+    assert.ok(JSON.stringify(w.store.parkedAccounts).includes('text a'));
+    await w.wait(31 * 24 * 60 * MINUTE); await w.sync();
+    assert.ok(!JSON.stringify(w.store).includes('text a'));
+    const out = work({ store: store() }); await out.send('SIGN_OUT', { discard: true }, { url: 'chrome-extension://ext/panel/dist/index.html' }); await settle();
+    assert.ok(!JSON.stringify(out.store).includes('text a'));
+  },
+  async 'notes that an older version put aside come back too'() {
+    const note = { id: uuid(1), title: 'Voice', content: 'Warm', projectId: null, active: true, pending: true };
+    const w = work({ store: { contextMeta: { ownerId: null, checkedAt: 0, failed: false }, promptDb: lists(), parkedContext: { ownerId: 'user_1', blocks: [note] } } });
+    await w.website('user_1'); await w.sync();
+    assert.deepStrictEqual([w.server.of('user_1').blocks.map((n) => n.title), w.store.parkedContext ?? null], [['Voice'], null]);
+  },
+  async 'one that is too long for the account stays here, and the rest is sent'() {
+    const long = { ...upgrade('long', 'user_1'), text: 'x'.repeat(10001) }; const words = { ...prompt('long', 'user_1'), text: 'y'.repeat(20001) };
+    const w = work({ store: { authSession: as('user_1'), lastUserId: 'user_1', contextMeta: { ownerId: 'user_1', checkedAt: Date.now(), failed: false }, promptDb: lists({ history: [long, { ...upgrade('a', 'user_1'), originalText: 'z'.repeat(10001) }], library: [words, prompt('b', 'user_1')] }) } });
+    assert.strictEqual((await w.sync()).ok, true); const mine = w.server.of('user_1');
+    assert.deepStrictEqual([mine.history.map((h) => h.text), mine.library.map((l) => l.text), w.store.syncStatus.state], [['text a'], ['text b'], 'synced']);
+    assert.deepStrictEqual([w.store.promptDb.history.length, w.store.promptDb.library.length, w.store.promptDb.history.find((h) => h.id === 'long').synced], [2, 2, undefined]);
+    assert.strictEqual((await w.send('SIGN_OUT', {}, { url: 'chrome-extension://ext/panel/dist/index.html' })).code, 'UNSAVED'); // it would be lost
+    const res = await w.send('SAVE_PROMPT', { title: 'Long', text: 'x'.repeat(20001), forAccount: 'user_1' }, { url: 'chrome-extension://ext/panel/dist/index.html' });
+    assert.deepStrictEqual([res.ok, res.code, w.store.promptDb.library.length], [false, 'TOO_LONG', 2]);
+  },
+  async 'signing out on the website also ends "session ended"'() {
+    const w = work({ store: { authSession: session('user_1', expired('user_1')), authExpired: true, promptDb: lists() } });
+    await w.send('CLEAR_AUTH_SESSION', {}, SITE); await settle();
+    assert.deepStrictEqual([w.store.authSession, w.store.authExpired ?? false], [undefined, false]);
+  },
+  async 'a plan that could not be read is not made up'() {
+    const w = work({ store: { authSession: as('user_1'), promptDb: lists() } }); w.server.hook = () => ({ status: 500, body: {} });
+    await w.send('REFRESH_ENTITLEMENT'); await settle();
+    assert.strictEqual(w.store.entitlementSnapshot, undefined);
+  },
   async 'the website signs out: what the account had not sent waits for it'() {
     const note = { id: uuid(1), title: 'Voice', content: 'Warm', projectId: null, active: true, unsaved: true };
     const w = work({ store: { authSession: as('user_1'), lastUserId: 'user_1', contextMeta: { ownerId: 'user_1', checkedAt: Date.now(), failed: false }, promptDb: lists({ history: [upgrade('a', 'user_1')], contextBlocks: [note] }) } });

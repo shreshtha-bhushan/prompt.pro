@@ -1299,7 +1299,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // Storage: promptDb.contextBlocks [{ id, title, content, projectId, active, createdAt, source?, pending? }]
 //          projects, currentProjectId
 //          contextMeta { ownerId, checkedAt, failed }  whose data this is, and the last refresh
-//          parkedContext { ownerId, blocks }  unsaved blocks of an account that signed out
+//          parkedAccounts [{ ownerId, at, blocks, history, library }]  what an account has only here, while
+//          another one is signed in. (An older version kept its blocks in parkedContext { ownerId, blocks }.)
 //          promptDb.library and promptDb.history [{ …, owner?, synced? }]  the account that saved the prompt or
 //          made the upgrade, null when signed out. Those from before this have no owner: the
 //          merge decides by lastUserId. `synced` is true once the account has it.
@@ -1308,7 +1309,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 const CONTEXT_STALE_MS = 60 * 1000;
 const CONTEXT_TIMEOUT_MS = 15 * 1000;
 const CONTEXT_MAX_CONTENT = 20000;
-const CONTEXT_KEYS = ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext', 'pendingDeletes', 'upgrades', 'authSession', 'authExpired', 'lastUserId'];
+const CONTEXT_KEYS = ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext', 'parkedAccounts', 'pendingDeletes', 'upgrades', 'authSession', 'authExpired', 'lastUserId'];
+const PARKED_MS = 30 * 24 * 60 * 60 * 1000;
 // Older versions put these in every new install
 const OLD_EXAMPLE_BLOCKS = {
   ctx_react: 'Using React 18, Tailwind, TypeScript.',
@@ -1373,6 +1375,21 @@ function mergeContext(local, server) {
   return merged.filter(Boolean).sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0));
 }
 
+/** Keeps what `ownerId` has only on this device, until that account signs in again. */
+function park(s, ownerId, items) {
+  if (!Object.values(items).some((list) => list.length)) return;
+  let mine = s.parkedAccounts.find((p) => p.ownerId === ownerId);
+  if (!mine) s.parkedAccounts.push(mine = { ownerId, blocks: [], history: [], library: [] });
+  mine.at = Date.now();
+  for (const [key, list] of Object.entries(items)) mine[key].push(...list);
+}
+
+function unpark(s, ownerId) {
+  const mine = s.parkedAccounts.find((p) => p.ownerId === ownerId);
+  s.parkedAccounts = s.parkedAccounts.filter((p) => p !== mine);
+  return mine || { blocks: [], history: [], library: [] };
+}
+
 /**
  * Makes the stored context belong to whoever is signed in now. Sign-in and sign-out happen in
  * several places, so this runs before every use of the context instead of in each of them.
@@ -1381,25 +1398,27 @@ function applyOwner(s) {
   const userId = s.authSession?.user?.id || null;
   const owner = s.contextMeta ? s.contextMeta.ownerId : (s.lastUserId || null);
   let blocks = s.promptDb.contextBlocks || [];
+  s.parkedAccounts = (s.parkedAccounts || []).filter((p) => Date.now() - p.at < PARKED_MS);
+  if (s.parkedContext) park(s, s.parkedContext.ownerId, { blocks: s.parkedContext.blocks });
+  s.parkedContext = null;
 
   if (owner && owner !== userId) {
-    const unsaved = blocks.filter(isUnsaved);
-    s.parkedContext = !userId && unsaved.length ? { ownerId: owner, blocks: unsaved } : null;
+    park(s, owner, { blocks: blocks.filter(isUnsaved) });
     s.projects = [];
     s.currentProjectId = null;
     s.contextMeta = null;
     blocks = [];
   }
-  if (userId && s.parkedContext) {
-    if (s.parkedContext.ownerId === userId) blocks = [...s.parkedContext.blocks, ...blocks];
-    s.parkedContext = null;
-  }
+  const back = userId ? unpark(s, userId) : null;
+  if (back?.blocks.length) blocks = [...back.blocks, ...blocks];
   // The merge sends saved prompts and history to the account later, so none may be left for another
   // one. Those saved signed out go to whoever signs in, as the blocks do.
   for (const key of ['library', 'history']) {
     s.promptDb[key] ??= [];
     if (!userId) continue;
-    s.promptDb[key] = s.promptDb[key]
+    for (const item of s.promptDb[key]) if (item.owner && item.owner !== userId && !wasInAccount(item)) park(s, item.owner, { [key]: [item] });
+    const here = new Set(s.promptDb[key].map((item) => item.id));
+    s.promptDb[key] = [...s.promptDb[key], ...back[key].filter((item) => !here.has(item.id))]
       .filter((item) => !item.owner || item.owner === userId)
       .map((item) => (item.owner === null ? { ...item, owner: userId } : item));
   }
@@ -1427,7 +1446,7 @@ function withContext(change = () => {}) {
     if (!s.projects.some((p) => p.id === s.currentProjectId)) s.currentProjectId = null;
 
     const changed = {};
-    for (const key of ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext', 'pendingDeletes', 'upgrades', 'lastUserId']) {
+    for (const key of ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext', 'parkedAccounts', 'pendingDeletes', 'upgrades', 'lastUserId']) {
       if (JSON.stringify(s[key]) !== before[key]) changed[key] = s[key];
     }
     if (Object.keys(changed).length) await chrome.storage.local.set(changed);
@@ -1702,12 +1721,13 @@ const ContextStore = {
     });
   },
 
-  clear() {
+  /** `userId` signs out for good on this device */
+  clear(userId) {
     return withContext((s) => {
       s.promptDb.contextBlocks = [];
       s.projects = [];
       s.currentProjectId = null;
-      s.parkedContext = null;
+      s.parkedAccounts = s.parkedAccounts.filter((p) => p.ownerId !== userId);
     });
   }
 };
@@ -1810,7 +1830,7 @@ function refreshEntitlement(userId) {
         // try next endpoint only on network error
       }
     }
-    return finish((now) => now || NO_PLAN);
+    return finish((now) => now); // not made up: the panel shows no number then
   });
 }
 
@@ -2341,7 +2361,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'CLEAR_AUTH_SESSION') {
-    chrome.storage.local.remove(['authSession'], () => {
+    chrome.storage.local.remove(['authSession', 'authExpired'], () => {
       console.log('[PromptPro] Extension auth session cleared by dashboard logout');
       sendResponse({ success: true });
     });
