@@ -1,6 +1,6 @@
 import { sound } from '../lib/sound';
 
-/** The popup's switch, value for value. Its parent has the role and `aria-checked`. */
+/** The old popup's switch, value for value. Its parent has the role and `aria-checked`. */
 export function SwitchFace() {
   return <span className="sw" aria-hidden="true"><span className="sw-b" /><span className="sw-t"><i /></span></span>;
 }

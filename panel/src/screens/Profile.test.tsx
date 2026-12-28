@@ -32,7 +32,7 @@ describe('Profile', () => {
   it.each([
     ['Autocomplete', 'autocompleteEnabled', false], ['No filler', 'noFluff', true], ['Low token mode', 'lowTokenEnabled', true],
     ['Remember each site', 'siteMemory', false], ['Score badge', 'showScoreBadge', false]
-  ])('%s changes the setting of the popup', async (name, key, value) => {
+  ])('%s changes the setting that the chat reads', async (name, key, value) => {
     const { c, user, page } = await open();
     const row = page.getByRole('switch', { name: new RegExp(name) });
     expect(row).toHaveAttribute('aria-checked', String(!value));

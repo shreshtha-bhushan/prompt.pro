@@ -115,7 +115,7 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .tx.wrap small{white-space:normal}
 .val{display:flex;align-items:center;gap:6px;color:var(--soft);font-size:15px;white-space:nowrap}
 .ico{color:var(--soft)}
-/* the popup's switch, value for value; the sweep runs only while the pointer is on it */
+/* the old popup's switch, value for value; the sweep runs only while the pointer is on it */
 .sw{position:relative;display:block;flex:none;width:44px;height:24px;cursor:pointer}
 .sw-b{position:absolute;inset:-1px;border-radius:13px;background:#ffffff33;overflow:hidden;transition:background .3s ease}
 .sw-b::before{content:"";position:absolute;inset:0;background-size:200% 100%;animation:sweep 1.8s ease-in-out infinite alternate paused;opacity:0;transition:opacity .3s ease}

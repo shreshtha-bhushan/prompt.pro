@@ -1,5 +1,5 @@
 /**
- * Rules for projects and context blocks, shared by the popup and the content script.
+ * Rules for projects and context blocks, shared by the panel and the content script.
  * A block without a project belongs to "General". A project uses only its own blocks,
  * and General's are used only while General is chosen.
  */

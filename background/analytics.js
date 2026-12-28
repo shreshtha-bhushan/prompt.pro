@@ -80,7 +80,7 @@ function _stripContent(props) {
 
 /**
  * Send an event payload directly to the PostHog /e/ batch endpoint.
- * Uses `fetch()` which is available in both service workers and popup scripts.
+ * Uses `fetch()` which is available in service workers.
  * Silently swallows errors — analytics must never break core functionality.
  */
 async function _send(eventName, properties) {
@@ -122,8 +122,7 @@ async function _send(eventName, properties) {
 
 /**
  * Initialize the analytics module.
- * Call once at startup in both service worker and popup contexts.
- * Each context (SW / popup) has its own JS state in MV3.
+ * Call once when the service worker starts.
  *
  * @param {Object} [options]
  * @param {string} [options.apiKey]   Override the compile-time POSTHOG_KEY

@@ -12,9 +12,9 @@ const fs = require('fs'); const os = require('os'); const path = require('path')
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const { as } = require('./lib/open-panel');
 const { uuid } = require('./lib/fake-cloud');
+const { pack } = require('./pack-extension');
 
 const ROOT = path.join(__dirname, '..');
-const PARTS = ['manifest.json', 'background', 'shared', 'content', 'styles', 'assets', 'popup', 'panel/dist'];
 const [what, card] = process.argv.slice(2);
 const RUNS = Number(process.env.RUNS) || 5; const MINUTES = Number(process.env.MINUTES) || 10;
 /** A real window, beside the screen: its toolbar has the graphics card at work before the panel opens, as for a user */
@@ -47,7 +47,11 @@ async function open(dir = null) {
   dir ??= fs.mkdtempSync(path.join(os.tmpdir(), 'promptpro-measure-'));
   // A copy of what is shipped: Chrome reads every file of the folder it is given, node_modules too
   const copy = path.join(dir, 'extension');
-  if (isNew) for (const part of PARTS) fs.cpSync(path.join(ROOT, part), path.join(copy, part), { recursive: true });
+  if (isNew) {
+    pack({ from: ROOT, to: copy });
+    // Under 20% battery Chrome would draw every page at 30 frames a second
+    fs.mkdirSync(path.join(dir, 'profile')); fs.writeFileSync(path.join(dir, 'profile', 'Local State'), JSON.stringify({ performance_tuning: { battery_saver_mode: { state: 0 } } }));
+  }
   const ctx = await chromium.launchPersistentContext(path.join(dir, 'profile'), {
     channel: 'chrome', headless: HIDDEN, viewport: null, ignoreDefaultArgs: ['--disable-extensions'],
     args: ['--window-size=1400,900', ...(HIDDEN ? [] : ['--window-position=-4000,0']), '--enable-unsafe-extension-debugging', '--host-resolver-rules=MAP * ~NOTFOUND', ...CARD]

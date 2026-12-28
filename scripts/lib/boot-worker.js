@@ -70,7 +70,7 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, c
   };
   const event = (list) => ({ addListener: (l) => list.push(l) });
   const waiting = new Set(); const startupListeners = []; const onlineListeners = []; const moved = []; const closed = [];
-  const tabUpdated = []; const tabRemoved = []; const installed = [];
+  const tabUpdated = []; const tabRemoved = []; const installed = []; const panel = {};
   const now = () => Date.now() + ahead;
   class Clock extends Date { constructor(...args) { if (args.length) super(...args); else super(now()); } static now() { return now(); } }
   const later = (fn, ms = 0, ...args) => {
@@ -99,6 +99,7 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, c
       update: (id, { url }) => { moved.push([id, url]); return Promise.resolve(); },
       remove: (id) => { closed.push(id); return Promise.resolve(); }
     },
+    sidePanel: { setPanelBehavior: async (how) => { Object.assign(panel, how); } },
     cookies: { get: (_q, cb) => cb(cookie && { value: cookie }), getAll: (_q, cb) => cb([]) }
   };
   const fetch = async (url, init = {}) => {
@@ -125,7 +126,7 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, c
     if (messageListeners[0]({ type, payload }, { id: 'ext', ...sender }, resolve) === false) setTimeout(() => resolve(undefined), 0);
   });
   return {
-    send, store, db, calls, opened, moved, closed, events, local, onStorage: (l) => storageListeners.push(l), wait, now,
+    send, store, db, calls, opened, moved, closed, events, local, panel, onStorage: (l) => storageListeners.push(l), wait, now,
     stop: () => { stopped = true; storageListeners.length = 0; },
     install: (reason = 'install') => installed.forEach((l) => l({ reason })),
     tabShows: (id, url) => tabUpdated.forEach((l) => l(id, { status: 'complete' }, { id, url })), tabCloses: (id) => tabRemoved.forEach((l) => l(id, {})),

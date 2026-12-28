@@ -68,7 +68,7 @@ const tests = {
     const token = gate(); const w = work(); w.server.running = token.wait;
     const { id } = await w.start(); const before = plain(w.one()); await settle();
     await w.local.set({ selectedOptimizeMode: 'max', currentProjectId: null, projects: [], settings: { lowTokenEnabled: true, noFluff: false } });
-    await w.send('CONTEXT_CLEAR'); await settle();
+    await w.local.set({ promptDb: { ...w.store.promptDb, contextBlocks: [] } }); await settle();
     assert.deepStrictEqual({ ...plain(w.one()), state: 'ready' }, { ...before, state: 'ready' });
     assert.deepStrictEqual([w.posts().length, w.posts()[0].body.mode, w.posts()[0].body.contextBlocks.length, w.posts()[0].body.lowTokenEnabled], [1, 'advanced', 1, false]);
     token.release(); await settle();

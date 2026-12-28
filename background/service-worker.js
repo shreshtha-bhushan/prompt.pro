@@ -864,34 +864,13 @@ const PromptDatabase = {
     });
   },
 
-  /** The account has this prompt now, so the popup's merge won't send it again. */
+  /** The account has this prompt now, so the next merge won't send it again. */
   markLibrarySynced({ id, forAccount }) {
     return updatePrompts(forAccount, (db) => { db.library = db.library.map((e) => (e.id === id ? { ...e, synced: true } : e)); });
   },
 
   deleteLibraryEntries({ ids, forAccount }) {
     return updatePrompts(forAccount, (db) => { db.library = db.library.filter((e) => !ids.includes(e.id)); });
-  },
-
-  /** By its words, as the account does: a merge may have changed its id. */
-  deleteHistoryEntries({ text, forAccount }) {
-    return updatePrompts(forAccount, (db) => { db.history = db.history.filter((h) => h.text !== text); });
-  },
-
-  clearHistory() {
-    return this.update((db) => { db.history = []; });
-  },
-
-  /**
-   * For the popup's merge with the account. Its copy of the context blocks may be old, so it is ignored.
-   * With `forAccount`, both are that account's.
-   */
-  saveHistoryAndLibrary({ history, library, forAccount }) {
-    return updatePrompts(forAccount, (db, owner) => {
-      const owned = (items) => (forAccount ? items.map((item) => ({ ...item, owner })) : items);
-      if (Array.isArray(history)) db.history = owned(history);
-      if (Array.isArray(library)) db.library = owned(library);
-    });
   }
 };
 
@@ -1219,7 +1198,7 @@ async function postExtensionToken(apiBase, { token = null, refreshToken = null }
       ...(token ? { 'Authorization': `Bearer ${token}` } : {})
     },
     body: JSON.stringify(refreshToken ? { refreshToken } : {}),
-    signal: AbortSignal.timeout(CONTEXT_TIMEOUT_MS) // the popup's merges and sign-out wait for this
+    signal: AbortSignal.timeout(CONTEXT_TIMEOUT_MS) // the merge and the sign-out wait for this
   });
 }
 
@@ -1313,7 +1292,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 // ═══════════════════════════════════════════════════════════════
 // PROJECTS & CONTEXT BLOCKS
-// The service worker is the only writer. The popup and the pages send CONTEXT_* messages.
+// The service worker is the only writer. The panel and the pages send CONTEXT_* messages.
 // Projects and blocks belong to the account and are saved on the server first; ticks and
 // the current project stay on this device.
 //
@@ -1322,7 +1301,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 //          contextMeta { ownerId, checkedAt, failed }  whose data this is, and the last refresh
 //          parkedContext { ownerId, blocks }  unsaved blocks of an account that signed out
 //          promptDb.library and promptDb.history [{ …, owner?, synced? }]  the account that saved the prompt or
-//          made the upgrade, null when signed out. Those from before this have no owner: the popup's
+//          made the upgrade, null when signed out. Those from before this have no owner: the
 //          merge decides by lastUserId. `synced` is true once the account has it.
 // ═══════════════════════════════════════════════════════════════
 
@@ -1415,7 +1394,7 @@ function applyOwner(s) {
     if (s.parkedContext.ownerId === userId) blocks = [...s.parkedContext.blocks, ...blocks];
     s.parkedContext = null;
   }
-  // The popup sends saved prompts and history to the account later, so none may be left for another
+  // The merge sends saved prompts and history to the account later, so none may be left for another
   // one. Those saved signed out go to whoever signs in, as the blocks do.
   for (const key of ['library', 'history']) {
     s.promptDb[key] ??= [];
@@ -1661,7 +1640,7 @@ const ContextStore = {
       await ensureNoOldBlocks();
       const { userId, state } = await withContext();
       // Checked here, in this save's own turn: the account may change while it waits in the queue.
-      // null means "asked while signed out"; the popup leaves it out.
+      // null means "asked while signed out"; the panel leaves it out.
       if (forAccount !== undefined && forAccount !== userId) return contextError('ACCOUNT_CHANGED');
       const old = id && state.blocks.find((b) => b.id === id || b.oldId === id);
       const block = {
@@ -1740,9 +1719,7 @@ const CONTEXT_MESSAGES = {
   CONTEXT_SAVE_PROJECT: 'saveProject',
   CONTEXT_DELETE_PROJECT: 'deleteProject',
   CONTEXT_SAVE_BLOCK: 'saveBlock',
-  CONTEXT_DELETE_BLOCK: 'deleteBlock',
-  CONTEXT_FLUSH: 'flush',
-  CONTEXT_CLEAR: 'clear'
+  CONTEXT_DELETE_BLOCK: 'deleteBlock'
 };
 
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -1827,7 +1804,7 @@ function refreshEntitlement(userId) {
           const snapshot = await resp.json();
           return finish(() => snapshot, { authExpired: false });
         }
-        // Clear a stale snapshot (e.g. old ADMIN badge) so the popup matches the inline popover's 401 state
+        // Clear a stale snapshot (e.g. old ADMIN badge) so the panel matches the inline popover's 401 state
         if (resp.status === 401) return finish(() => NO_PLAN, { authExpired: true });
       } catch (_e) {
         // try next endpoint only on network error
@@ -1854,34 +1831,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // ─────────────────────────────────────────────────────────────
 
   /**
-   * GET_AUTH_TOKEN — A working session token for the popup, or null when the user has
-   * to sign in. `rejected` is a token the server just refused. With `forAccount`, never
-   * the token of another account.
-   */
-  if (message.type === 'GET_AUTH_TOKEN') {
-    // Content scripts run inside chat sites and never need the token
-    if (sender.tab) {
-      sendResponse({ token: null });
-      return false;
-    }
-    const { rejected = null, forAccount } = message.payload || {};
-    chrome.storage.local.get(['authSession'], async ({ authSession: session }) => {
-      if (forAccount !== undefined && session?.user?.id !== forAccount) {
-        sendResponse({ token: null });
-        return;
-      }
-      const apiBase = safeApiBase(session?.apiBase);
-      const token = rejected
-        ? await getNewToken(session, apiBase, rejected)
-        : await resolveFreshToken(session, apiBase);
-      sendResponse({ token: token || null });
-    });
-    return true;
-  }
-
-  /**
    * REFRESH_ENTITLEMENT — Fetch /api/entitlement and cache the result.
-   * Called on popup open and after every optimize response.
+   * Called when the panel opens and after every optimize response.
    */
   if (message.type === 'REFRESH_ENTITLEMENT') {
     refreshEntitlement().then(sendResponse);
@@ -1890,7 +1841,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   /**
    * GET_ENTITLEMENT_CACHE — Return the cached entitlement snapshot.
-   * Popup reads this on open to avoid a blocking fetch.
+   * Read when the panel opens, to avoid a blocking fetch.
    */
   if (message.type === 'GET_ENTITLEMENT_CACHE') {
     chrome.storage.local.get(['entitlementSnapshot'], (result) => {
@@ -2091,7 +2042,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
           // Never silently swallow auth/billing/tier/rate-limit errors behind local fallback
           if (UPGRADE_REFUSALS[status]) {
-            // Keep popup and inline popover in sync when session expires/invalidates
+            // Keep panel and inline popover in sync when session expires/invalidates
             if (status === 401) await saveEntitlement(session.user?.id, () => NO_PLAN, { authExpired: true });
             return {
               error: payload.code || payload.error || `HTTP_${status}`,
@@ -2248,13 +2199,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message.type === 'SAVE_HISTORY_LIBRARY') {
-    PromptDatabase.saveHistoryAndLibrary(message.payload || {})
-      .then(sendResponse)
-      .catch((e) => sendResponse({ error: e.message }));
-    return true;
-  }
-
   if (message.type === 'GET_DATABASE') {
     PromptDatabase.getDB().then(sendResponse);
     return true;
@@ -2272,29 +2216,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
   }
 
-  if (message.type === 'CLEAR_HISTORY') {
-    PromptDatabase.clearHistory()
-      .then((db) => sendResponse({ ok: true, promptDb: db }))
-      .catch((e) => sendResponse({ error: e.message }));
-    return true;
-  }
-
   if (message.type === 'SAVE_LIBRARY_ENTRY') {
     PromptDatabase.saveToLibrary(message.payload || {})
-      .then(sendResponse)
-      .catch((e) => sendResponse({ error: e.message }));
-    return true;
-  }
-
-  if (message.type === 'MARK_LIBRARY_SYNCED') {
-    PromptDatabase.markLibrarySynced(message.payload)
-      .then(sendResponse)
-      .catch((e) => sendResponse({ error: e.message }));
-    return true;
-  }
-
-  if (message.type === 'DELETE_HISTORY_ENTRIES') {
-    PromptDatabase.deleteHistoryEntries(message.payload)
       .then(sendResponse)
       .catch((e) => sendResponse({ error: e.message }));
     return true;
@@ -2431,6 +2354,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // ═══════════════════════════════════════════════════════════════
 // INSTALL / UPDATE
 // ═══════════════════════════════════════════════════════════════
+
+/** A click on the icon opens the panel */
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 
 chrome.runtime.onInstalled.addListener((details) => {
   noteInstall(details.reason);

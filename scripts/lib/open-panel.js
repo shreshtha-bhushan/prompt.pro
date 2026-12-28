@@ -70,9 +70,9 @@ async function openWorld(browser, { who = 'user_1', tier = 'plus', account = {},
   accounts.hook = hook;
   const server = makeServer({ extension: (call) => accounts.server(call), plan: { tier, isAdmin: false, monthlyCredits: 500, creditsResetAt: new Date(Date.now() + 12 * 864e5).toISOString(), allowedModes: MODES[tier], limits: LIMITS[tier] } });
   server.balance = { ...balance };
-  let worker = null; const listeners = []; const panels = []; const tabs = []; const problems = []; const ports = new Map(); const closing = []; let lastTab = 0;
+  let worker = null; const listeners = []; const panels = []; const tabs = []; const problems = []; const ports = new Map(); const closing = []; let lastTab = 0; let opening = null;
   const start = (stored, ahead = 0) => {
-    worker = boot({ clock: true, ahead, store: stored, server: (call) => server.server(call), onOpen: ({ id, url, windowId, active }) => { if (windowId !== undefined) addTab({ id, url, windowId, active: active !== false }); } });
+    worker = boot({ clock: true, ahead, store: stored, server: (call) => server.server(call), onOpen: ({ id, url, windowId, active }) => { if (windowId !== undefined) opening = addTab({ id, url, windowId, active: active !== false }); } });
     listeners.forEach((l) => worker.onStorage(l));
   };
   // Whoever is connected to the worker stays so when it is stopped and started
@@ -206,7 +206,8 @@ async function openWorld(browser, { who = 'user_1', tier = 'plus', account = {},
     mine: (id = 'user_1') => accounts.of(id),
     /** Requests of one kind, oldest first */
     asked: (action) => worker.calls.filter((c) => c.body?.action === action).map((c) => c.body),
-    website: async (id) => { const { token, user } = as(id); return worker.send('SYNC_CLERK_TOKEN', { token, user }, { origin: PROD, url: `${PROD}/dashboard`, tab: { id: 1001 } }); },
+    /** Our website signs in. Its page takes longer to load than Chrome takes to tell the panel about the new tab. */
+    website: async (id) => { await opening; await tick(); const { token, user } = as(id); return worker.send('SYNC_CLERK_TOKEN', { token, user }, { origin: PROD, url: `${PROD}/dashboard`, tab: { id: 1001 } }); },
     websiteSignsOut: () => worker.send('CLEAR_AUTH_SESSION'),
     /** As Chrome does after 30 quiet seconds, and at the next message */
     restart: (ahead = 0) => { const old = worker; old.stop(); start(old.store, old.now() - Date.now() + ahead); },

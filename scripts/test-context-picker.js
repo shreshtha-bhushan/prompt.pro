@@ -99,6 +99,9 @@ const holdAnswers = ({ worker }) => {
 const predicted = (p) => p.worker.calls.filter((c) => c.url.endsWith('/api/autocomplete')).map((c) => c.body.text);
 
 /** On every site */
+/** Waits for the capsule's button to say so: on a busy computer that takes longer than a moment */
+const shows = async (p, what) => { const end = Date.now() + 5000; while (!what.test(await p.label()) && Date.now() < end) await p.page.waitForTimeout(50); await p.page.waitForTimeout(150); };
+
 const everywhere = {
   'the capsule is visible, clickable and names the project': [{}, async (p) => {
     assert.strictEqual(await p.label(), 'Acme Co | Add 2 notes to message');
@@ -121,22 +124,21 @@ const everywhere = {
     await p.shot(`attached-${site}`);
   }],
   '+ adds the notes at once, turns into ✓, and ✓ takes them out again': [{}, async (p, site) => {
-    await p.click('.promptpro-picker-add'); await p.page.waitForTimeout(400);
+    await p.click('.promptpro-picker-add'); await shows(p, /Remove/);
     same(await p.text(), ACME_TEXT + PROMPT);
     assert.strictEqual(await p.panel.isVisible(), false);
     assert.strictEqual(await p.label(), 'Acme Co | Remove context from message');
     await p.shot(`capsule-${site}`);
-    await p.click('.promptpro-picker-add'); await p.page.waitForTimeout(400);
+    await p.click('.promptpro-picker-add'); await shows(p, /Add 2/);
     assert.strictEqual(await p.text(), PROMPT);
     assert.strictEqual(await p.label(), 'Acme Co | Add 2 notes to message');
   }],
   '✓ is + again once the message is sent, and + then adds to the next one': [{}, async (p) => {
-    await p.click('.promptpro-picker-add'); await p.page.waitForTimeout(400);
-    assert.match(await p.label(), /Remove/);
-    await p.editor.click(); await p.page.keyboard.press('Control+A'); await p.page.waitForTimeout(50); await p.page.keyboard.press('Backspace'); await p.page.waitForTimeout(700);
+    await p.click('.promptpro-picker-add'); await shows(p, /Remove/);
+    await p.editor.click(); await p.page.keyboard.press('Control+A'); await p.page.waitForTimeout(50); await p.page.keyboard.press('Backspace'); await shows(p, /Add 2/);
     assert.strictEqual(await p.label(), 'Acme Co | Add 2 notes to message');
     await p.type('And now a poster.');
-    await p.click('.promptpro-picker-add'); await p.page.waitForTimeout(400);
+    await p.click('.promptpro-picker-add'); await shows(p, /Remove/);
     same(await p.text(), `${ACME_TEXT}And now a poster.`);
   }],
   'a double click on + adds the notes and does not take them out again': [{}, async (p) => {
@@ -317,13 +319,13 @@ const chatgpt = {
   }],
   'an editor that never takes the selection over is left as it was, and the user is told': [{ editor: 'keepsCursor', site: 'Claude' }, async (p) => {
     await p.openPanel(); await p.submit.click();
-    await p.page.getByText("Couldn't add it. Copy it from the PromptPro popup instead.").waitFor({ timeout: 3000 });
+    await p.page.getByText("Couldn't add it. Copy it from the PromptPro side panel instead.").waitFor({ timeout: 3000 });
     same(await p.text(), PROMPT);
   }],
   'an editor that refuses the text is left as it was, and the user is told': [{ editor: 'refuses', change: (h) => h.replace('<p><br></p>', `<p>${PROMPT}</p>`), prompt: '' }, async (p) => {
     await p.openPanel(); await p.submit.click(); await p.page.waitForTimeout(900);
     assert.strictEqual(await p.text(), PROMPT);
-    assert.match(await p.page.locator('#promptpro-toast').innerText(), /Couldn't add it\. Copy it from the PromptPro popup instead\./);
+    assert.match(await p.page.locator('#promptpro-toast').innerText(), /Couldn't add it\. Copy it from the PromptPro side panel instead\./);
     assert.strictEqual(await p.submit.innerText(), 'Add 2 notes');
   }],
   'a plain text field works too': [{ change: (h) => h.replace(/<div contenteditable.*<\/div>\n/, '<textarea id="prompt-textarea" style="flex:1"></textarea>\n') }, async (p) => {
@@ -366,7 +368,7 @@ const chatgpt = {
     const apply = async () => { await p.click('#promptpro-apply-btn'); await p.page.waitForTimeout(300); };
     await p.upgrade(); await apply();
     assert.deepStrictEqual(history(), [[REWRITE, 'user_1']]);
-    await p.worker.send('CLEAR_HISTORY', {});
+    await p.worker.local.set({ promptDb: { ...p.worker.store.promptDb, history: [] } });
     await p.upgrade();
     await p.worker.local.set({ authSession: session('user_2') }); await p.page.waitForTimeout(400);
     await apply();

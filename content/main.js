@@ -3076,25 +3076,6 @@
         }
       });
 
-      // Listen to template injection requests from the extension popup
-      chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-        if (message.type === 'INJECT_TEMPLATE') {
-          const { title, text } = message.payload || {};
-          if (text) {
-            const variables = parsePromptVariables(text);
-            if (variables.length > 0) {
-              openVariablesModal(title || "Template", text, variables, (compiledText) => {
-                adapter.setPromptText(compiledText);
-              });
-            } else {
-              adapter.setPromptText(text);
-            }
-            sendResponse({ success: true });
-          }
-          return true;
-        }
-      });
-
       chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== 'local') return;
         
@@ -3541,7 +3522,7 @@
 
       // ── Backslash menu ──
       // PromptPro uses '\' because '/' belongs to ChatGPT's and Claude's own menus.
-      // Same icons as the popup's Library and Context tabs
+      // Same icons as the panel's Library and Context tabs
       const SLASH_ICONS = {
         library: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
         context: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>'

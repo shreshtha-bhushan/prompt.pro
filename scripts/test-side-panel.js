@@ -60,7 +60,7 @@ const signOut = async (p) => { await p.press('Profile and settings'); await p.pr
 const inProject = (project) => ({ projects: [ACME, BETA], currentProjectId: project.id });
 const pickProject = async (p, name) => { await p.page.locator('.pane:not([inert])').getByRole('button', { name: /Change project/ }).click(); await p.page.getByRole('radio', { name: new RegExp(name) }).click(); };
 
-// ── What is saved: everything test-popup-context.js checked that the panel still does ──
+// ── What is saved: what the old popup's tests checked and the panel still does ──
 
 const savedTests = {
   'what was deleted on the dashboard is removed here, not sent again': [{ store: both(uuid(7), uuid(5)) }, async (w) => {
@@ -423,7 +423,7 @@ async function wholePath(w, { calm = false } = {}) {
     }());
   });
   await key(p, 'Sign in'); await p.sees('Finish signing in'); await w.website('user_1'); await p.sees('Upgrade a rough prompt'); await hasFocus(p, 'signing in');
-  await key(p, 'Next'); await p.sees('What leaves your device'); await key(p, 'Write my first prompt'); await p.sees('You are signed in'); await hasFocus(p, 'Write my first prompt'); await key(p, 'Back to ChatGPT'); await p.sees('Ready in ChatGPT'); await synced(w);
+  await key(p, 'Next'); await p.sees('What leaves your device'); await key(p, 'Write my first prompt'); await p.sees('You are signed in', { exact: true }); await hasFocus(p, 'Write my first prompt'); await key(p, 'Back to ChatGPT'); await p.sees('Ready in ChatGPT'); await synced(w);
   await key(p, /^Project: .*Change project/); await p.page.getByRole('radio', { name: /General/ }).waitFor(); await hasFocus(p, 'opening the projects'); await reach(p, /General|Acme|Beta/);
   await p.page.keyboard.press('Home').catch(() => {}); await until(async () => { if (w.store.currentProjectId === ACME.id) return; await p.page.keyboard.press('ArrowDown'); await p.page.waitForTimeout(80); assert.strictEqual(w.store.currentProjectId, ACME.id); }, 5000);
   await p.page.keyboard.press('Escape'); await hasFocus(p, 'closing the projects'); await until(async () => eq(await p.page.locator('.app').getAttribute('inert'), null));

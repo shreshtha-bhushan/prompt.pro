@@ -365,7 +365,7 @@
 
     async function press(change) {
       if ((await change()) !== false) return;
-      toast(change === attach ? "Couldn't add it. Copy it from the PromptPro popup instead." : "Couldn't remove it. Delete it from the message by hand.", 'error');
+      toast(change === attach ? "Couldn't add it. Copy it from the PromptPro side panel instead." : "Couldn't remove it. Delete it from the message by hand.", 'error');
     }
     const remove = () => put('', null);
 
