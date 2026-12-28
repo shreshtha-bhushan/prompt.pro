@@ -59,7 +59,10 @@ export function Home({ active }: { active: boolean }) {
   const cost = upgradeCost(now, online);
   const upgrade = (basic: boolean) => go.upgrade({ strategy, tone, mode, basic: basic || cost.kind === 'basic' });
 
-  const first = store.account?.name.trim().split(/\s+/)[0];
+  // The same name as on the dashboard, web/src/app/dashboard/page.tsx
+  const { account } = store;
+  const called = account ? account.username || account.name.trim().split(/\s+/)[0] || account.email.split('@')[0] : '';
+  const first = called.charAt(0).toUpperCase() + called.slice(1);
   const waiting = store.loading || chat.loading;
   return <>
     <div className={`hero${small ? ' small' : ''}`}>

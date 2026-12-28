@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
-import { chatPage, fakeChrome, signedIn } from '../test/chrome';
+import { ACCOUNT, chatPage, fakeChrome, signedIn } from '../test/chrome';
 import { finger, size } from '../test/gesture';
 
 const NOTES = [
@@ -26,7 +26,14 @@ beforeEach(() => { vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true); }
 describe('Home: every state', () => {
   it('greets by first name and says where it is ready', async () => {
     await open();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleName(/^Good (morning|afternoon|evening), ?Asha\.$/);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleName(/^Good (Morning|Afternoon|Evening), ?Asha\.$/);
+  });
+
+  it.each([
+    [{ username: 'bhushan_free', name: 'Free Trial' }, 'Bhushan_free'], [{ name: 'Free Trial' }, 'Free'], [{ name: '', email: 'sam@example.test' }, 'Sam']
+  ])('uses the same name as the dashboard: %o', async (user, name) => {
+    await open({ store: withNotes({ authSession: { ...ACCOUNT, user: { ...ACCOUNT.user, ...user } } }) });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleName(new RegExp(`, ?${name}\\.$`));
     expect(screen.getByText('Ready in ChatGPT')).toBeInTheDocument();
   });
 

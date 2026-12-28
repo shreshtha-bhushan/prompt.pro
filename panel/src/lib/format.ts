@@ -37,7 +37,7 @@ export function groupOf(t: Time, now: number = Date.now()) {
 
 export function greeting(now: number = Date.now()) {
   const hour = new Date(now).getHours();
-  return hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening';
+  return hour < 12 ? 'Good Morning' : hour < 18 ? 'Good Afternoon' : 'Good Evening'; // as web/src/lib/greeting.ts
 }
 
 /** When credits come back: "today", "tomorrow", "in 12 days", or nothing when that is not known. */

@@ -1,14 +1,15 @@
 import { heatmapFragmentShader } from '@paper-design/shaders';
+import type { Painter } from './shader';
 // The package keeps this to itself. Chrome finds a program again only when both halves are the same.
 import { vertexShaderSource } from '../../node_modules/@paper-design/shaders/dist/vertex-shader.js';
 
 /**
- * A worker: builds the star's program and draws once with it, then answers whether that worked. The first time after
+ * A worker: builds the star's program and draws once with it, then answers what drew it. The first time after
  * Chrome has started this takes over a second, and nothing else can happen where it runs. After that Chrome keeps the
  * program, and the panel has it at once.
  */
-function build() {
-  const gl = new OffscreenCanvas(8, 8).getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+function build(failIfMajorPerformanceCaveat: boolean) {
+  const gl = new OffscreenCanvas(8, 8).getContext('webgl2', { failIfMajorPerformanceCaveat });
   if (!gl) return false;
   const program = gl.createProgram();
   for (const [type, source] of [[gl.VERTEX_SHADER, vertexShaderSource], [gl.FRAGMENT_SHADER, heatmapFragmentShader]] as const) {
@@ -30,6 +31,6 @@ function build() {
   return true;
 }
 
-let works = false;
-try { works = build(); } catch { /* the still picture stays */ }
-postMessage(works);
+let by: Painter | null = null;
+try { by = build(true) ? 'card' : build(false) ? 'processor' : null; } catch { /* the still picture stays */ }
+postMessage(by);

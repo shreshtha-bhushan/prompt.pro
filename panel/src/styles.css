@@ -70,12 +70,14 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .heat>div{position:absolute;inset:0;background:url(/star-tall.webp) 50% 50%/100% auto no-repeat}
 .heat.home>div{inset:50% 0 auto auto;width:400px;height:204px;transform:translateY(-50%);mask-image:linear-gradient(to right,transparent 13%,#000 52%);background:url(/star-home.webp) 0 0/400px 204px no-repeat}
 :is(.heat,.heat.home)>.live{inset:0;width:auto;height:auto;transform:none;mask-image:none;background:none}
-.heat::after{content:"";position:absolute;inset:0;background:linear-gradient(to right,#080808f2 0,#080808c4 38%,#08080840 70%,#0808081a),linear-gradient(to bottom,#08080899 0,#0808080d 34%,#08080840 68%,#080808)}
-.hero h1{font-size:28px;line-height:32px;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+/* always as high as the full header, so that the star keeps its size and its picture's edge stays outside */
+.heat.home>.live{inset:50% 0 auto;height:204px;transform:translateY(-50%)}
+.heat::after{content:"";position:absolute;inset:0;background:linear-gradient(to right,#080808 0,#080808f2 30%,#080808b3 58%,#08080800),linear-gradient(to bottom,#08080899 0,#0808080d 34%,#08080840 68%,#080808)}
+/* as on the dashboard: web/src/components/home/WorkspaceHero.tsx */
+.hero h1{font-size:30px;line-height:1.08;font-weight:600;letter-spacing:-.025em;overflow-wrap:anywhere}
 /* compact: for work already under way, and for short panels */
-.hero.small{height:120px;padding-bottom:12px}
-.small h1{font-size:20px;line-height:24px;letter-spacing:-.015em}
-.small h1 br{display:none}
+.hero.small{height:148px;padding-bottom:12px}
+.small h1{font-size:24px}
 .small .site{margin-top:4px}
 .soft{color:var(--soft)}
 .next{margin-top:8px}
@@ -90,7 +92,7 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .stat .more{display:inline-block;margin-left:4px;vertical-align:-2px;color:var(--soft)}
 .stat .yes{display:inline-block;margin-right:4px;vertical-align:-3px;color:var(--ok)}
 .paper.in-sheet{background:#ffffff12;max-height:min(230px,34cqh);overflow:auto}
-@container (max-height:720px){.hero{height:120px;padding-bottom:12px}.hero h1{font-size:20px;line-height:24px;letter-spacing:-.015em}.hero h1 br{display:none}.hero .site{margin-top:4px}}
+@container (max-height:720px){.hero{height:148px;padding-bottom:12px}.hero h1{font-size:24px}.hero .site{margin-top:4px}}
 .msgc>.tip{display:flex;align-items:center;gap:12px;margin:10px 2px -2px;font-size:13px;line-height:18px;color:var(--soft)}
 .msgc>.tip span{flex:1}
 .msgc>.tip .link{flex:none;min-height:32px;display:inline-flex;align-items:center}
@@ -100,7 +102,7 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 
 /* type and groups */
 .big{display:flex;align-items:center;gap:8px;min-height:44px;margin:64px 0 12px}
-.big h1{font-size:28px;line-height:34px;font-weight:700;letter-spacing:-.02em;margin-right:auto}
+.big h1{font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.025em;margin-right:auto}
 .lab{margin:24px 0 8px 4px;font-size:15px;line-height:20px;font-weight:600;letter-spacing:-.01em}
 .day{margin:20px 14px 6px;font-size:13px;line-height:18px;font-weight:500;color:var(--mute)}
 .grp{border-radius:20px;background:var(--surface);overflow:hidden}
@@ -260,7 +262,7 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .foot{position:sticky;bottom:0;display:flex;gap:8px;margin:0 calc(var(--g)*-1);padding:12px var(--g) 16px;background:linear-gradient(transparent,var(--canvas) 26%)}
 .foot .cta{flex:1;white-space:nowrap}
 .foot .rd{width:48px;height:48px;background:var(--raised)}
-.title{font-size:22px;line-height:28px;font-weight:700;letter-spacing:-.02em;margin:4px 0 6px;text-wrap:balance}
+.title{font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.025em;margin:4px 0 6px;text-wrap:balance}
 .meta{color:var(--soft)}
 .jump svg{align-self:center;margin:0 -4px;stroke-width:2.2}
 .jump{display:flex;align-items:baseline;gap:12px;margin:20px 0 18px;color:var(--mute);font-size:34px;line-height:40px;font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
@@ -323,7 +325,7 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .start .heat.gone{opacity:0}
 .start>:not(.heat){position:relative}
 .start:focus{outline:0}
-.start h1{font-size:32px;line-height:36px;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+.start h1{font-size:32px;line-height:36px;font-weight:600;letter-spacing:-.025em;text-wrap:balance}
 .start .say{margin:10px 0 24px;font-size:15px;line-height:22px;color:var(--soft);text-wrap:pretty}
 .start .cta,.start .ghost{width:100%}
 .start .ghost{margin-top:8px;background:none;color:var(--soft)}

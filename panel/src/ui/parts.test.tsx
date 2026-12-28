@@ -169,6 +169,17 @@ describe('useToast', () => {
     expect(screen.queryByText('Undo')).toBeNull();
     vi.useRealTimers();
   });
+
+  it('leaves by itself also under a resting mouse or with the focus on Undo: after that Undo would be too late', async () => {
+    vi.useFakeTimers();
+    render(<ToastProvider><Page undo={() => {}} /></ToastProvider>);
+    fireEvent.click(screen.getByText('Delete'));
+    fireEvent.pointerEnter(screen.getByRole('status'));
+    act(() => screen.getByText('Undo').focus());
+    await pass(6100);
+    expect(screen.queryByText('Undo')).toBeNull();
+    vi.useRealTimers();
+  });
 });
 
 describe('the focus after a toast', () => {

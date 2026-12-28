@@ -158,14 +158,15 @@ function SaveButton({ title, text }: { title: string; text: string }) {
   const { library, plan, account } = useStore();
   const sheet = useSheet();
   const toast = useToast();
-  const saved = library.some((p) => p.text === text);
+  const del = useDelete();
+  const saved = library.filter((p) => p.text === text);
   const save = useOnce(async () => {
-    if (saved) return toast('Already in your Library');
+    if (saved.length) return void await del('prompt', saved.map(({ id, title: name, text: words }) => ({ id, title: name, text: words })), 'Removed from Library');
     if (isLimitReached(plan.limits, 'savedPrompts', library.length)) return sheet.open(`All ${limitOf(plan.limits, 'savedPrompts')} prompts are used`, <LimitSheet kind="savedPrompts" />);
     const res = await ask<Answer>('SAVE_PROMPT', { title, text, tags: [], forAccount: account?.id ?? null });
     if (res.ok) toast('Saved to Library'); else toast(res.message ?? "Couldn't save. Try again.", undefined, 'bad');
   });
-  return <button type="button" className="rd" aria-label={saved ? 'Saved to Library' : 'Save to Library'} onClick={save}><Icon name={saved ? 'saved' : 'save'} /></button>;
+  return <button type="button" className="rd" aria-label="Save to Library" aria-pressed={saved.length > 0} onClick={save}><Icon name={saved.length ? 'saved' : 'save'} /></button>;
 }
 
 /** An upgrade from History. Its text goes into the chat that is open now. */

@@ -250,7 +250,7 @@ The toggle and the three-part switch come from the old design, because they have
 
 **Order of work:** first the screens and the parts you touch, then the decoration. Every screen is finished and tested with a still picture of the star. The moving star, the grain, the changing letters, the flight and the sounds come after that, in a task of their own.
 
-**The panel does its whole job without the decoration.** The star is loaded after the first screen can be used. If the shader or the graphics card is missing, or loading fails, the still picture stays. On Home the star moves only while it is in view, and comes to rest after 20 seconds without activity. The prototype doesn't rest yet.
+**The panel does its whole job without the decoration.** The star is loaded after the first screen can be used. If there is no WebGL, or loading fails, the still picture stays. When Chrome draws without the graphics card, the star is smaller inside and moves 15 times a second, which takes about half a processor core. On Home the star moves only while it is in view, and comes to rest after 20 seconds without activity. The prototype doesn't rest yet.
 
 **Measured in the real extension**, on this computer, five times each, and written down with the result:
 

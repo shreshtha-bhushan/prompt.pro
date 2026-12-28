@@ -91,7 +91,7 @@ The plan and the design left these open, or they had to be decided differently. 
 - the part for changing words stays `ui/Swap.tsx` (<Swap>), not SwapText — it exists since Task 6 and is used in many places — cost if wrong: a rename.
 - `flyStar` answers with a promise (resolved when the star is away) instead of void — the label must follow the star — cost: none.
 - greeting words rise in 300 ms, not the prototype's 400 — the 320 ms limit wins — cost: slightly quicker greeting.
-- the star asks for `failIfMajorPerformanceCaveat` — without a graphics card the processor would draw it all day; such computers keep the still picture — cost: no moving star there.
+- the star asks for `failIfMajorPerformanceCaveat` first, and without a graphics card draws a small star 15 times a second — changed on 2026-12-28, when it turned out that turning off graphics acceleration in Chrome left only the still picture; at full size the processor needs more than 8 cores, this way about half of one — cost: a coarser grain there. Chromes without WebGL keep the still picture.
 - pages and drawers moved by styles.css are only reported to the stage; a press lets them finish, and ends the flight and the score at once — they can be caught on their way — cost: none seen.
 - "Inserted" shows 420 ms before the message with Undo comes, as in the prototype — cost: Undo is 0.7 s later than before. The text is in the chat at once.
 - two quick presses on Insert or Replace count as one — the second used to replace what Undo goes back to, or to ask about the user's own change.

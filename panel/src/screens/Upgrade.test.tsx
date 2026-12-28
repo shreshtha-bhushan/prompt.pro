@@ -411,7 +411,18 @@ describe('Upgrade: the result', () => {
     await p.user.click(screen.getByRole('button', { name: 'Save to Library' }));
     expect(p.c.asked('SAVE_PROMPT')).toEqual([{ title: 'Write a post', text: 'Write a better post.', tags: [], forAccount: 'user_a' }]);
     await p.c.store({ promptDb: { ...p.c.data.promptDb, library: [{ id: 'l1', title: 'x', text: 'Write a better post.', owner: 'user_a' }] } });
-    expect(screen.getByRole('button', { name: 'Saved to Library' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save to Library' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('pressing Save again takes it out of the Library, with Undo', async () => {
+    const saved = { id: 'l1', title: 'x', text: 'Write a better post.', owner: 'user_a' };
+    const p = await result({ store: store({ promptDb: { history: [], library: [saved, { ...saved, id: 'l2', text: 'another' }], contextBlocks: NOTES } }), answers: { DELETE_LATER: { ok: true, key: 'd1' }, UNDO_DELETE: { ok: true } } });
+    await p.user.click(screen.getByRole('button', { name: 'Save to Library' }));
+    expect(p.c.asked('DELETE_LATER')).toEqual([{ kind: 'prompt', items: [{ id: 'l1', title: 'x', text: 'Write a better post.' }], forAccount: 'user_a' }]);
+    expect(p.c.asked('SAVE_PROMPT')).toEqual([]);
+    expect(await screen.findByText('Removed from Library')).toBeInTheDocument();
+    await p.user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(p.c.asked('UNDO_DELETE')).toEqual([{ key: 'd1', forAccount: 'user_a' }]);
   });
 
   it('at the limit for prompts, says so', async () => {

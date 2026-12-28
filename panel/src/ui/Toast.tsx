@@ -15,7 +15,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<Message | null>(null);
   const [shown, setShown] = useState(false);
   const [low, setLow] = useState(false);
-  const [held, setHeld] = useState(false);
   const count = useRef(0);
   const box = useRef<HTMLDivElement>(null);
   const back = useRef(() => {});
@@ -26,15 +25,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     leave();
     setMessage({ text, undo, kind, id: ++count.current });
     setShown(true);
-    setHeld(false);
   }, []);
 
-  // It waits while someone points at it or is on its button
+  // Also under the mouse: it often comes up right where someone has just pressed. And after this time a delete is sent, so Undo must not stay.
   useEffect(() => {
-    if (!shown || held || !message) return;
-    const timer = setTimeout(() => setShown(false), message.undo ? 6000 : 2200);
+    if (!shown || !message) return;
+    const timer = setTimeout(() => { leave(); setShown(false); }, message.undo ? 6000 : 2200);
     return () => clearTimeout(timer);
-  }, [shown, held, message]);
+  }, [shown, message]);
 
   return (
     <Context value={say}>
@@ -43,10 +41,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         ref={box}
         role="status"
         className={`toast${shown ? '' : ' gone'}${low ? ' low' : ''}`}
-        onPointerEnter={() => setHeld(true)}
-        onPointerLeave={() => setHeld(false)}
-        onFocus={(e) => { setHeld(true); back.current = focusBack(e.relatedTarget as HTMLElement | null); }}
-        onBlur={() => setHeld(false)}
+        onFocus={(e) => { back.current = focusBack(e.relatedTarget as HTMLElement | null); }}
       >
         {message && <Words key={message.id} message={message} shown={shown} onUndo={() => { leave(); setShown(false); message.undo?.(); }} />}
       </div>

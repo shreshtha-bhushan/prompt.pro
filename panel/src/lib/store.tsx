@@ -47,7 +47,7 @@ type Raw = Record<string, any>;
 /** What is stored, as the signed-in account may see it. Nothing of another account gets past here. */
 export function toStore(raw: Raw): Store {
   const user = raw.authSession?.token ? raw.authSession.user : null;
-  const account: Account | null = user?.id ? { id: user.id, name: user.name ?? '', email: user.email ?? '', picture: user.picture ?? '' } : null;
+  const account: Account | null = user?.id ? { id: user.id, name: user.name ?? '', username: user.username ?? '', email: user.email ?? '', picture: user.picture ?? '' } : null;
   const id = account?.id ?? null;
   // Things made before signing in, or by an old version, have no owner. The account takes them over when it syncs.
   const visible = <T extends Owned>(list: T[] | undefined) => (list ?? []).filter((x) => x.owner == null || x.owner === id);

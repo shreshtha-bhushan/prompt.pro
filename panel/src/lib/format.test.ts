@@ -8,7 +8,7 @@ describe('format', () => {
     expect([count(1, 'note'), count(0, 'note'), count(1500, 'credit')]).toEqual(['1 note', '0 notes', '1,500 credits']);
   });
   it('greets by the time of day', () => {
-    expect([4, 5, 11, 12, 17, 18, 23].map((h) => greeting(at(2026, 12, 28, h)))).toEqual(['Good evening', 'Good morning', 'Good morning', 'Good afternoon', 'Good afternoon', 'Good evening', 'Good evening']);
+    expect([4, 5, 11, 12, 17, 18, 23].map((h) => greeting(at(2026, 12, 28, h)))).toEqual(['Good Morning', 'Good Morning', 'Good Morning', 'Good Afternoon', 'Good Afternoon', 'Good Evening', 'Good Evening']);
   });
   it('writes dates short, with the year when it is another one', () => {
     expect(shortDate(at(2026, 12, 26), at(2026, 12, 28))).toBe('26 Dec');
