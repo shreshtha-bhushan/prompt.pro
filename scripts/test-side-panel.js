@@ -453,6 +453,12 @@ const looksTests = {
     await until(async () => { const n = await drawn(); assert(n > 5 && n < 35, `${n} of 50 rows are drawn`); }, 2500);
     await p.page.locator('#p-history').evaluate((el) => { el.scrollTop = el.scrollHeight; }); await p.sees('Message 49');
   }],
+  'at rest nothing turns, not even where nobody can see it': [{ account: { library: [inAccount()], history: [LOG()] } }, async (w) => {
+    await w.openChat('ChatGPT', { text: DRAFT }); const p = await w.openPanel(); await synced(w);
+    const turning = () => p.page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').map((a) => `${a.animationName ?? a.transitionProperty} in ${a.effect.target?.closest('button, .pane, .push')?.textContent}`));
+    for (const tab of ['History', 'Library', 'Context', 'Home']) { await p.tab(tab); await until(async () => eq(await turning(), []), 4000); }
+    await pressUpgrade(p); await hasResult(p); await until(async () => eq(await turning(), []), 4000);
+  }],
   '[R] the whole path with the keyboard alone': [NEW_USER, (w) => wholePath(w)],
   '[R] the whole path with reduced motion: nothing moves': [NEW_USER, (w) => wholePath(w, { calm: true })],
   ...inEveryState({ until, DRAFT, hasResult, pressUpgrade, gate, ACME })

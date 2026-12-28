@@ -460,6 +460,8 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .st>*{stroke-dasharray:1 1;stroke-dashoffset:1;transition:stroke-dashoffset .14s var(--out)}
 .st path{opacity:0}
 .st[data-s=busy] circle{stroke-dashoffset:.7;animation:turn .8s linear infinite}
+/* Its place in a button is there all the time. A turning circle that nobody sees would keep the processor busy. */
+:not([data-s=busy])>.slot>.st circle{animation:none}
 @keyframes turn{to{rotate:270deg}}
 .st[data-s=ok]{color:var(--ok)}
 .st[data-s=bad]{color:var(--bad)}
