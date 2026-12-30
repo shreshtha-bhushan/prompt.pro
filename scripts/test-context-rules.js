@@ -16,8 +16,8 @@ const all = [playbook, voice, other, aboutMe, decisions];
 const titles = (list) => list.map((b) => b.title);
 
 const tests = {
-  'blocks in use are the ticked ones of the project, then of General'() {
-    assert.deepStrictEqual(titles(blocksInUse(all, 'acme')), ['Brand voice', 'Decisions so far', 'Newsletter playbook']);
+  'blocks in use are the ticked ones of the project'() {
+    assert.deepStrictEqual(titles(blocksInUse(all, 'acme')), ['Brand voice', 'Decisions so far']);
   },
   'a ticked block of another project is never used'() {
     assert(!titles(blocksInUse(all, 'acme')).includes('Other client'));
@@ -25,10 +25,14 @@ const tests = {
     assert.deepStrictEqual(titles(visibleBlocks(all, null)), ['Newsletter playbook', 'About me']);
   },
   'visible blocks include unticked ones'() {
-    assert.deepStrictEqual(titles(visibleBlocks(all, 'acme')), ['Brand voice', 'Decisions so far', 'Newsletter playbook', 'About me']);
+    assert.deepStrictEqual(titles(visibleBlocks([...all, block('Draft', 'acme', false)], 'acme')), ['Brand voice', 'Decisions so far', 'Draft']);
+  },
+  'General notes stay out of a project, and are all there when General is chosen'() {
+    assert(!titles(visibleBlocks(all, 'acme')).includes('Newsletter playbook'));
+    assert.deepStrictEqual(titles(visibleBlocks(all, null)), ['Newsletter playbook', 'About me']);
   },
   'blocks from an older version have no projectId and count as General'() {
-    assert.deepStrictEqual(titles(blocksInUse([{ title: 'Old', content: 'x', active: true }], 'acme')), ['Old']);
+    assert.deepStrictEqual(titles(blocksInUse([{ title: 'Old', content: 'x', active: true }], null)), ['Old']);
     assert.deepStrictEqual(blocksInUse(undefined, null), []);
   },
   'the attached text reads as designed'() {

@@ -29,6 +29,12 @@ function start({ accounts, blocks, who = 'user_1', cookie = null, refresh, ...st
   };
 }
 
+/** Kept for its own account for 30 days, and in no other place */
+const waitsFor = (s, id, words) => {
+  const { parkedAccounts, ...rest } = s.store;
+  assert(!JSON.stringify(rest).includes(words)); assert.deepStrictEqual(parkedAccounts.filter((p) => JSON.stringify(p).includes(words)).map((p) => p.ownerId), [id]);
+};
+
 const tests = {
   async 'the saved copy is answered at once, and the refresh arrives through storage'() {
     const s = start({ accounts: { user_1: { projects: [ACME], blocks: [B(1, 'Voice', ACME.id)] } }, blocks: [] });
@@ -190,7 +196,7 @@ const tests = {
     await s.signIn('user_2');
     assert.strictEqual((await s.state()).blocks.length, 0);
     assert.strictEqual(s.cloud.of('user_2').blocks.length, 0);
-    assert(!JSON.stringify(s.store).includes('Unsaved'));
+    waitsFor(s, 'user_1', 'Unsaved');
   },
   async 'unsaved blocks come back and upload when the same account returns'() {
     const s = start({ blocks: [{ ...B(2, 'Unsaved'), active: true, pending: true }] });
@@ -225,7 +231,7 @@ const tests = {
     const s = start({ who: null, lastUserId: 'user_1', blocks: [{ id: 'ctx_2', title: 'Unsent', content: 'u', active: true }] });
     await s.state(); await s.signIn('user_2');
     assert.deepStrictEqual([(await s.state()).blocks, s.cloud.of('user_2').blocks], [[], []]);
-    assert(!JSON.stringify(s.store).includes('Unsent'));
+    waitsFor(s, 'user_1', 'Unsent');
   },
   async 'an old block edited with an expired session replaces the server copy later'() {
     for (const content of ['edited', 'Voice text']) {
@@ -345,24 +351,15 @@ const tests = {
     const state = await s.refresh();
     assert.deepStrictEqual(state.blocks.map((b) => [b.title, b.projectId, b.pending, b.active]), [['Orphan', null, undefined, false]]); // else it would be in use in every project
   },
-  async 'flush reports whether everything was saved, and clear removes it all'() {
-    const s = start({ blocks: [{ ...B(1, 'Unsaved'), pending: true }] });
+  async 'signing out sends the blocks that are not saved, only those, and then removes them all'() {
+    const s = start({ blocks: [{ ...B(1, 'Unsaved'), pending: true }, B(2, 'Saved')] });
     s.cloud.hook = () => { throw new Error('offline'); };
-    assert.strictEqual((await s.send('CONTEXT_FLUSH')).ok, false);
+    assert.strictEqual((await s.send('SIGN_OUT')).code, 'UNSAVED');
+    assert.strictEqual(s.store.promptDb.contextBlocks.length, 2);
     s.cloud.hook = null;
-    assert.strictEqual((await s.send('CONTEXT_FLUSH')).ok, true);
-    assert.strictEqual(s.cloud.of('user_1').blocks.length, 1);
-    const writes = s.writes().length;
-    await s.send('CONTEXT_FLUSH');
-    assert.strictEqual(s.writes().length, writes); // only pending blocks are sent
-    const cleared = await s.send('CONTEXT_CLEAR');
-    assert.deepStrictEqual([cleared.state.blocks.length, cleared.state.projects.length], [0, 0]);
-  },
-  async 'SAVE_HISTORY_LIBRARY with an old copy leaves context blocks alone'() {
-    const s = start({ blocks: [{ ...B(1, 'Voice'), active: true }] });
-    const res = await s.send('SAVE_HISTORY_LIBRARY', { history: [{ text: 'h' }], library: [{ title: 'l', text: 't' }], contextBlocks: [] });
-    assert.deepStrictEqual([res.promptDb.history.length, res.promptDb.library.length, res.promptDb.contextBlocks.length], [1, 1, 1]);
-    assert.strictEqual(s.store.promptDb.contextBlocks[0].active, true);
+    assert.strictEqual((await s.send('SIGN_OUT')).ok, true);
+    assert.deepStrictEqual(s.cloud.of('user_1').blocks.map((b) => b.title), ['Unsaved']);
+    assert.deepStrictEqual([s.store.promptDb.contextBlocks, s.store.projects], [[], []]);
   },
   async 'context events carry no names, titles or text'() {
     const s = start({ blocks: [] });
@@ -370,18 +367,18 @@ const tests = {
     await s.send('CONTEXT_SAVE_PROJECT', { id, name: 'SECRETNAME' });
     await s.send('CONTEXT_SAVE_PROJECT', { id, name: 'SECRETNAME two' }); // a new name is not a new project
     await s.send('CONTEXT_SAVE_BLOCK', { title: 'SECRETTITLE', content: 'SECRETTEXT', projectId: id });
-    await s.send('CONTEXT_SET_PROJECT', { id: null, site: 'popup' });
-    await s.send('CONTEXT_SET_PROJECT', { id, site: 'popup' });
-    await s.send('CONTEXT_SET_PROJECT', { id: uuid(99), site: 'popup' }); // no such project
+    await s.send('CONTEXT_SET_PROJECT', { id: null, site: 'panel' });
+    await s.send('CONTEXT_SET_PROJECT', { id, site: 'panel' });
+    await s.send('CONTEXT_SET_PROJECT', { id: uuid(99), site: 'panel' }); // no such project
     await s.settle();
     const sent = s.events.filter((e) => /^(project|context)_/.test(e.event));
-    assert.deepStrictEqual(sent.map((e) => [e.event, e.properties.site]), [['project_created', undefined], ['project_selected', 'popup']]);
+    assert.deepStrictEqual(sent.map((e) => [e.event, e.properties.site]), [['project_created', undefined], ['project_selected', 'panel']]);
     assert.doesNotMatch(JSON.stringify(s.events), /SECRET/);
   },
   async 'no context events are sent once analytics is switched off'() {
     const s = start({ blocks: [], pp_analytics_opt_out: true });
     await s.send('CONTEXT_SAVE_PROJECT', { id: uuid(7), name: 'Acme' });
-    await s.send('CONTEXT_SET_PROJECT', { id: uuid(7), site: 'popup' });
+    await s.send('CONTEXT_SET_PROJECT', { id: uuid(7), site: 'panel' });
     await s.settle();
     assert.strictEqual(s.events.length, 0);
   },
@@ -510,21 +507,13 @@ const tests = {
     await s.signOut(); await s.signIn('user_2');
     assert.deepStrictEqual(s.store.promptDb.library, []);
   },
-  async 'prompts from before they named their account are left alone, and the popup can save without naming one'() {
+  async 'prompts from before they named their account are left alone, and one can be saved without naming it'() {
     const s = start({ promptDb: { ...db([]), library: [{ id: 'lib_1', title: 'Old', text: 'x', tags: [] }] } });
     const res = await s.send('SAVE_LIBRARY_ENTRY', { title: 'New', text: 'x', tags: [] });
     assert.deepStrictEqual(plain(res.promptDb.library.map((l) => [l.title, l.owner ?? null])), [['New', 'user_1'], ['Old', null]]);
     assert(!('owner' in s.store.promptDb.library[1]));
     await s.signIn('user_2');
     assert.deepStrictEqual(s.store.promptDb.library.map((l) => l.title), ['Old']);
-  },
-  async 'the result of a merge is not stored for another account'() {
-    const s = start({ who: 'user_2', blocks: [] });
-    const merged = { history: [{ text: 'h' }], library: [{ title: 'Private', text: 'x' }] };
-    assert.strictEqual((await s.send('SAVE_HISTORY_LIBRARY', { ...merged, forAccount: 'user_1' })).code, 'ACCOUNT_CHANGED');
-    assert(!JSON.stringify(s.store).includes('Private'));
-    const res = await s.send('SAVE_HISTORY_LIBRARY', { ...merged, forAccount: 'user_2' });
-    assert.strictEqual(res.promptDb.library[0].owner, 'user_2');
   },
   async 'an upgrade in the history goes when another account signs in, and stays for its own'() {
     const s = start({ blocks: [] });
@@ -562,13 +551,6 @@ const tests = {
     const s = start({ who: 'user_2', blocks: [] });
     await s.send('ADD_HISTORY', { text: 'Private', forAccount: 'user_1' });
     assert(!JSON.stringify(s.store).includes('Private'));
-    const merged = { history: [{ text: 'h' }], library: [], forAccount: 'user_2' };
-    assert.strictEqual((await s.send('SAVE_HISTORY_LIBRARY', merged)).promptDb.history[0].owner, 'user_2');
-  },
-  async 'the popup gets no token of another account than it asked for'() {
-    const s = start({ who: 'user_2', blocks: [] });
-    assert.strictEqual((await s.send('GET_AUTH_TOKEN', { forAccount: 'user_1' })).token, null);
-    assert.strictEqual((await s.send('GET_AUTH_TOKEN', { forAccount: 'user_2' })).token, s.store.authSession.token);
   },
   async 'Upgrade sends no source'() {
     const s = start({ blocks: [] });

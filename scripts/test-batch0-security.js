@@ -52,10 +52,9 @@ assert(optimizeContent.includes('status: 503'), 'FAIL: optimize route does not f
 console.log('✓ Check 5: /api/optimize is hardened with central auth and fail-closed DB error handling.');
 
 // 6. Verify client files do not send x-promptpro-user-id
-const popupContent = fs.readFileSync('popup/popup.js', 'utf8');
-assert(!popupContent.includes('x-promptpro-user-id'), 'FAIL: popup.js still sends x-promptpro-user-id');
-const swContent = fs.readFileSync('background/service-worker.js', 'utf8');
-assert(!swContent.includes('x-promptpro-user-id'), 'FAIL: service-worker.js still sends x-promptpro-user-id');
+for (const file of fs.readdirSync('background')) {
+  assert(!fs.readFileSync(`background/${file}`, 'utf8').includes('x-promptpro-user-id'), `FAIL: ${file} still sends x-promptpro-user-id`);
+}
 console.log('✓ Check 6: Extension client files no longer transmit spoofable headers.');
 
 // 7. Verify retention migration

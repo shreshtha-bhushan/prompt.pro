@@ -17,14 +17,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM') or shutil.which('chromium'))
     page=browser.new_page(reduced_motion='reduce')
     page.route('**/*',lambda r:r.abort() if r.request.url.startswith('http') or r.request.resource_type=='script' else r.continue_())
-    for width in [375,768,1024,1280,1440,400]:
+    for width in [375,768,1024,1280,1440]:
         page.set_viewport_size({'width':width,'height':900})
-        if width==400:
-            page.goto(Path('popup/popup.html').resolve().as_uri())
-            selector='.popup__header, .popup__avatar-btn'
-        else:
-            page.set_content('<!doctype html><style>'+css.read_text()+'</style><main class="px-8 pt-6">'+markup+'</main>')
-            selector='main > div > .grid:first-of-type > div, main > div > div:nth-child(2) > div'
+        page.set_content('<!doctype html><style>'+css.read_text()+'</style><main class="px-8 pt-6">'+markup+'</main>')
+        selector='main > div > .grid:first-of-type > div, main > div > div:nth-child(2) > div'
         page.add_style_tag(content='*{animation:none!important;transition:none!important}')
         boxes=page.locator(selector).evaluate_all("""els=>els.map(e=>{
           const {x,y,width,height}=e.getBoundingClientRect(), style=getComputedStyle(e);

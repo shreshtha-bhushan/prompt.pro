@@ -33,7 +33,7 @@ const REWRITE = 'Write a warm welcome email for new chess club members.';
       };
       const area = { get: (k, cb) => { cb?.({}); return Promise.resolve({}); }, set: (v, cb) => { cb?.(); return Promise.resolve(); }, remove: (k, cb) => cb?.() };
       const ev = { addListener() {}, removeListener() {} };
-      window.chrome = { runtime: { id: 'x', getURL: (p) => 'https://ext.invalid/' + p, onMessage: ev, sendMessage: (m, cb) => { const a = answer(m); cb?.(a); return Promise.resolve(a); }, getManifest: () => ({}) }, storage: { local: area, sync: area, onChanged: ev } };
+      window.chrome = { runtime: { id: 'x', getURL: (p) => 'https://ext.invalid/' + p, onMessage: ev, onConnect: ev, sendMessage: (m, cb) => { const a = answer(m); cb?.(a); return Promise.resolve(a); }, getManifest: () => ({}) }, storage: { local: area, sync: area, onChanged: ev } };
     }, { reply: rewrite, db }) });
   }
 

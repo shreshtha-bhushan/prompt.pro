@@ -1,17 +1,15 @@
 /**
- * Rules for projects and context blocks, shared by the popup and the content script.
- * A block without a project belongs to "General", which is used with every project.
+ * Rules for projects and context blocks, shared by the panel and the content script.
+ * A block without a project belongs to "General". A project uses only its own blocks,
+ * and General's are used only while General is chosen.
  */
 (() => {
   const withoutSpaces = (text) => String(text || '').replace(/\s+/g, '');
 
-  /** The current project's blocks, then the General ones, each in the order given. */
+  /** The blocks of the current project, or of General when no project is chosen. */
   function visibleBlocks(blocks, currentProjectId) {
     const list = Array.isArray(blocks) ? blocks : [];
-    return [
-      ...(currentProjectId ? list.filter((b) => b.projectId === currentProjectId) : []),
-      ...list.filter((b) => !b.projectId)
-    ];
+    return list.filter((b) => (b.projectId || null) === (currentProjectId || null));
   }
 
   function blocksInUse(blocks, currentProjectId) {

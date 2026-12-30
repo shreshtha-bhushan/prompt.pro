@@ -114,6 +114,14 @@ const inside = async (p, locator) => {
   assert(b.x >= 8 && b.y >= 8 && b.x + b.width <= width - 8 && b.y + b.height <= height - 8, JSON.stringify(b));
 };
 
+/** It glides to its new place after the window changes: it has 5 seconds to get there. */
+const comesInside = async (p, locator) => {
+  for (const end = Date.now() + 5000; Date.now() < end; await p.page.waitForTimeout(100)) {
+    try { return await inside(p, locator); } catch { /* still on its way */ }
+  }
+  await inside(p, locator);
+};
+
 /** On every layout */
 const everywhere = {
   'selecting a reply shows the button, and clicking it opens the form with that text': [{}, async (p) => {
@@ -710,7 +718,7 @@ const chatgpt = {
     await p.click('.promptpro-save__bar [data-key="open"]'); await p.page.waitForTimeout(600); await inside(p, p.form);
     await p.page.setViewportSize({ width: 400, height: 320 });
     await p.page.waitForFunction(() => document.getElementById('promptpro-host').shadowRoot.querySelector('.promptpro-save__form').offsetHeight <= 304);
-    await inside(p, p.form); await inside(p, p.field('save'));
+    await comesInside(p, p.form); await inside(p, p.field('save'));
   }],
   'the button follows the text when the page scrolls, and never covers the message box': [{ change: (h) => chatPage('left:320px;width:640px')(h).replace('<main>', '<main style="height:2000px">').replace('id="c"', 'id="c" style="position:fixed;bottom:20px;left:300px;margin:0"') }, async (p) => {
     await p.select();
@@ -732,7 +740,7 @@ const chatgpt = {
     // The page hears of a scroll when it next draws
     const scroll = (y) => p.page.evaluate((to) => { window.scrollTo(0, to); return new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); }); }, y);
     await scroll(300); await p.select();
-    assert.strictEqual(await p.button.isVisible(), true);
+    await p.button.waitFor(); // it fades in
     const { y: top } = await p.page.locator('#c').boundingBox();
     let seen = 0; let behind = 0;
     for (let y = 300; y >= 0; y -= 12) {
@@ -743,7 +751,7 @@ const chatgpt = {
     }
     assert(seen > 5 && behind > 0, `${seen} ${behind}`); // clamped above the box while the text still shows
     assert.strictEqual(await p.button.isVisible(), false); // all of the text is behind the box or lower
-    await scroll(300); assert.strictEqual(await p.button.isVisible(), true);
+    await scroll(300); await p.button.waitFor();
   }],
   'text in a panel beside the message box gets its button below it': [{ change: (h) => chatPage('left:320px;width:640px')(h).replace('id="c"', 'id="c" style="position:fixed;bottom:200px;left:300px;margin:0"').replace('</main>', `<p id="side" style="position:absolute;left:980px;top:570px;width:280px;margin:0">${LINES[1]}</p><p id="under" style="position:absolute;left:780px;top:570px;margin:0">${LINES[0]}</p></main>`) }, async (p) => {
     const box = await p.page.locator('#c').boundingBox();
@@ -762,12 +770,12 @@ const chatgpt = {
 
 (async () => {
   const browser = await launch();
-  const queue = [
+  const queue = require('./lib/part')([
     ...Object.keys(sites).flatMap((site) => Object.entries(everywhere).map(([name, t]) => [`${site}: ${name}`, site, ...t])),
     ...Object.entries(chatgpt).map(([name, t]) => [name, 'ChatGPT', ...t]),
-  ].filter(([name]) => name.includes(process.argv[2] || ''));
+  ].filter(([name]) => name.includes(process.argv[2] || '')));
   let passed = 0; let failed = 0;
-  await Promise.all(Array.from({ length: 4 }, async () => {
+  await Promise.all(Array.from({ length: require('./lib/part').pages(4) }, async () => {
     while (queue.length) {
       const [name, site, options, run] = queue.shift();
       let p;
@@ -780,7 +788,6 @@ const chatgpt = {
       await p?.close();
     }
   }));
-  await browser.close();
   console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
+  await require('./lib/finish')(browser, failed);
 })();

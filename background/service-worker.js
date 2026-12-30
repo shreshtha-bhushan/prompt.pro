@@ -864,34 +864,13 @@ const PromptDatabase = {
     });
   },
 
-  /** The account has this prompt now, so the popup's merge won't send it again. */
+  /** The account has this prompt now, so the next merge won't send it again. */
   markLibrarySynced({ id, forAccount }) {
     return updatePrompts(forAccount, (db) => { db.library = db.library.map((e) => (e.id === id ? { ...e, synced: true } : e)); });
   },
 
   deleteLibraryEntries({ ids, forAccount }) {
     return updatePrompts(forAccount, (db) => { db.library = db.library.filter((e) => !ids.includes(e.id)); });
-  },
-
-  /** By its words, as the account does: a merge may have changed its id. */
-  deleteHistoryEntries({ text, forAccount }) {
-    return updatePrompts(forAccount, (db) => { db.history = db.history.filter((h) => h.text !== text); });
-  },
-
-  clearHistory() {
-    return this.update((db) => { db.history = []; });
-  },
-
-  /**
-   * For the popup's merge with the account. Its copy of the context blocks may be old, so it is ignored.
-   * With `forAccount`, both are that account's.
-   */
-  saveHistoryAndLibrary({ history, library, forAccount }) {
-    return updatePrompts(forAccount, (db, owner) => {
-      const owned = (items) => (forAccount ? items.map((item) => ({ ...item, owner })) : items);
-      if (Array.isArray(history)) db.history = owned(history);
-      if (Array.isArray(library)) db.library = owned(library);
-    });
   }
 };
 
@@ -902,11 +881,11 @@ const PromptDatabase = {
 const UPGRADE_CACHE_MAX = 64;
 const upgradeResultCache = new Map();
 
-function upgradeCacheKey(text, strategy, tone, noFluff, lowTokenEnabled, contextBlocks, siteId) {
+function upgradeCacheKey(text, mode, strategy, tone, noFluff, lowTokenEnabled, contextBlocks, siteId) {
   const ctxKey = Array.isArray(contextBlocks)
     ? contextBlocks.map((b) => `${b?.title || ''}:${b?.content || ''}`).join('\x01')
     : '';
-  return `${siteId || ''}\0${strategy}\0${tone == null ? '' : String(tone)}\0${noFluff}\0${lowTokenEnabled}\0${ctxKey}\0${text}`;
+  return `${siteId || ''}\0${mode}\0${strategy}\0${tone == null ? '' : String(tone)}\0${noFluff}\0${lowTokenEnabled}\0${ctxKey}\0${text}`;
 }
 
 // The server's limits (web/src/lib/engine/types.ts). It rejects a request above any of them.
@@ -1219,7 +1198,7 @@ async function postExtensionToken(apiBase, { token = null, refreshToken = null }
       ...(token ? { 'Authorization': `Bearer ${token}` } : {})
     },
     body: JSON.stringify(refreshToken ? { refreshToken } : {}),
-    signal: AbortSignal.timeout(CONTEXT_TIMEOUT_MS) // the popup's merges and sign-out wait for this
+    signal: AbortSignal.timeout(CONTEXT_TIMEOUT_MS) // the merge and the sign-out wait for this
   });
 }
 
@@ -1313,23 +1292,25 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 // ═══════════════════════════════════════════════════════════════
 // PROJECTS & CONTEXT BLOCKS
-// The service worker is the only writer. The popup and the pages send CONTEXT_* messages.
+// The service worker is the only writer. The panel and the pages send CONTEXT_* messages.
 // Projects and blocks belong to the account and are saved on the server first; ticks and
 // the current project stay on this device.
 //
 // Storage: promptDb.contextBlocks [{ id, title, content, projectId, active, createdAt, source?, pending? }]
 //          projects, currentProjectId
 //          contextMeta { ownerId, checkedAt, failed }  whose data this is, and the last refresh
-//          parkedContext { ownerId, blocks }  unsaved blocks of an account that signed out
+//          parkedAccounts [{ ownerId, at, blocks, history, library }]  what an account has only here, while
+//          another one is signed in. (An older version kept its blocks in parkedContext { ownerId, blocks }.)
 //          promptDb.library and promptDb.history [{ …, owner?, synced? }]  the account that saved the prompt or
-//          made the upgrade, null when signed out. Those from before this have no owner: the popup's
+//          made the upgrade, null when signed out. Those from before this have no owner: the
 //          merge decides by lastUserId. `synced` is true once the account has it.
 // ═══════════════════════════════════════════════════════════════
 
 const CONTEXT_STALE_MS = 60 * 1000;
 const CONTEXT_TIMEOUT_MS = 15 * 1000;
 const CONTEXT_MAX_CONTENT = 20000;
-const CONTEXT_KEYS = ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext', 'authSession', 'authExpired', 'lastUserId'];
+const CONTEXT_KEYS = ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext', 'parkedAccounts', 'pendingDeletes', 'upgrades', 'authSession', 'authExpired', 'lastUserId'];
+const PARKED_MS = 30 * 24 * 60 * 60 * 1000;
 // Older versions put these in every new install
 const OLD_EXAMPLE_BLOCKS = {
   ctx_react: 'Using React 18, Tailwind, TypeScript.',
@@ -1341,7 +1322,9 @@ const CONTEXT_ERRORS = {
   ACCOUNT_CHANGED: "You've switched accounts. Select the text again to save it.",
   OFFLINE: "Couldn't save. Check your connection and try again.",
   REFUSED: "PromptPro couldn't accept this. Shorten it and try again.",
-  BUSY: 'Too many changes at once. Try again in a minute.'
+  BUSY: 'Too many changes at once. Try again in a minute.',
+  TOO_LATE: 'This is deleted already.',
+  UNSAVED: "Some changes haven't reached your account yet."
 };
 
 /** Changes that need the server run one at a time, so a refresh never meets a half-finished save. */
@@ -1392,6 +1375,21 @@ function mergeContext(local, server) {
   return merged.filter(Boolean).sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0));
 }
 
+/** Keeps what `ownerId` has only on this device, until that account signs in again. */
+function park(s, ownerId, items) {
+  if (!Object.values(items).some((list) => list.length)) return;
+  let mine = s.parkedAccounts.find((p) => p.ownerId === ownerId);
+  if (!mine) s.parkedAccounts.push(mine = { ownerId, blocks: [], history: [], library: [] });
+  mine.at = Date.now();
+  for (const [key, list] of Object.entries(items)) mine[key].push(...list);
+}
+
+function unpark(s, ownerId) {
+  const mine = s.parkedAccounts.find((p) => p.ownerId === ownerId);
+  s.parkedAccounts = s.parkedAccounts.filter((p) => p !== mine);
+  return mine || { blocks: [], history: [], library: [] };
+}
+
 /**
  * Makes the stored context belong to whoever is signed in now. Sign-in and sign-out happen in
  * several places, so this runs before every use of the context instead of in each of them.
@@ -1400,28 +1398,31 @@ function applyOwner(s) {
   const userId = s.authSession?.user?.id || null;
   const owner = s.contextMeta ? s.contextMeta.ownerId : (s.lastUserId || null);
   let blocks = s.promptDb.contextBlocks || [];
+  s.parkedAccounts = (s.parkedAccounts || []).filter((p) => Date.now() - p.at < PARKED_MS);
+  if (s.parkedContext) park(s, s.parkedContext.ownerId, { blocks: s.parkedContext.blocks });
+  s.parkedContext = null;
 
   if (owner && owner !== userId) {
-    const unsaved = blocks.filter(isUnsaved);
-    s.parkedContext = !userId && unsaved.length ? { ownerId: owner, blocks: unsaved } : null;
+    park(s, owner, { blocks: blocks.filter(isUnsaved) });
     s.projects = [];
     s.currentProjectId = null;
     s.contextMeta = null;
     blocks = [];
   }
-  if (userId && s.parkedContext) {
-    if (s.parkedContext.ownerId === userId) blocks = [...s.parkedContext.blocks, ...blocks];
-    s.parkedContext = null;
-  }
-  // The popup sends saved prompts and history to the account later, so none may be left for another
+  const back = userId ? unpark(s, userId) : null;
+  if (back?.blocks.length) blocks = [...back.blocks, ...blocks];
+  // The merge sends saved prompts and history to the account later, so none may be left for another
   // one. Those saved signed out go to whoever signs in, as the blocks do.
   for (const key of ['library', 'history']) {
     s.promptDb[key] ??= [];
     if (!userId) continue;
-    s.promptDb[key] = s.promptDb[key]
+    for (const item of s.promptDb[key]) if (item.owner && item.owner !== userId && !wasInAccount(item)) park(s, item.owner, { [key]: [item] });
+    const here = new Set(s.promptDb[key].map((item) => item.id));
+    s.promptDb[key] = [...s.promptDb[key], ...back[key].filter((item) => !here.has(item.id))]
       .filter((item) => !item.owner || item.owner === userId)
       .map((item) => (item.owner === null ? { ...item, owner: userId } : item));
   }
+  if (userId) s.upgrades = (s.upgrades || []).map((u) => (u.owner === null ? { ...u, owner: userId } : u));
   // Signed out there is no server copy to match old blocks with
   if (!userId) blocks = blocks.map(adoptOldBlock).filter(Boolean);
 
@@ -1439,11 +1440,13 @@ function withContext(change = () => {}) {
     applyOwner(s);
     s.projects ??= [];
     s.currentProjectId ??= null;
+    s.pendingDeletes ??= [];
+    s.upgrades ??= [];
     const result = await change(s);
     if (!s.projects.some((p) => p.id === s.currentProjectId)) s.currentProjectId = null;
 
     const changed = {};
-    for (const key of ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext']) {
+    for (const key of ['promptDb', 'projects', 'currentProjectId', 'contextMeta', 'parkedContext', 'parkedAccounts', 'pendingDeletes', 'upgrades', 'lastUserId']) {
       if (JSON.stringify(s[key]) !== before[key]) changed[key] = s[key];
     }
     if (Object.keys(changed).length) await chrome.storage.local.set(changed);
@@ -1480,13 +1483,15 @@ async function updatePrompts(forAccount, change) {
   return res.ok ? { ok: true, promptDb } : res;
 }
 
-/** Calls the context route as `userId`. Resolves to { data } or { code }. */
-async function callContextApi(userId, action = null) {
+const callContextApi = (userId, action = null) => callAccountApi('/api/extension/context', userId, action);
+
+/** Calls a route as `userId`. Resolves to { data } or { code }, with `noConnection` when nothing answered. */
+async function callAccountApi(path, userId, action = null) {
   const { authSession: session } = await chrome.storage.local.get(['authSession']);
   // The account may have changed since this change was asked for
   if (!userId || session?.user?.id !== userId) return { code: 'SIGNED_OUT' };
   const apiBase = safeApiBase(session.apiBase);
-  const send = (token) => fetch(`${apiBase}/api/extension/context`, {
+  const send = (token) => fetch(`${apiBase}${path}`, {
     method: action ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
     ...(action ? { body: JSON.stringify(action) } : {}),
@@ -1509,10 +1514,10 @@ async function callContextApi(userId, action = null) {
       resp = await send(renewed);
     }
     if (resp.status === 409) return { code: (await resp.json()).code };
-    if (!resp.ok) return { code: { 400: 'REFUSED', 413: 'REFUSED', 429: 'BUSY' }[resp.status] || 'OFFLINE' };
+    if (!resp.ok) return { code: { 400: 'REFUSED', 413: 'REFUSED', 429: 'BUSY' }[resp.status] || 'OFFLINE', status: resp.status };
     return { data: await resp.json() };
   } catch (_e) {
-    return { code: 'OFFLINE' };
+    return { code: 'OFFLINE', noConnection: true };
   }
 }
 
@@ -1563,7 +1568,7 @@ async function refreshContext() {
     if (s.contextMeta.ownerId !== userId) return; // another account's answer
     s.contextMeta.failed = !valid;
     if (!valid) return;
-    s.promptDb.contextBlocks = mergeContext(s.promptDb.contextBlocks, data);
+    s.promptDb.contextBlocks = mergeContext(s.promptDb.contextBlocks, { ...data, blocks: withoutDeleted(s, 'note', data.blocks) });
     s.projects = data.projects;
   });
   if (!valid) return false;
@@ -1654,7 +1659,7 @@ const ContextStore = {
       await ensureNoOldBlocks();
       const { userId, state } = await withContext();
       // Checked here, in this save's own turn: the account may change while it waits in the queue.
-      // null means "asked while signed out"; the popup leaves it out.
+      // null means "asked while signed out"; the panel leaves it out.
       if (forAccount !== undefined && forAccount !== userId) return contextError('ACCOUNT_CHANGED');
       const old = id && state.blocks.find((b) => b.id === id || b.oldId === id);
       const block = {
@@ -1716,12 +1721,13 @@ const ContextStore = {
     });
   },
 
-  clear() {
+  /** `userId` signs out for good on this device */
+  clear(userId) {
     return withContext((s) => {
       s.promptDb.contextBlocks = [];
       s.projects = [];
       s.currentProjectId = null;
-      s.parkedContext = null;
+      s.parkedAccounts = s.parkedAccounts.filter((p) => p.ownerId !== userId);
     });
   }
 };
@@ -1733,9 +1739,7 @@ const CONTEXT_MESSAGES = {
   CONTEXT_SAVE_PROJECT: 'saveProject',
   CONTEXT_DELETE_PROJECT: 'deleteProject',
   CONTEXT_SAVE_BLOCK: 'saveBlock',
-  CONTEXT_DELETE_BLOCK: 'deleteBlock',
-  CONTEXT_FLUSH: 'flush',
-  CONTEXT_CLEAR: 'clear'
+  CONTEXT_DELETE_BLOCK: 'deleteBlock'
 };
 
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -1746,7 +1750,98 @@ chrome.storage.onChanged.addListener((changes, area) => {
   const signedInAgain = changes.authExpired?.oldValue && !changes.authExpired.newValue;
   if (switched && newValue) ContextStore.refresh(newValue.user?.id);
   else if (signedInAgain) ContextStore.get({ refresh: 'always' });
+  if ((switched && newValue) || signedInAgain) { // what this account left unfinished
+    resumeDeletes();
+    resumeUpgrades();
+  }
 });
+
+// ═══════════════════════════════════════════════════════════════
+// THE PLAN AND THE BALANCE
+// ═══════════════════════════════════════════════════════════════
+
+/** Shown until the server says more */
+const NO_PLAN = {
+  tier: 'free',
+  planStatus: 'none',
+  creditsBalance: 50,
+  monthlyCredits: 50,
+  creditsResetAt: null,
+  allowedModes: ['quick'],
+  isAdmin: false
+};
+
+/**
+ * Stores what `userId` (nobody when signed out) got from the server, unless another account signed in
+ * meanwhile. `pick` makes the new snapshot from the one stored for this account; nothing leaves it as it is.
+ */
+function saveEntitlement(userId, pick, more = {}) {
+  const owner = userId || null;
+  return inStorageQueue(async () => {
+    const { authSession, entitlementSnapshot: now } = await chrome.storage.local.get(['authSession', 'entitlementSnapshot']);
+    if ((authSession?.user?.id || null) !== owner) return false;
+    const next = pick(now && (now.owner === undefined || now.owner === owner) ? now : null);
+    await chrome.storage.local.set({ ...(next ? { entitlementSnapshot: { ...next, owner } } : {}), ...more });
+    return true;
+  });
+}
+
+/** One at a time, so that of two answers the later one stays */
+const inEntitlementQueue = createQueue();
+
+/**
+ * Reads the plan and the balance from the server. Answers with what is stored now: another account's when
+ * someone else signed in meanwhile. With `userId`, does nothing when that account is not the one signed in.
+ */
+function refreshEntitlement(userId) {
+  return inEntitlementQueue(async () => {
+    const { authSession: session } = await chrome.storage.local.get(['authSession']);
+    const finish = async (pick, more = {}) => {
+      const saved = await saveEntitlement(session?.user?.id, pick, more);
+      const now = await chrome.storage.local.get(['entitlementSnapshot', 'authExpired']);
+      const expired = saved ? !!more.authExpired : !!now.authExpired;
+      return { success: !expired, authExpired: expired, snapshot: now.entitlementSnapshot || NO_PLAN };
+    };
+    if (userId && session?.user?.id !== userId) return null;
+    if (!session?.token) return finish(() => NO_PLAN, { authExpired: false });
+
+    const primaryBase = safeApiBase(session.apiBase);
+    const token = await resolveFreshToken(session, primaryBase);
+    if (!token) return finish(() => NO_PLAN, { authExpired: true });
+
+    const endpoints = [primaryBase];
+    // Any program can listen on this port, so a store build must never send a token there
+    if (isDevBuild() && !session.apiBase) endpoints.push('http://localhost:3000');
+    for (const base of endpoints) {
+      try {
+        const resp = await fetch(`${base}/api/entitlement`, {
+          headers: { 'Authorization': `Bearer ${token}` },
+          signal: AbortSignal.timeout(CONTEXT_TIMEOUT_MS)
+        });
+        if (resp.ok) {
+          // Admin status is determined exclusively by the server-returned snapshot.
+          // publicMetadata.role is set via Clerk Dashboard only — never trust client-side signals.
+          const snapshot = await resp.json();
+          return finish(() => snapshot, { authExpired: false });
+        }
+        // Clear a stale snapshot (e.g. old ADMIN badge) so the panel matches the inline popover's 401 state
+        if (resp.status === 401) return finish(() => NO_PLAN, { authExpired: true });
+      } catch (_e) {
+        // try next endpoint only on network error
+      }
+    }
+    return finish((now) => now); // not made up: the panel shows no number then
+  });
+}
+
+// People pay on another site, which sends them back to a page of ours. The panel may be open all that time.
+chrome.tabs.onUpdated.addListener(async (_tabId, info, tab) => {
+  if (info.status !== 'complete' || !isAllowedApiBase(tab.url)) return;
+  const { authSession } = await chrome.storage.local.get(['authSession']);
+  if (authSession?.token) refreshEntitlement(authSession.user?.id);
+});
+
+importScripts('account-sync.js', 'upgrades.js', 'sign-in.js');
 
 // ═══════════════════════════════════════════════════════════════
 // MESSAGE HANDLER
@@ -1763,127 +1858,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // ─────────────────────────────────────────────────────────────
 
   /**
-   * GET_AUTH_TOKEN — A working session token for the popup, or null when the user has
-   * to sign in. `rejected` is a token the server just refused. With `forAccount`, never
-   * the token of another account.
-   */
-  if (message.type === 'GET_AUTH_TOKEN') {
-    // Content scripts run inside chat sites and never need the token
-    if (sender.tab) {
-      sendResponse({ token: null });
-      return false;
-    }
-    const { rejected = null, forAccount } = message.payload || {};
-    chrome.storage.local.get(['authSession'], async ({ authSession: session }) => {
-      if (forAccount !== undefined && session?.user?.id !== forAccount) {
-        sendResponse({ token: null });
-        return;
-      }
-      const apiBase = safeApiBase(session?.apiBase);
-      const token = rejected
-        ? await getNewToken(session, apiBase, rejected)
-        : await resolveFreshToken(session, apiBase);
-      sendResponse({ token: token || null });
-    });
-    return true;
-  }
-
-  /**
    * REFRESH_ENTITLEMENT — Fetch /api/entitlement and cache the result.
-   * Called on popup open and after every optimize response.
+   * Called when the panel opens and after every optimize response.
    */
   if (message.type === 'REFRESH_ENTITLEMENT') {
-    chrome.storage.local.get(['authSession', 'entitlementSnapshot'], async (result) => {
-      const session = result.authSession;
-      const defaultSnapshot = {
-        tier: 'free',
-        planStatus: 'none',
-        creditsBalance: 50,
-        monthlyCredits: 50,
-        creditsResetAt: null,
-        allowedModes: ['quick'],
-        isAdmin: false
-      };
-
-      if (!session || !session.token) {
-        chrome.storage.local.set({ entitlementSnapshot: defaultSnapshot, authExpired: false }, () => {
-          sendResponse({ success: true, snapshot: defaultSnapshot, authExpired: false });
-        });
-        return;
-      }
-
-      const primaryBase = safeApiBase(session.apiBase);
-      const token = await resolveFreshToken(session, primaryBase);
-      if (!token) {
-        chrome.storage.local.set({ entitlementSnapshot: defaultSnapshot, authExpired: true }, () => {
-          sendResponse({ success: false, authExpired: true, snapshot: defaultSnapshot });
-        });
-        return;
-      }
-
-      const endpoints = [primaryBase];
-      // Any program can listen on this port, so a store build must never send a token there
-      if (isDevBuild() && !session.apiBase) endpoints.push('http://localhost:3000');
-
-      let snapshot = null;
-      let gotUnauthorized = false;
-      for (const base of endpoints) {
-        try {
-          const resp = await fetch(`${base}/api/entitlement`, {
-            headers: {
-              'Authorization': `Bearer ${token}`
-            }
-          });
-          if (resp.ok) {
-            snapshot = await resp.json();
-            break;
-          }
-          if (resp.status === 401) {
-            gotUnauthorized = true;
-            break;
-          }
-        } catch (e) {
-          // try next endpoint only on network error
-        }
-      }
-
-      // Admin status is determined exclusively by the server-returned snapshot.
-      // publicMetadata.role is set via Clerk Dashboard only — never trust client-side signals.
-      if (snapshot) {
-        chrome.storage.local.set({ entitlementSnapshot: snapshot, authExpired: false }, () => {
-          sendResponse({ success: true, snapshot, authExpired: false });
-        });
-      } else if (gotUnauthorized) {
-        // Clear stale snapshot (e.g. old ADMIN badge) so popup matches inline popover 401 state
-        chrome.storage.local.set({ entitlementSnapshot: defaultSnapshot, authExpired: true }, () => {
-          sendResponse({ success: false, authExpired: true, snapshot: defaultSnapshot });
-        });
-      } else {
-        const fallback = result.entitlementSnapshot || defaultSnapshot;
-        chrome.storage.local.set({ entitlementSnapshot: fallback }, () => {
-          sendResponse({ success: true, snapshot: fallback, authExpired: false });
-        });
-      }
-    });
+    refreshEntitlement().then(sendResponse);
     return true; // async
   }
 
   /**
    * GET_ENTITLEMENT_CACHE — Return the cached entitlement snapshot.
-   * Popup reads this on open to avoid a blocking fetch.
+   * Read when the panel opens, to avoid a blocking fetch.
    */
   if (message.type === 'GET_ENTITLEMENT_CACHE') {
     chrome.storage.local.get(['entitlementSnapshot'], (result) => {
-      const defaultSnapshot = {
-        tier: 'free',
-        planStatus: 'none',
-        creditsBalance: 50,
-        monthlyCredits: 50,
-        creditsResetAt: null,
-        allowedModes: ['quick'],
-        isAdmin: false
-      };
-      sendResponse(result.entitlementSnapshot || defaultSnapshot);
+      sendResponse(result.entitlementSnapshot || NO_PLAN);
     });
     return true;
   }
@@ -1910,7 +1899,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true;
     }
 
-    chrome.storage.local.get(['authSession', 'entitlementSnapshot'], async (result) => {
+    chrome.storage.local.get(['authSession'], async (result) => {
       const session = result.authSession || {};
       const API_BASE = PROD_API_BASE;
 
@@ -1997,13 +1986,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
 
         // Update cached credit balance from the response (no second fetch needed)
-        const cached = result.entitlementSnapshot || {};
-        const updatedSnapshot = {
-          ...cached,
-          creditsBalance: payload.creditsBalance,
-          checkedAt: new Date().toISOString()
-        };
-        chrome.storage.local.set({ entitlementSnapshot: updatedSnapshot });
+        saveEntitlement(session.user?.id, (now) => ({ ...now, creditsBalance: payload.creditsBalance, checkedAt: new Date().toISOString() }));
 
         swTrack('optimization_run', { mode, source: 'extension', credits_balance: payload.creditsBalance });
 
@@ -2031,7 +2014,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       strategy = 'enhance',
       tone = null,
       style = null,
-      contextBlocks = []
+      contextBlocks = [],
+      basic = false // rewritten on this device: free, and no server call
     } = message.payload || {};
 
     if (!text || typeof text !== 'string' || text.trim().length === 0) {
@@ -2057,13 +2041,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const settings = result.settings || {};
       const session = result.authSession || {};
       const selectedMode = result.selectedOptimizeMode || 'quick';
-      const openrouterEnabled = settings.openrouterEnabled !== false;
+      const openrouterEnabled = settings.openrouterEnabled !== false; // the name is older than our own server
       const noFluff = settings.noFluff !== false;
       const lowTokenEnabled = !!settings.lowTokenEnabled;
       const apiBase = safeApiBase(session.apiBase);
       const fallbackText = appendContextBlocksForFallback(text, safeContextBlocks);
 
-      const cKey = upgradeCacheKey(text, strategy, tone, noFluff, lowTokenEnabled, safeContextBlocks, siteId);
+      const cKey = upgradeCacheKey(text, basic ? 'basic' : selectedMode, strategy, tone, noFluff, lowTokenEnabled, safeContextBlocks, siteId);
       const cached = cacheUpgradeGet(cKey);
       if (cached) {
         sendResponse(cached);
@@ -2072,132 +2056,43 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       let rewrittenPromise;
 
-      if (openrouterEnabled) {
-        // Call backend upgrade API (handles both localhost dev and production)
-        // All AI optimizations run through server-side OPENROUTER_API_KEY
-        const apiUrl = `${apiBase}/api/upgrade`;
-        console.log('[PromptPro] Sending request to upgrade API...', apiUrl);
-
+      if (openrouterEnabled && !basic) {
+        // All AI optimizations run on the server, with its own key. The request ID is the credit reservation's too.
         rewrittenPromise = (async () => {
-          let tokenToSend = await resolveFreshToken(session, apiBase);
-          if (!tokenToSend) {
-            tokenToSend = await getCookieToken(apiBase);
-          }
-
-          // Generate client-side request ID for end-to-end trace correlation
-          const requestId = 'pp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
-
-          const headers = {
-            'Content-Type': 'application/json',
-            'X-Request-Id': requestId,
-            ...(tokenToSend ? { 'Authorization': `Bearer ${tokenToSend}` } : {})
-          };
-
-          const body = JSON.stringify({
-            text: text,
-            strategy: strategy,
-            tone: tone,
-            style: style,
-            site: siteId || null,
-            contextBlocks: safeContextBlocks,
-            lowTokenEnabled: lowTokenEnabled,
-            noFluff: noFluff,
-            mode: selectedMode
+          const local = () => ({ text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' });
+          const { data, status, payload } = await requestUpgrade({
+            session,
+            apiBase,
+            requestId: 'pp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10),
+            body: { text, strategy, tone, style, site: siteId || null, contextBlocks: safeContextBlocks, lowTokenEnabled, noFluff, mode: selectedMode }
           });
 
-          let response;
-          try {
-            response = await fetch(apiUrl, { method: 'POST', headers, body });
-          } catch (netErr) {
-            console.warn('[PromptPro] Primary API fetch failed with network error:', netErr);
-            if (!apiUrl.startsWith(PROD_API_BASE)) {
-              try {
-                response = await fetch(`${PROD_API_BASE}/api/upgrade`, { method: 'POST', headers, body });
-              } catch (_fbErr) {
-                return { text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' };
-              }
-            } else {
-              return { text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' };
-            }
-          }
-
-          // Transparent 401 retry: Check fresh cookie if token expired mid-session
-          if (response.status === 401) {
-            console.warn('[PromptPro] UPGRADE_PROMPT 401 received, checking for fresh session cookie...');
-            const freshToken = await getNewToken(session, apiBase, tokenToSend);
-            if (freshToken) {
-              tokenToSend = freshToken;
-              headers['Authorization'] = `Bearer ${freshToken}`;
-              try {
-                response = await fetch(apiUrl, { method: 'POST', headers, body });
-              } catch (_retryErr) {}
-            }
-          }
-
           // Never silently swallow auth/billing/tier/rate-limit errors behind local fallback
-          if ([401, 402, 403, 413, 429].includes(response.status)) {
-            const errPayload = await response.json().catch(() => ({}));
-            if (response.status === 401) {
-              // Keep popup and inline popover in sync when session expires/invalidates
-              chrome.storage.local.set({
-                authExpired: true,
-                entitlementSnapshot: {
-                  tier: 'free',
-                  planStatus: 'none',
-                  creditsBalance: 50,
-                  monthlyCredits: 50,
-                  creditsResetAt: null,
-                  allowedModes: ['quick'],
-                  isAdmin: false
-                }
-              });
-            }
-            const defaultMsgs = {
-              401: 'Please sign in to PromptPro to optimize prompts.',
-              402: 'You are out of credits for this billing period.',
-              403: 'This optimization mode requires a higher plan tier.',
-              413: 'This prompt is too long for this mode on your plan.',
-              429: 'Rate limit reached. Please wait a moment and try again.'
-            };
+          if (UPGRADE_REFUSALS[status]) {
+            // Keep panel and inline popover in sync when session expires/invalidates
+            if (status === 401) await saveEntitlement(session.user?.id, () => NO_PLAN, { authExpired: true });
             return {
-              error: errPayload.code || errPayload.error || `HTTP_${response.status}`,
-              status: response.status,
-              message: errPayload.message || defaultMsgs[response.status],
-              balance: errPayload.balance,
-              required: errPayload.required,
-              requiredTier: errPayload.requiredTier,
-              retryAfter: errPayload.retryAfter,
+              error: payload.code || payload.error || `HTTP_${status}`,
+              status,
+              message: payload.message || UPGRADE_REFUSALS[status],
+              balance: payload.balance,
+              required: payload.required,
+              requiredTier: payload.requiredTier,
+              retryAfter: payload.retryAfter,
               path: 'error'
             };
           }
-
-          if (!response.ok) {
-            console.warn(`[PromptPro] API returned HTTP ${response.status}, gracefully falling back to local optimization engine`);
-            return { text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' };
-          }
-
-          const data = await response.json();
-          if (!data.success && !data.rewritten) {
-            return { text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' };
+          if (!data) {
+            console.warn(`[PromptPro] No upgrade from the server (${status || 'no connection'}), using the local optimization engine`);
+            return local();
           }
           if (data.creditsBalance !== undefined) {
-            chrome.storage.local.get(['entitlementSnapshot'], (snRes) => {
-              if (snRes.entitlementSnapshot) {
-                chrome.storage.local.set({
-                  entitlementSnapshot: {
-                    ...snRes.entitlementSnapshot,
-                    creditsBalance: data.creditsBalance,
-                    checkedAt: new Date().toISOString()
-                  }
-                });
-              }
-            });
+            saveEntitlement(session.user?.id, (now) => now && { ...now, creditsBalance: data.creditsBalance, checkedAt: new Date().toISOString() });
           }
-          const resultPath = data.path === 'v4' ? 'v4' : 'legacy';
-          return { text: data.rewritten, isLlmApi: true, path: resultPath };
+          return { text: data.rewritten, isLlmApi: true, path: data.path === 'v4' ? 'v4' : 'legacy' };
         })();
       } else {
-        console.log('[PromptPro] Using local fallback engine (Pro Optimization disabled in settings)');
+        console.log('[PromptPro] Using local engine');
         rewrittenPromise = Promise.resolve({
           text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled),
           isLlmApi: false,
@@ -2248,7 +2143,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             ...(contextNotice ? { contextNotice } : {})
           };
           console.log(`[PromptPro] Optimization completed via path=${resultPath} mode=${selectedMode}`);
-          cacheUpgradeSet(cKey, payload);
+          // An answer made here because the server didn't reply must not stand in the way of the next try
+          if (isLlmApi || basic) cacheUpgradeSet(cKey, payload);
           swTrack('optimization_run', { mode: selectedMode, source: 'extension', is_local: !isLlmApi, path: resultPath, strategy, tone });
           sendResponse(payload);
         })
@@ -2298,8 +2194,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message.type === 'OPEN_LIBRARY' || message.type === 'OPEN_UPGRADE') {
-    const page = message.type === 'OPEN_LIBRARY' ? '/dashboard/library' : '/upgrade';
+  const tier = ['plus', 'max'].includes(message.payload?.tier) ? `?tier=${message.payload.tier}` : '';
+  const page = {
+    OPEN_LIBRARY: '/dashboard/library', OPEN_HISTORY: '/dashboard/history', OPEN_ACCOUNT: '/dashboard/settings',
+    OPEN_BILLING: '/dashboard/billing', OPEN_PRIVACY: '/privacy', OPEN_UPGRADE: `/upgrade${tier}`
+  }[message.type];
+  if (page) {
     chrome.storage.local.get(['authSession'], ({ authSession }) => {
       chrome.tabs.create({ url: `${safeApiBase(authSession?.apiBase)}${page}` });
       sendResponse({ success: true });
@@ -2307,17 +2207,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (Object.hasOwn(CONTEXT_MESSAGES, message.type)) {
-    ContextStore[CONTEXT_MESSAGES[message.type]](message.payload || {})
-      .then((res) => sendResponse(res.ok ? { ok: true, state: res.state } : res))
+  const ownMessage = { ...ACCOUNT_MESSAGES, ...UPGRADE_MESSAGES, ...SIGN_IN_MESSAGES }[message.type];
+  if (ownMessage) {
+    if (!isOwnPage(sender)) {
+      sendResponse(contextError('REFUSED'));
+      return true;
+    }
+    ownMessage(message.payload || {})
+      .then(sendResponse)
       .catch(() => sendResponse(contextError('OFFLINE')));
     return true;
   }
 
-  if (message.type === 'SAVE_HISTORY_LIBRARY') {
-    PromptDatabase.saveHistoryAndLibrary(message.payload || {})
-      .then(sendResponse)
-      .catch((e) => sendResponse({ error: e.message }));
+  if (Object.hasOwn(CONTEXT_MESSAGES, message.type)) {
+    ContextStore[CONTEXT_MESSAGES[message.type]](message.payload || {})
+      .then((res) => sendResponse(res.ok ? { ok: true, state: res.state } : res))
+      .catch(() => sendResponse(contextError('OFFLINE')));
     return true;
   }
 
@@ -2329,35 +2234,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'ADD_HISTORY') {
     if (message.payload?.text) {
       PromptDatabase.addHistory(message.payload)
-        .then((res) => sendResponse(res.ok ? { success: true } : res))
+        .then((res) => {
+          if (res.ok) noteUpgrade();
+          sendResponse(res.ok ? { success: true } : res);
+        })
         .catch(err => sendResponse({ error: err.message }));
       return true;
     }
   }
 
-  if (message.type === 'CLEAR_HISTORY') {
-    PromptDatabase.clearHistory()
-      .then((db) => sendResponse({ ok: true, promptDb: db }))
-      .catch((e) => sendResponse({ error: e.message }));
-    return true;
-  }
-
   if (message.type === 'SAVE_LIBRARY_ENTRY') {
     PromptDatabase.saveToLibrary(message.payload || {})
-      .then(sendResponse)
-      .catch((e) => sendResponse({ error: e.message }));
-    return true;
-  }
-
-  if (message.type === 'MARK_LIBRARY_SYNCED') {
-    PromptDatabase.markLibrarySynced(message.payload)
-      .then(sendResponse)
-      .catch((e) => sendResponse({ error: e.message }));
-    return true;
-  }
-
-  if (message.type === 'DELETE_HISTORY_ENTRIES') {
-    PromptDatabase.deleteHistoryEntries(message.payload)
       .then(sendResponse)
       .catch((e) => sendResponse({ error: e.message }));
     return true;
@@ -2449,6 +2336,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (oldSession && oldSession.token === token && (!apiBase || oldSession.apiBase === apiBase)) {
           // Token and apiBase are the same, do nothing to prevent infinite onChanged loops
           ensureRefreshToken(token, apiBase);
+          endSignIn();
           sendResponse({ success: true });
           return;
         }
@@ -2462,6 +2350,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         chrome.storage.local.set({ authSession, authExpired: false, skipLogin: false }, () => {
           console.log('[PromptPro] Extension synced with Clerk session, apiBase:', authSession.apiBase);
           ensureRefreshToken(token, apiBase);
+          endSignIn();
         });
 
         // Track extension authentication — user linked dashboard session to extension
@@ -2479,7 +2368,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'CLEAR_AUTH_SESSION') {
-    chrome.storage.local.remove(['authSession'], () => {
+    chrome.storage.local.remove(['authSession', 'authExpired'], () => {
       console.log('[PromptPro] Extension auth session cleared by dashboard logout');
       sendResponse({ success: true });
     });
@@ -2493,7 +2382,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // INSTALL / UPDATE
 // ═══════════════════════════════════════════════════════════════
 
+/** A click on the icon opens the panel */
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+
 chrome.runtime.onInstalled.addListener((details) => {
+  noteInstall(details.reason);
   if (details.reason === 'install') {
     chrome.storage.local.set({
       settings: {
@@ -2509,52 +2402,3 @@ chrome.runtime.onInstalled.addListener((details) => {
     swTrack('extension_installed', { extension_version: _SW_VERSION });
   }
 });
-
-// ═══════════════════════════════════════════════════════════════
-// AUTH CALLBACK — Watch for dashboard URL with extensionToken param
-// ═══════════════════════════════════════════════════════════════
-
-
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (changeInfo.status !== 'complete') return;
-  if (!tab.url) return;
-
-  let token = null;
-  let callbackOrigin = null;
-  try {
-    const url = new URL(tab.url);
-    if (!isAllowedApiBase(url.origin)) return;
-    token = url.searchParams.get('extensionToken') || url.searchParams.get('token');
-    if (!token) return;
-    callbackOrigin = url.origin;
-  } catch (e) {
-    return;
-  }
-
-  console.log('[PromptPro] Auth callback detected — linking extension...');
-
-  const payload = decodeJWTPayload(token);
-  if (!payload || !payload.sub) {
-    console.warn('[PromptPro] Invalid auth token payload');
-    return;
-  }
-
-  const authSession = {
-    token: token,
-    user: {
-      id: payload.sub,
-      email: payload.email || '',
-      name: payload.name || '',
-      picture: payload.picture || null
-    },
-    apiBase: safeApiBase(callbackOrigin),
-    linkedAt: Date.now()
-  };
-
-  chrome.storage.local.set({ authSession, authExpired: false, skipLogin: false }, () => {
-    console.log('[PromptPro] Extension linked successfully');
-    ensureRefreshToken(token, authSession.apiBase);
-    // Do NOT close the tab — user stays on the PromptPro dashboard
-  });
-});
-

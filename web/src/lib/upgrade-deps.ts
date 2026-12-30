@@ -49,6 +49,32 @@ export function upgradeDeps(
   };
 }
 
+export interface UpgradeStatus {
+  /** 'unknown' also covers a request that failed and was refunded: it may be sent again */
+  state: "running" | "done" | "unknown";
+  /** Missing once the stored result has been cleared */
+  result?: Record<string, unknown>;
+  creditsBalance: number;
+}
+
+/** What became of this user's own request. Only reads: it never reserves, charges or refunds. */
+export async function readUpgradeStatus(userId: string, requestId: string): Promise<UpgradeStatus> {
+  const supabase = getAdminClient();
+  const [reservations, profiles] = await Promise.all([
+    supabase.from("credit_reservations").select("status, result").eq("clerk_id", userId).eq("request_id", requestId),
+    supabase.from("profiles").select("credits_balance").eq("clerk_id", userId).limit(1),
+  ]);
+  const error = reservations.error || profiles.error;
+  if (error) throw error;
+  // At most one is not refunded (credit_reservations_live_request_idx)
+  const live = (reservations.data ?? []).find((row) => row.status !== "refunded");
+  return {
+    state: !live ? "unknown" : live.status === "settled" ? "done" : "running",
+    ...(live?.status === "settled" && live.result ? { result: live.result } : {}),
+    creditsBalance: profiles.data?.[0]?.credits_balance ?? 0,
+  };
+}
+
 /** Model calls that keep to the plan's limits and the request's deadline, and may use a second model. */
 export function modelCaller(deadlineAt: number, slot: ModelSlot) {
   return (

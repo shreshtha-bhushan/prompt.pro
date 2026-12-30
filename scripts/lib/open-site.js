@@ -40,10 +40,10 @@ const sites = {
     <textarea tabindex="-1" aria-hidden="true" style="visibility:hidden;position:absolute;height:0"></textarea>`],
 };
 
-const launch = () => chromium.launch({
+const launch = (args = []) => chromium.launch({
   executablePath: process.env.CHROME_PATH || undefined,
   channel: process.env.CHROME_PATH ? undefined : 'chrome',
-  args: ['--no-sandbox'],
+  args: ['--no-sandbox', ...args],
 });
 
 /**
@@ -184,9 +184,17 @@ const connectWorker = (worker) => async (page) => {
   await page.evaluate(() => {
     const listeners = []; window.__changed = (c) => listeners.forEach((l) => l(c, 'local'));
     const call = (op) => (arg, cb) => { const p = window.__storage(op, arg); if (cb) p.then(cb); return p; };
-    const event = { addListener() {}, removeListener() {} };
+    // What the panel does with a tab: __tell(message) answers as chrome.tabs.sendMessage, __connect() as chrome.tabs.connect
+    const event = () => { const list = []; return { list, addListener: (l) => list.push(l), removeListener: (l) => list.splice(list.indexOf(l), 1) }; };
+    const onMessage = event(); const onConnect = event();
+    window.__tell = (m) => new Promise((resolve) => { if (!onMessage.list.map((l) => l(m, { id: 'ext' }, resolve)).includes(true)) resolve(); });
+    window.__connect = (name = 'promptpro-panel', hear = () => {}) => {
+      const states = []; const onDisconnect = event();
+      onConnect.list.forEach((l) => l({ name, postMessage: (m) => { states.push(m); hear(m); }, onDisconnect, onMessage: event(), disconnect() {} }));
+      return { states, close: () => onDisconnect.list.forEach((l) => l()) };
+    };
     window.chrome = {
-      runtime: { id: 'ext', getManifest: () => ({ version: '1' }), onMessage: event, getURL: (p) => `https://ext.invalid/${p}`,
+      runtime: { id: 'ext', getManifest: () => ({ version: '1' }), onMessage, onConnect, getURL: (p) => `https://ext.invalid/${p}`,
         sendMessage: (m, cb) => { const p = window.__send(m); if (cb) p.then(cb); return p; } },
       storage: { local: { get: call('get'), set: call('set'), remove: call('remove') }, onChanged: { addListener: (l) => listeners.push(l) } },
     };

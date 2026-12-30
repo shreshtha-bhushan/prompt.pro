@@ -26,7 +26,7 @@ PromptPro is a lightweight Chrome Extension that upgrades your prompts in real-t
 </div>
 
 *   **Inline UX Integration**: Injects a sleek "✨ Upgrade" button directly beside the native send button in your favorite AI chat platforms.
-*   **Apple-Inspired Aesthetics**: Experience state-of-the-art glassmorphic UI, fluid momentum animations, sweep glows, and a beautiful monotone mesh-gradient popup.
+*   **Apple-Inspired Aesthetics**: Experience state-of-the-art glassmorphic UI, fluid momentum animations, and a calm monotone side panel that stays open beside your chat.
 *   **Intelligent Strategies**: Leverage contextually smart strategies like **Enhance** 🚀, **Elaborate** 📝, and **Concise** ⚡ to structure prompts mathematically, optimizing for the best AI inference results.
 *   **Tone Crafting**: From Professional to Academic, use the liquid-glass tone selector to refine the exact "flavor" of the AI's response.
 *   **What leaves your device**: AI upgrades send your prompt to PromptPro's servers and on to model providers through OpenRouter. Autocomplete (on by default, can be turned off) sends draft text as you type. Settings are stored in `chrome.storage.local`; if you sign in, history, library and context notes are also synced to your account. See the [privacy policy](https://app.promptpro.one/privacy).
@@ -43,18 +43,13 @@ PromptPro uses a monolithic, zero-friction DOM interception strategy to anchor s
 
 ---
 
-## 🎨 Premium Configuration Popup
+## 🎨 The Side Panel
 
-<div align="center">
-  <img src="./assets/images/product.png" alt="PromptPro Popup Configuration UI" width="600" style="border-radius:12px; box-shadow: 0 10px 40px rgba(0,0,0,0.5)"/>
-</div>
-
-### Total Control. Instantly Accessible.
-Click the PromptPro extension icon in your toolbar to unlock advanced prompt settings seamlessly across web applications:
-*   **Default Strategy:** Seamlessly toggle your baseline logic model.
-*   **No-Fluff Mode:** A strict parser that strips unnecessary preamble (Available under *Preferences*).
-*   **Prompt Library:** Save your heavily-crafted formulas locally.
-*   **Context Blocks:** Inject dynamic, static contexts into specific queries efficiently without needing deep prompt re-writes.
+Click the PromptPro icon in your toolbar. The panel opens beside the chat and stays open while you work:
+*   **Home:** See your message, add the notes of a project, choose a strategy, an AI mode and a tone, and upgrade. You read the new version before it replaces yours, and you can undo it.
+*   **History:** Your upgrades, to open, copy or put back into a chat.
+*   **Library:** Prompts you saved, with blanks to fill in.
+*   **Context:** Notes about your clients and projects, kept apart by project.
 
 ---
 
@@ -73,8 +68,9 @@ Visit the [**PromptPro Install Page**](https://promptpro-beta.vercel.app/#instal
 1. **Clone or Download:** Pull this repository to your local machine.
 2. **Open Extensions Page:** Open your browser and navigate to `chrome://extensions/`.
 3. **Toggle Developer Mode:** Turn on the "Developer mode" switch in the top right.
-4. **Load Unpacked:** Click "Load unpacked" and select the root directory containing `manifest.json`.
-5. **Pin PromptPro:** 📌 Pin the sparkle icon to your toolbar for immediate access to your history and preferences!
+4. **Build the extension:** Run `npm install` in the `panel/` folder once, then `node scripts/pack-extension.js` in the root folder. Do the second again after each change.
+5. **Load Unpacked:** Click "Load unpacked" and select the `build/extension` folder.
+6. **Pin PromptPro:** 📌 Pin the sparkle icon to your toolbar for immediate access to your history and preferences!
 
 ---
 

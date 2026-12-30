@@ -23,13 +23,17 @@ export function generateRequestId(): string {
   return `pp-${ts}-${rand}`;
 }
 
+export function isRequestId(value: string | null): value is string {
+  return !!value && /^[\w-]{8,64}$/.test(value);
+}
+
 /**
  * Extract or generate a request ID from the incoming request.
  * Prefers the client-supplied `x-request-id` if present and valid.
  */
 export function resolveRequestId(request: Request): string {
   const clientId = request.headers.get("x-request-id");
-  if (clientId && /^[\w-]{8,64}$/.test(clientId)) {
+  if (isRequestId(clientId)) {
     return clientId;
   }
   return generateRequestId();

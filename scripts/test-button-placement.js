@@ -14,7 +14,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
 const MAIN = process.argv[2] || path.join(__dirname, '..', 'content', 'main.js');
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const source = [read('shared/context-rules.js'), read('content/context-picker.js'), fs.readFileSync(MAIN, 'utf8')].join('\n');
+const before = JSON.parse(read('manifest.json')).content_scripts[0].js.filter((file) => file !== 'content/main.js');
+const source = [...before.map(read), fs.readFileSync(MAIN, 'utf8')].join('\n');
 const styles = read('styles/injected.css');
 
 const css = `<style>body{margin:0;font:14px sans-serif}.row{display:flex;gap:8px;align-items:center}
@@ -85,7 +86,7 @@ const state = () => {
     await page.evaluate(() => {
       const area = { get: (k, cb) => { cb?.({}); return Promise.resolve({}); }, set: (v, cb) => { cb?.(); return Promise.resolve(); }, remove: (k, cb) => cb?.() };
       const ev = { addListener() {}, removeListener() {} };
-      window.chrome = { runtime: { id: 'x', getURL: (p) => 'https://ext.invalid/' + p, onMessage: ev, sendMessage: (m, cb) => { cb?.({}); return Promise.resolve({}); }, getManifest: () => ({}) }, storage: { local: area, sync: area, onChanged: ev } };
+      window.chrome = { runtime: { id: 'x', getURL: (p) => 'https://ext.invalid/' + p, onMessage: ev, onConnect: ev, sendMessage: (m, cb) => { cb?.({}); return Promise.resolve({}); }, getManifest: () => ({}) }, storage: { local: area, sync: area, onChanged: ev } };
     });
     await page.addStyleTag({ content: styles });
     await page.addScriptTag({ content: source });

@@ -20,6 +20,9 @@ import { getCorsHeaders, handleOptions } from "@/lib/cors";
 
 export const dynamic = "force-dynamic";
 
+/** The extension's calendar shows 13 weeks */
+const ACTIVITY_MS = 91 * 24 * 60 * 60 * 1000;
+
 export async function OPTIONS(request: NextRequest) {
   return handleOptions(request);
 }
@@ -65,6 +68,16 @@ export async function GET(request: NextRequest) {
     // The popup takes an item missing from the answer as deleted, so an empty list must mean an empty account
     if (logsError || snippetsError) throw logsError || snippetsError;
 
+    // 3. When the recent upgrades were, for the calendar. Without it, the rest still syncs.
+    const { data: times, error: timesError } = await supabase
+      .from("optimization_logs")
+      .select("created_at")
+      .eq("user_id", userId)
+      .gte("created_at", new Date(Date.now() - ACTIVITY_MS).toISOString())
+      .order("created_at", { ascending: false })
+      .limit(1000);
+    if (timesError) console.error("[Sync GET Activity Error]", timesError);
+
     const history = (logs || []).map((log) => ({
       id: log.id,
       text: log.upgraded_prompt,
@@ -101,6 +114,7 @@ export async function GET(request: NextRequest) {
         history,
         library,
         contextBlocks,
+        ...(timesError ? {} : { activity: (times || []).map((log) => new Date(log.created_at).getTime()) }),
       },
       { headers: corsHeaders }
     );
@@ -244,7 +258,8 @@ export async function POST(request: NextRequest) {
     }
 
     if (actionData.action === "clearHistory") {
-      await supabase.from("optimization_logs").delete().eq("user_id", userId);
+      const { error } = await supabase.from("optimization_logs").delete().eq("user_id", userId);
+      if (error) throw error;
       return NextResponse.json({ success: true }, { headers: corsHeaders });
     }
 

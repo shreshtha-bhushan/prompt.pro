@@ -11,7 +11,7 @@
     grok: /^https:\/\/grok\.com\/c\/[^/]+$/
   };
 
-  /** Until the plan is known, as in the popup */
+  /** Until the plan is known, as in the panel */
   const FREE_LIMITS = { contextBlocks: 5, savedPrompts: 25 };
 
   /** The first line that has text. */

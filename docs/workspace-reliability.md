@@ -12,7 +12,7 @@ Reports end on today's UTC date. The 365-day view hides comparisons because two 
 
 Use Node 24. In web run npm ci, npm run typecheck, npm test and npm run build. Database tests use PGlite with synthetic accounts, not production credentials. The telemetry transport test uses a mock.
 
-The extension and web share radii, motion and meter tokens. Edit shared/foundations.css and copy it to web/src/styles/foundations.css for the standalone web build. The layout test enforces parity. Run python scripts/layout-baseline.py from root with Python Playwright, Chromium and tsx 4.23.16 resolvable from web. Set CHROMIUM to override the executable. The fixture uses the actual compiled analytics skeleton at five widths and popup header at 400px with scripts and remote fonts disabled. It compares geometry, colors and radii. Use --record only after reviewing intentional changes.
+The extension and web share radii, motion and meter tokens. Edit shared/foundations.css and copy it to web/src/styles/foundations.css for the standalone web build. The layout test enforces parity. Run python scripts/layout-baseline.py from root with Python Playwright, Chromium and tsx 4.23.16 resolvable from web. Set CHROMIUM to override the executable. The fixture uses the actual compiled analytics skeleton at five widths with scripts and remote fonts disabled. It compares geometry, colors and radii. Use --record only after reviewing intentional changes.
 
 ## Dependency decisions
 

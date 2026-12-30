@@ -136,6 +136,7 @@
       input.dispatchEvent(new Event('change', { bubbles: true }));
     } else {
       if (!(await selectAndHold(input, from, to))) return 'refused'; // it would write in the wrong place
+      if (plainText(input) !== before) return 'refused'; // the user typed meanwhile, and that would be lost
       if (isLexical(input)) {
         await insertInLexical(input, text);
       } else if (text) document.execCommand('insertText', false, text);
@@ -168,9 +169,7 @@
         <button type="button" class="promptpro-glass__round" data-key="library" aria-label="Open your Library" title="Open your Library">${icon('M8 16 17 7M9 7h8v8')}</button>
       </div>
       <div class="promptpro-picker__list">
-        <div class="promptpro-glass__group" data-part="own" role="group"></div>
-        <div class="promptpro-picker__label" data-part="label"></div>
-        <div class="promptpro-glass__group" data-part="general" role="group" aria-label="General"></div>
+        <div class="promptpro-glass__group" data-part="notes" role="group"></div>
       </div>
       <div class="promptpro-picker__empty" data-part="empty">${icon(STACK, 34, 1.4)}<b></b><span></span></div>
       <div class="promptpro-glass__problem" data-part="problem" role="alert"></div>
@@ -304,7 +303,7 @@
     }
 
     let asked = 0;
-    /** Asks the worker. A change the user made (`change`) counts at once: the answer can take a second. */
+    /** Asks the worker. A change the user made (`change`) counts at once: the answer can take a second. False when a later question replaced this one. */
     async function load(type = 'GET_CONTEXT', payload = {}, change = null) {
       const mine = ++asked;
       if (change) {
@@ -316,16 +315,22 @@
       if (answer) problem = answer.ok ? '' : answer.message || '';
       else problem = change || !state ? "Couldn't reach PromptPro. Reload this page and try again." : '';
       // A later question gets the newer answer
-      if (mine !== asked && answer?.ok) return;
+      if (mine !== asked && answer?.ok) return false;
       if (answer?.ok && answer.state) state = saved = answer.state;
       else if (change && mine === asked) state = saved; // it was not saved
       render();
       onChange();
+      return mine === asked;
+    }
+
+    /** Asks until the answer is the newest: the panel may have changed something just now. */
+    async function refresh() {
+      while (!(await load()));
     }
 
     // ── Add, Update and Remove ──
 
-    /** Writes over the attached text (or in front of the message) and remembers the result. */
+    /** Writes over the attached text (or in front of the message) and remembers the result. False when the editor refused. */
     async function put(text, next) {
       const input = getInput();
       if (busy || !input) return;
@@ -335,8 +340,7 @@
       const result = await whileBlocked(() => replacePart(input, 0, count, text)).catch(() => 'refused');
       busy = false;
       if (result === 'refused') {
-        toast(text ? "Couldn't add it. Copy it from the PromptPro popup instead." : "Couldn't remove it. Delete it from the message by hand.", 'error');
-        return;
+        return false;
       }
       attached = next;
       watch();
@@ -347,6 +351,7 @@
       close();
       renderButton();
       input.focus();
+      return true;
     }
 
     const sizeOf = (blocks) => blocks.reduce((n, b) => n + b.content.length, 0);
@@ -355,8 +360,14 @@
       const { projectName, blocks } = toAttach();
       if (!blocks.length) return;
       const text = RULES.formatAttachment(projectName, blocks);
-      put(text, { text, projectName, blocks, key: keyOf(inUse()) });
+      return put(text, { text, projectName, blocks, key: keyOf(inUse()) });
     }
+
+    async function press(change) {
+      if ((await change()) !== false) return;
+      toast(change === attach ? "Couldn't add it. Copy it from the PromptPro side panel instead." : "Couldn't remove it. Delete it from the message by hand.", 'error');
+    }
+    const remove = () => put('', null);
 
     /**
      * The user's own words in a message, or null when attached context can't be told apart from
@@ -394,9 +405,9 @@
       let seen = null;
       watching = setInterval(() => {
         const input = getInput();
-        const size = document.hidden || !input ? seen : (input.value ?? input.textContent).length;
-        if (size === seen) return;
-        seen = size;
+        const text = document.hidden || !input ? seen : input.value ?? input.textContent; // not its length: March and April are as long
+        if (text === seen) return;
+        seen = text;
         renderButton();
       }, 400);
     }
@@ -458,7 +469,7 @@
     function drawProject(row, { id, name }) {
       const [title, line] = row.firstElementChild.children;
       write(title, { text: name });
-      write(line, { text: id ? notes(state.blocks.filter((b) => b.projectId === id).length) : 'Used with every project' });
+      write(line, { text: notes(RULES.visibleBlocks(state.blocks, id).length) });
       write(row, { 'aria-current': String(id === (project()?.id || null)) });
     }
 
@@ -495,21 +506,16 @@
       if (!open) return;
       const root = panel.getRootNode();
       const focused = panel.contains(root.activeElement) && root.activeElement;
-      const current = project();
       const blocks = state?.blocks || [];
-      const own = current ? blocks.filter((b) => b.projectId === current.id) : [];
-      const general = blocks.filter((b) => !b.projectId);
-      const any = !!(own.length || general.length);
+      const shown = RULES.visibleBlocks(blocks, project()?.id);
+      const any = shown.length > 0;
 
       write(els.projects.firstElementChild, { text: placeName() });
       write(els.projects, { 'aria-label': `${placeName()}, change project` });
       els.projects.disabled = !state?.signedIn;
-      const row = { key: (b) => b.id, create: createNote, draw: drawNote };
-      fill(els.own, own, row);
-      fill(els.general, general, row);
-      if (current) write(els.own, { 'aria-label': current.name });
-      write(els.label, { hidden: !current || !general.length, text: own.length ? 'General' : `No notes in ${current?.name} yet. These are from General.` });
-      write(els.own.parentElement, { hidden: !any });
+      fill(els.notes, shown, { key: (b) => b.id, create: createNote, draw: drawNote });
+      write(els.notes, { 'aria-label': placeName() });
+      write(els.notes.parentElement, { hidden: !any });
 
       const [, heading, line] = els.empty.children;
       write(els.empty, { hidden: !state || any });
@@ -589,17 +595,17 @@
       const shown = quick.dataset.status;
       renderButton();
       if (busy || e.detail > 1 || quick.dataset.status !== shown) return; // the message changed: the user sees that first
-      if (shown === 'added') put('', null);
+      if (shown === 'added') press(remove);
       else if (!toAttach().blocks.length) show(e.detail === 0);
-      else { onOpen(); attach(); }
+      else { onOpen(); press(attach); }
     });
     element.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
     els.projects.addEventListener('click', () => turnTo(projectsPage));
     els.back.addEventListener('click', () => turnTo(home));
     els.library.addEventListener('click', openLibrary);
     els.start.addEventListener('click', openLibrary); // it asks for the sign-in when there is none
-    els.attach.addEventListener('click', () => { if (els.attach.getAttribute('aria-disabled') !== 'true') attach(); });
-    els.remove.addEventListener('click', () => put('', null));
+    els.attach.addEventListener('click', () => { if (els.attach.getAttribute('aria-disabled') !== 'true') press(attach); });
+    els.remove.addEventListener('click', () => press(remove));
 
     stopHeldEnter([element, panel]);
     // Keep the site's own shortcuts and "click outside" rules away from the panel
@@ -623,7 +629,17 @@
     });
 
     load();
-    return { element, close, update: renderButton, attachment, ownText, replaceUserText, inUse, state: () => state };
+    return {
+      element, close, update: renderButton, attachment, ownText, replaceUserText, inUse, state: () => state, status, refresh,
+      // For the side panel. Both resolve to whether the message is now as asked.
+      attach: async () => {
+        await refresh();
+        if (status() === 'added') return true;
+        onOpen();
+        return (await attach()) === true;
+      },
+      detach: async () => !!attachment() && (await remove()) === true
+    };
   }
 
   globalThis.PromptProPicker = { create, replacePart, isLexical, insertInLexical, icon, stopHeldEnter };

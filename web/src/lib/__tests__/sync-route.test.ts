@@ -5,20 +5,27 @@ import { registerHooks } from "node:module";
 // The route, with stand-ins for sign-in, rate limit, CORS and database
 let dbError: { message: string } | null = null;
 let badTable = ""; // only this one fails
+let badColumns = ""; // only the query for these columns fails
 let rows: Record<string, unknown>[] = [];
 const query = (table: string) => {
   const filters: [string, unknown[]][] = [];
   let deleting = false;
-  const matches = (row: Record<string, unknown>) => filters.every(([column, values]) => values.includes(row[column]));
+  let columns = "";
+  let since = "";
+  let most = Infinity;
+  const matches = (row: Record<string, unknown>) => filters.every(([column, values]) => values.includes(row[column])) && (!since || String(row.created_at) >= since);
   const q: Record<string, unknown> = {
     then: (done: (r: unknown) => void) => {
       const found = rows.filter(matches);
       if (deleting && !dbError) rows = rows.filter((row) => !matches(row));
-      const error = table === badTable ? { message: "down" } : dbError;
-      done({ data: error ? null : found, error });
+      const error = table === badTable || (badColumns && columns === badColumns) ? { message: "down" } : dbError;
+      done({ data: error ? null : found.slice(0, most), error });
     },
   };
-  for (const step of ["select", "order", "limit"]) q[step] = () => q;
+  q.order = () => q;
+  q.select = (names: string) => ((columns = names), q);
+  q.limit = (n: number) => ((most = n), q);
+  q.gte = (_column: string, value: string) => ((since = value), q);
   q.delete = () => ((deleting = true), q);
   q.eq = (column: string, value: unknown) => (filters.push([column, [value]]), q);
   q.in = (column: string, values: unknown[]) => (filters.push([column, values]), q);
@@ -100,4 +107,47 @@ it("does not answer with an empty list when the prompts or the history can't be 
     assert.equal((await GET(new Request("https://x.test") as never)).status, status, table);
   }
   badTable = "";
+});
+
+const get = async () => (await GET(new Request("https://x.test") as never)).json();
+const DAY = 864e5;
+const logAt = (ms: number, n: number) => ({ id: String(n), user_id: "user_1", original_prompt: "a", upgraded_prompt: `b${n}`, score_before: 1, score_after: 2, site: "Claude", strategy: "enhance", created_at: new Date(ms).toISOString() });
+
+it("sends when the upgrades of the last 13 weeks were, with the rest as it was", async () => {
+  dbError = null;
+  const now = Date.now();
+  const times = [now - 1000, now - 40 * DAY, now - 90 * DAY];
+  rows = [...times, now - 120 * DAY].map(logAt);
+  const { activity, ...rest } = await get();
+  assert.deepEqual(activity, times);
+  assert.deepEqual(Object.keys(rest), ["success", "history", "library", "contextBlocks"]);
+  assert.equal(rest.history.length, 4);
+  assert.deepEqual(rest.history[0], { id: "0", text: "b0", score: 2, originalText: "a", scoreBefore: 1, site: "Claude", strategy: "enhance", createdAt: new Date(times[0]).toISOString() });
+});
+
+it("sends at most 1,000 times, and nobody else's", async () => {
+  rows = Array.from({ length: 1200 }, (_, n) => logAt(Date.now() - n * 1000, n));
+  rows.push({ ...logAt(Date.now(), 5000), user_id: "user_2" });
+  const { activity, history } = await get();
+  assert.deepEqual([activity.length, history.length], [1000, 50]);
+});
+
+it("still syncs when only the times can't be read", async (t) => {
+  t.mock.method(console, "error", () => {});
+  rows = [logAt(Date.now(), 1)];
+  badColumns = "created_at";
+  const answer = await get();
+  badColumns = "";
+  assert.equal(answer.success, true);
+  assert.equal(answer.history.length, 1);
+  assert.equal("activity" in answer, false);
+});
+
+it("reports a cleared history the database turned down", async (t) => {
+  t.mock.method(console, "error", () => {});
+  dbError = null;
+  assert.equal((await send({ action: "clearHistory" })).status, 200);
+  dbError = { message: "down" };
+  assert.equal((await send({ action: "clearHistory" })).status, 500);
+  dbError = null;
 });
