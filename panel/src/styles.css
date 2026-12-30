@@ -114,7 +114,8 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .tx b,.tx small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tx b{font-size:15px;font-weight:500;letter-spacing:-.005em}
 .tx small{font-size:13px;line-height:18px;color:var(--soft)}
-.tx.wrap small{white-space:normal}
+.tx.wrap small,.tx.long b{white-space:normal}
+.tx.long b,.tx.long small{overflow-wrap:anywhere}
 .val{display:flex;align-items:center;gap:6px;color:var(--soft);font-size:15px;white-space:nowrap}
 .ico{color:var(--soft)}
 /* the old popup's switch, value for value; the sweep runs only while the pointer is on it */
@@ -160,6 +161,7 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .cta:disabled{background:var(--raised);color:var(--mute);cursor:default;transform:none}
 .link{font-weight:550;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#ffffff59}
 .red{color:var(--bad)}
+.good{color:var(--ok)}
 @media(hover:hover){button.row:hover,.rd.bare:hover{background:var(--hover)}.nav button:not([aria-selected=true]):hover{color:#fff}.modeT:hover{background:var(--hover)}.swipe>button.row:hover{background:#262628}.cal button:hover{scale:1.18}.rd:hover,.ghost:hover{background:var(--active)}.cta:not(:disabled):hover{background:#fff}.card:hover{background:#222225}}
 
 .find{display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;border-radius:22px;background:var(--surface);color:var(--mute);box-shadow:inset 0 0 0 1px var(--dim)}
@@ -311,6 +313,12 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .pick .tick{opacity:0;scale:.6;transition:opacity .16s,scale .16s var(--out)}
 .pick [aria-checked=true] .tick{opacity:1;scale:1}
 .fld textarea{height:112px;resize:none}
+.find-notes{margin-top:12px}
+.find-notes+.grp{margin-top:12px}
+.found{margin-top:12px}
+.found mark{background:#ffffff24;color:var(--ink);border-radius:4px;padding:0 2px}
+.found .box{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #ffffff59;color:transparent;transition:background .15s,color .15s}
+.found [aria-checked=true] .box{background:var(--ink);color:#111;box-shadow:none}
 .fld:focus-within{box-shadow:inset 0 0 0 2px var(--ink);border-radius:18px}
 .toast{position:absolute;z-index:9;left:50%;bottom:84px;display:flex;align-items:center;gap:10px;max-width:calc(100% - 32px);min-height:44px;padding:0 18px;border-radius:22px;background:#3a3a3cf2;backdrop-filter:blur(20px);box-shadow:0 12px 32px #000a,inset 0 1px 0 var(--lit);font-weight:500;white-space:nowrap;transform:translate(-50%,0);transition:transform .32s var(--out),opacity .2s}
 .toast.gone{opacity:0;visibility:hidden;transform:translate(-50%,12px)}

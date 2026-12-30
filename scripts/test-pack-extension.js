@@ -24,7 +24,7 @@ const tests = {
   'asks for no permission to read the address of every tab'() {
     const out = path.join(temp, 'tabs');
     pack({ from: root, to: out });
-    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8')).permissions, ['storage', 'activeTab', 'cookies', 'sidePanel']);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8')).permissions, ['storage', 'activeTab', 'cookies', 'sidePanel', 'contextMenus']);
   },
   'ships no address on the computer of whoever installs it, and leaves the one in the repository alone'() {
     const source = fs.readFileSync(path.join(root, 'manifest.json'), 'utf8');

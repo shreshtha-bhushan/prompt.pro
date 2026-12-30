@@ -4,26 +4,32 @@ import { fits, LIMITS, type Fit } from '../lib/fits';
 import { count } from '../lib/format';
 import { useSoon } from '../lib/hooks';
 import { useDelete } from '../lib/remove';
-import { blocksInUse, formatAttachment, isLimitReached, limitOf, visibleBlocks } from '../lib/shared';
+import { blocksInUse, formatAttachment, hostOf, isLimitReached, limitOf, tally, visibleBlocks } from '../lib/shared';
 import { useStore } from '../lib/store';
 import { Icon } from '../ui/icons';
 import { Menu, useMenu } from '../ui/Menu';
 import { PullToSync } from '../ui/PullToSync';
-import { useSheet } from '../ui/surfaces';
+import { usePage, useSheet } from '../ui/surfaces';
 import { Swap } from '../ui/Swap';
 import { Ticker } from '../ui/Ticker';
 import { SwipeRow } from '../ui/SwipeRow';
 import { Switch } from '../ui/Switch';
+import { Continue } from './Continue';
+import { FindNotes } from './FindSheet';
 import { useNotes } from './notes';
 import { NoteSheet } from './NoteSheet';
 import { Bones, Empty, LimitSheet, syncAccount, Tell } from './parts';
+import { RulesRow } from './Rules';
 import { DeleteProject, ProjectForm, ProjectSheet } from './ProjectSheet';
 
 export function Context() {
   const { loading, account, expired, project, blocks, plan } = useStore();
   const sheet = useSheet();
+  const page = usePage();
   const place = project?.name ?? 'General';
   const own = visibleBlocks(blocks, project?.id ?? null);
+  const notes = own.filter((b) => b.kind !== 'rules');
+  const rules = account && project && <RulesRow />;
   const add = () => (isLimitReached(plan.limits, 'contextBlocks', blocks.length)
     ? sheet.open(`All ${limitOf(plan.limits, 'contextBlocks')} notes are used`, <LimitSheet kind="contextBlocks" />)
     : sheet.open('New note', <NoteSheet />));
@@ -32,6 +38,7 @@ export function Context() {
     <div className="big">
       <button type="button" className="proj" aria-haspopup="dialog" aria-label={`Project: ${place}. Change project`} onClick={() => sheet.open('Projects', <ProjectSheet />)}><span>{place}</span><Icon name="updown" size={18} /></button>
       {project && <Menu label="Project options" trigger={<button type="button" className="rd" aria-label="Project options"><Icon name="more" /></button>} items={[
+        { key: 'continue', title: 'Continue in another AI', icon: 'out', onPick: () => page.open(<Continue />) },
         { key: 'rename', title: 'Rename project', icon: 'pen', onPick: () => sheet.open('Rename project', <ProjectForm project={project} />) },
         { key: 'delete', title: 'Delete project', icon: 'bin', danger: true, onPick: () => sheet.open(`Delete ${project.name}?`, <DeleteProject project={project} />) }
       ]} />}
@@ -40,10 +47,15 @@ export function Context() {
     {loading ? <Bones rows={3} /> : <>
       <Tell />
       {!own.length ? (
-        <Empty icon="context" title={project ? `Nothing saved for ${place}` : 'Tell the AI once'} action="New note" onAction={add}>Save facts such as your audience or tech stack, then add them to any chat.</Empty>
+        <>
+          <Empty icon="context" title={project ? `Nothing saved for ${place}` : 'Tell the AI once'} action="New note" onAction={add}>Save facts such as your audience or tech stack, then add them to any chat.</Empty>
+          {rules}
+        </>
       ) : <>
         <Where own={own} />
-        <div className="grp">{own.map((note) => <Note key={note.id} note={note} />)}</div>
+        {rules}
+        <FindNotes notes={notes} />
+        {notes.length > 0 && <div className="grp">{notes.map((note) => <Note key={note.id} note={note} />)}</div>}
       </>}
     </>}
   </>;
@@ -57,19 +69,21 @@ function Where({ own }: { own: Block[] }) {
   const notes = useNotes();
   const used = blocksInUse(own, project?.id ?? null);
   const n = used.length;
+  const on = tally(used);
+  const all = tally(own);
   const name = site && SITES[site];
   const [says, does, run]: [string, string?, (() => void)?] =
     !name || state !== 'ready' ? ['Open a supported chat to add them']
       : page?.notes === 'update' && !n ? [`Still in your ${name} message`, 'Remove', notes.remove]
         : page?.notes === 'added' ? [`In your ${name} message`, 'Remove', notes.remove]
           : page?.notes === 'update' ? ['Your message has older notes', 'Update', notes.add]
-            : n ? ['Not in your message yet', 'Add', notes.add] : ['Turn on a note to add it'];
-  const read = fits(used);
+            : n ? ['Not in your message yet', 'Add', notes.add] : [all.notes ? 'Turn on a note to add it' : 'Turn on the rules to add them'];
+  const read = fits(page?.text ?? '', used);
   const cut = tooLong(read);
   return <>
     <div className="grp stat">
       <button type="button" className="tx wrap" disabled={!n} aria-label="See what gets added" onClick={() => sheet.open(`What ${name ?? 'the AI'} gets`, <Preview used={used} read={read} />)}>
-        <b><Ticker value={n} /> of {count(own.length, 'note')} on{n > 0 && <span className="more"><Icon name="next" size={14} /></span>}</b>
+        <b>{all.notes > 0 && <><Ticker value={on.notes} /> of {count(all.notes, 'note')} on</>}{all.notes > 0 && on.rules > 0 && ', '}{on.rules > 0 ? `${count(on.rules, 'rule')} on` : !all.notes && 'Rules off'}{n > 0 && <span className="more"><Icon name="next" size={14} /></span>}</b>
         <small>{page?.notes === 'added' && n > 0 && <span className="yes"><Icon name="ok" size={15} /></span>}{says}</small>
       </button>
       {does && <button type="button" className={`${does === 'Remove' ? 'ghost' : 'cta'} sm`} onClick={run}><Swap text={does} /></button>}
@@ -81,7 +95,7 @@ function Where({ own }: { own: Block[] }) {
 function tooLong(read: Fit[]) {
   const cut = read.filter((f) => f.used < f.size);
   if (!cut.length) return '';
-  const what = cut.every((f) => !f.used) ? 'none of the text' : `the first ${LIMITS.each.toLocaleString('en')} characters`;
+  const what = cut.every((f) => !f.used) ? 'none of the text' : cut.every((f) => f.kept) ? 'the paragraphs that fit your message' : cut.some((f) => f.kept) ? 'a part of the text' : `the first ${LIMITS.each.toLocaleString('en')} characters`;
   return `${count(cut.length, 'note')} ${cut.length === 1 ? 'is' : 'are'} too long for an upgrade, so it uses ${what}.`;
 }
 
@@ -98,7 +112,7 @@ function Note({ note }: { note: Block }) {
       { key: 'delete', title: 'Delete', icon: 'bin', danger: true, line: true, onPick: gone }
     ], { label: 'Actions', at, keys })}>
       <div className="row note">
-        <button type="button" aria-label={`Edit ${note.title}`} onClick={edit}><span className="tx"><b>{note.title}</b><small>{note.content}</small></span></button>
+        <button type="button" aria-label={`Edit ${note.title}`} onClick={edit}><span className="tx"><b>{note.title}</b><small>{note.source?.site === 'web' && `From ${hostOf(note.source.url) ?? 'a web page'}. `}{note.content}</small></span></button>
         <Switch label={note.title} checked={on} onChange={(active) => { setOn(active); void ask('CONTEXT_SET_ACTIVE', { id: note.id, active }); }} />
       </div>
     </SwipeRow>
@@ -140,7 +154,7 @@ function Reads({ read }: { read: Fit[] }) {
           <li key={i}>
             <i style={{ opacity: SHADES[i % 4] }} aria-hidden="true" />
             <span>{f.title}</span>
-            <small>{!f.used ? 'Left out, ' : f.used < f.size ? `First ${number(f.used)} of ` : ''}{number(f.size)}</small>
+            <small>{f.used && f.kept ? `${f.kept} of ${count(f.of!, 'paragraph')}` : <>{!f.used ? 'Left out, ' : f.used < f.size ? `First ${number(f.used)} of ` : ''}{number(f.size)}</>}</small>
           </li>
         ))}
       </ul>
