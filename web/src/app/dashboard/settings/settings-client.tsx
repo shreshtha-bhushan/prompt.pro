@@ -1,185 +1,77 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Label } from "@/components/ui/label"
-import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { toast } from "sonner"
-import { SaveIcon } from "lucide-react"
+import { useClerk } from "@clerk/nextjs"
+import { useMemo, useState, useSyncExternalStore } from "react"
+import { Go } from "@/components/workspace/Go"
+import { useNumbersLater } from "@/components/workspace/data"
+import { Toolbar } from "@/components/workspace/Toolbar"
+import { planLabel } from "@/lib/plans"
+import { Icon } from "@/ui/icons"
+import { STRATEGIES } from "@/ui/lib/strategies"
+import { Menu } from "@/ui/Menu"
+import { Row } from "@/ui/Row"
+import { SwitchRow } from "@/ui/Switch"
 
-const DEFAULT_SETTINGS = {
-  enabled: true,
-  defaultStrategy: "enhance",
-  defaultTone: "professional",
-  lowTokenEnabled: false,
-  noFluff: false,
-  siteMemory: true,
-  autocompleteEnabled: true,
-}
+const KEY = "promptpro_dashboard_settings"
+const FIRST = { enabled: true, defaultStrategy: "enhance", defaultTone: "professional", lowTokenEnabled: false, noFluff: false, siteMemory: true, autocompleteEnabled: true }
+type Settings = typeof FIRST
+type Name = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
+const TONES = [{ value: "none", label: "None" }, { value: "professional", label: "Professional" }, { value: "casual", label: "Casual" }, { value: "direct", label: "Direct" }, { value: "creative", label: "Creative" }]
 
-export function SettingsClient({ userId, clerkToken }: { userId: string, clerkToken: string | null }) {
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS)
-  const [isSaving, setIsSaving] = useState(false)
+const stored = () => { try { return localStorage.getItem(KEY) } catch { return null } }
+const follow = (tell: () => void) => { addEventListener("storage", tell); return () => removeEventListener("storage", tell) }
+const read = (text: string | null): Settings => { try { return { ...FIRST, ...JSON.parse(text ?? "{}") } } catch { return FIRST } }
 
-  // Load settings from localStorage on mount (fallback if extension not connected)
-  useEffect(() => {
-    const saved = localStorage.getItem("promptpro_dashboard_settings")
-    if (saved) {
-      try {
-        setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(saved) })
-      } catch (e) {}
-    }
-  }, [])
+/** The extension takes all seven values at once and never answers. So there is one Save button, and no word that it has them. */
+export function SettingsClient() {
+  const { openUserProfile, signOut } = useClerk()
+  const tier = useNumbersLater()?.planTier
+  const text = useSyncExternalStore(follow, stored, () => null)
+  const kept = useMemo(() => read(text), [text])
+  const [draft, setDraft] = useState<Partial<Settings>>({})
+  const [state, setState] = useState<"saved" | "failed" | null>(null)
+  const now = { ...kept, ...draft }
+  const changed = (Object.keys(draft) as (keyof Settings)[]).some((name) => draft[name] !== kept[name])
+  const set = (change: Partial<Settings>) => { setDraft((old) => ({ ...old, ...change })); setState(null) }
 
-  const handleToggle = (key: keyof typeof settings) => (checked: boolean) => {
-    setSettings(prev => ({ ...prev, [key]: checked }))
+  const save = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(now)) } catch { return setState("failed") }
+    window.postMessage({ type: "PROMPTPRO_UPDATE_SETTINGS", payload: now }, location.origin)
+    setState("saved")
   }
 
-  const handleChange = (key: keyof typeof settings) => (val: string) => {
-    setSettings(prev => ({ ...prev, [key]: val }))
+  const toggle = (name: Name, label: string, note: string) => <SwitchRow label={label} note={note} checked={now[name]} onChange={(on) => set({ [name]: on })} />
+  const pick = (name: "defaultStrategy" | "defaultTone", label: string, choices: { value: string; label: string; about?: string }[]) => {
+    const own = choices.find((c) => c.value === now[name])?.label ?? now[name]
+    return <Menu label={label} items={choices.map((c) => ({ key: c.value, title: c.label, note: c.about, checked: c.value === now[name], onPick: () => set({ [name]: c.value }) }))}
+      trigger={<button type="button" className="row"><span className="tx"><b>{label}</b></span><span className="val">{own}<Icon name="updown" size={15} /></span></button>} />
   }
 
-  const handleSavePreferences = async () => {
-    setIsSaving(true)
-    
-    // 1. Save locally for dashboard fallback
-    localStorage.setItem("promptpro_dashboard_settings", JSON.stringify(settings))
-    
-    // 2. Broadcast to extension via content script
-    window.postMessage({ 
-      type: "PROMPTPRO_UPDATE_SETTINGS", 
-      payload: settings 
-    }, "*")
-
-    await new Promise((resolve) => setTimeout(resolve, 600))
-    toast.success("Preferences saved successfully!")
-    setIsSaving(false)
-  }
-
-  return (
-    <div className="w-full max-w-4xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-[--text-primary]">Preferences</h1>
-        <p className="text-sm text-[--text-secondary]">Configure how PromptPro behaves across the web.</p>
+  return <>
+    <Toolbar title="Settings" />
+    <div className="view"><div className="page slim">
+      <div className="grp">{toggle("enabled", "PromptPro in your chats", "Shows the PromptPro button in ChatGPT, Claude, Gemini and Grok.")}</div>
+      <h2 className="lab">New upgrades start with</h2>
+      <div className="grp">{pick("defaultStrategy", "Strategy", STRATEGIES)}{pick("defaultTone", "Tone", TONES)}</div>
+      <h2 className="lab">Writing</h2>
+      <div className="grp">
+        {toggle("autocompleteEnabled", "Autocomplete", "Suggests words as you type. Free AI models may keep this text and train on it.")}
+        {toggle("noFluff", "No filler", "Removes words that add nothing.")}
+        {toggle("lowTokenEnabled", "Low token mode", "Keeps upgraded prompts short.")}
       </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Core Behavior */}
-        <Card className="card bg-transparent text-[--text-primary] border-[--border-side]">
-          <CardHeader className="border-b border-[--border-side] pb-4">
-            <CardTitle className="text-lg">Core Behavior</CardTitle>
-            <CardDescription className="text-[--text-secondary]">
-              Manage the default optimization logic.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6 pt-6">
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label className="text-base">Enable Extension</Label>
-                <p className="text-xs text-[--text-secondary]">Toggle PromptPro across all sites</p>
-              </div>
-              <Switch checked={settings.enabled} onCheckedChange={handleToggle("enabled")} />
-            </div>
-
-            <div className="space-y-3">
-              <Label className="text-sm text-[--text-secondary] uppercase tracking-wider font-semibold">Default Strategy</Label>
-              <Select value={settings.defaultStrategy} onValueChange={handleChange("defaultStrategy")}>
-                <SelectTrigger className="bg-[--layer-3] border-[--border-side] text-[--text-primary]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="bg-[--layer-3] border-[--border-side] text-[--text-primary]">
-                  <SelectItem value="enhance" className="focus:bg-[--layer-4] focus:text-[--text-primary]">Enhance</SelectItem>
-                  <SelectItem value="elaborate" className="focus:bg-[--layer-4] focus:text-[--text-primary]">Elaborate</SelectItem>
-                  <SelectItem value="concise" className="focus:bg-[--layer-4] focus:text-[--text-primary]">Concise</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-3">
-              <Label className="text-sm text-[--text-secondary] uppercase tracking-wider font-semibold">Default Tone</Label>
-              <Select value={settings.defaultTone} onValueChange={handleChange("defaultTone")}>
-                <SelectTrigger className="bg-[--layer-3] border-[--border-side] text-[--text-primary]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="bg-[--layer-3] border-[--border-side] text-[--text-primary]">
-                  <SelectItem value="none" className="focus:bg-[--layer-4] focus:text-[--text-primary]">None</SelectItem>
-                  <SelectItem value="professional" className="focus:bg-[--layer-4] focus:text-[--text-primary]">Professional</SelectItem>
-                  <SelectItem value="casual" className="focus:bg-[--layer-4] focus:text-[--text-primary]">Casual</SelectItem>
-                  <SelectItem value="direct" className="focus:bg-[--layer-4] focus:text-[--text-primary]">Direct / Assertive</SelectItem>
-                  <SelectItem value="creative" className="focus:bg-[--layer-4] focus:text-[--text-primary]">Creative</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Features & API */}
-        <Card className="card bg-transparent text-[--text-primary] border-[--border-side]">
-          <CardHeader className="border-b border-[--border-side] pb-4">
-            <CardTitle className="text-lg">Features & API</CardTitle>
-            <CardDescription className="text-[--text-secondary]">
-              Toggle advanced features and LLM settings.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6 pt-6">
-            
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label>Autocomplete Prompts</Label>
-                <p className="text-xs text-[--text-secondary]">Show AI suggestions while typing</p>
-              </div>
-              <Switch checked={settings.autocompleteEnabled} onCheckedChange={handleToggle("autocompleteEnabled")} />
-            </div>
-
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label>Low Token Mode</Label>
-                <p className="text-xs text-[--text-secondary]">Optimize for minimal LLM cost</p>
-              </div>
-              <Switch checked={settings.lowTokenEnabled} onCheckedChange={handleToggle("lowTokenEnabled")} />
-            </div>
-
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label>No Fluff Mode</Label>
-                <p className="text-xs text-[--text-secondary]">Remove filler words and pleasantries</p>
-              </div>
-              <Switch checked={settings.noFluff} onCheckedChange={handleToggle("noFluff")} />
-            </div>
-
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <Label>Site Memory</Label>
-                <p className="text-xs text-[--text-secondary]">Remember settings per website</p>
-              </div>
-              <Switch checked={settings.siteMemory} onCheckedChange={handleToggle("siteMemory")} />
-            </div>
-          </CardContent>
-        </Card>
+      <h2 className="lab">In chats</h2>
+      <div className="grp">{toggle("siteMemory", "Remember each site", "Keeps a separate strategy and tone for each AI site.")}</div>
+      <div className="saveB">
+        <button type="button" className="cta" onClick={save}>Save</button>
+        {state === "failed" ? <p role="alert" className="why warn">Nothing was saved. This browser’s storage is full or blocked.</p>
+          : <p role="status" className="why">{state === "saved" ? "Saved in this browser and sent to your extension, if it’s installed." : changed ? "Not saved yet" : "Saving replaces these settings in your extension too."}</p>}
       </div>
-
-      <div className="flex justify-end pt-4">
-        <Button 
-          onClick={handleSavePreferences}
-          disabled={isSaving}
-          className="bg-white text-[#111111] hover:bg-white/90 font-semibold px-8 h-12 rounded-xl transition-all shadow-[0_0_20px_rgba(255,255,255,0.15)] hover:shadow-[0_0_25px_rgba(255,255,255,0.25)] flex items-center justify-center gap-2"
-        >
-          {isSaving ? (
-            <span className="flex items-center gap-2 text-[#111111]">
-              <div className="w-4 h-4 rounded-full border-2 border-[#111111] border-t-transparent animate-spin" />
-              Saving...
-            </span>
-          ) : (
-            <span className="flex items-center gap-2 font-semibold text-[#111111]">
-              <SaveIcon className="w-4 h-4 text-[#111111]" />
-              Save Preferences
-            </span>
-          )}
-        </Button>
+      <h2 className="lab">Account</h2>
+      <div className="grp">
+        <Row title="Name, email and password" onClick={() => openUserProfile()} />
+        <Go className="row" href="/dashboard/billing"><span className="tx"><b>Plan</b></span><span className="val">{tier && planLabel(tier)}<Icon name="next" size={16} /></span></Go>
+        <Row title="Sign out" red end={<></>} onClick={() => void signOut({ redirectUrl: "/" })} />
       </div>
-    </div>
-  )
+    </div></div>
+  </>
 }

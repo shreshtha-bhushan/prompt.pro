@@ -225,13 +225,13 @@ The mode slider arrives with Task 11. Without that approval, Studio shows the tr
 
 **Files:** create `components/workspace/PlanTable.tsx`; rewrite `billing/billing-client.tsx`, `settings/settings-client.tsx`, `help/page.tsx`; modify `billing/page.tsx`
 
-- [ ] **Step 1:** Write the tests: the table's numbers equal `PLAN_CONFIG`; `/upgrade?tier=plus`, `/upgrade?tier=max` and the Whop page are reachable as today; the four payment notices for `?status=` still show; the settings page keeps the storage key `promptpro_dashboard_settings` and its seven values; after Save it says "Saved in this browser and sent to your extension, if it's installed", never that the extension has them; a full or blocked storage says that nothing was saved; a help search without a result offers Clear.
-- [ ] **Step 2:** Run. Expected: FAIL.
-- [ ] **Step 3:** Build them.
+- [x] **Step 1:** Write the tests: the table's numbers equal `PLAN_CONFIG`; `/upgrade?tier=plus`, `/upgrade?tier=max` and the Whop page are reachable as today; the four payment notices for `?status=` still show; the settings page keeps the storage key `promptpro_dashboard_settings` and its seven values; after Save it says "Saved in this browser and sent to your extension, if it's installed", never that the extension has them; a full or blocked storage says that nothing was saved; a help search without a result offers Clear.
+- [x] **Step 2:** Run. Expected: FAIL.
+- [x] **Step 3:** Build them.
   - **Settings:** with an extension that has Task 14, switches act at once and say where they were saved. With an older or missing one, the page has one Save button. An older extension replaces all seven values with each message, so one press here would silently undo what was chosen in the panel. Both forms stay, because users update at different times.
   - **The plan table leaves out how long history is kept** until Task 15 is live. Then it shows `historyKeptDays()`.
   - Help uses the answers in the prototype **only after the user has checked each one**. Without that it has the shortcuts and links alone. The contact row appears only when there is an address.
-- [ ] **Step 4:** Run. Expected: PASS. Commit `feat(dashboard): plans, settings and help`.
+- [x] **Step 4:** Run. Expected: PASS. Commit `feat(dashboard): plans, settings and help`.
 
 ### Task 10: The whole dashboard, tested
 

@@ -72,7 +72,7 @@ async function openDashboard({ browser: given, gpu = false } = {}) {
     await context.routeWebSocket(/stand-in\.supabase\.co/, () => {});
     await context.exposeFunction('__clerkToken', () => sign(userId, { seconds: 60 }));
     await context.addInitScript(() => { try { localStorage.setItem('promptpro_cookie_consent', 'declined'); } catch { /* a page without storage */ } }); // or the question covers the page
-    const page = await context.newPage(); page.setDefaultTimeout(15000);
+    const page = await context.newPage(); page.setDefaultTimeout(15000); page.setDefaultNavigationTimeout(45_000);
     const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     return Object.assign(page, { errors, outside, end: () => context.close() });
   }

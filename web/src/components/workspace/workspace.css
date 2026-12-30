@@ -256,6 +256,33 @@ a.cta{color:var(--on-light)}
 .tbl thead th{border:0;font-size:13px;color:var(--soft)}
 .scr{max-height:230px;overflow:auto;scrollbar-width:thin;scrollbar-color:rgb(var(--light)/.15) transparent}
 
+/* Plans, Settings, Help */
+.page.mid920{max-width:920px}
+.notice{margin-bottom:12px;padding:12px 16px}
+.nowP{padding:16px}
+.nowP h2{font-size:22px;line-height:28px;font-weight:700;letter-spacing:-.02em}
+.nowP .t{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 10px}
+.nowP span{color:var(--soft)}
+.nowP>p:not(.why){margin-top:12px}
+.nowP p b{font-weight:550}
+.nowP .why{margin:12px 0 0}
+.nowP .ghost{display:inline-flex;margin-top:12px}
+.plansW{overflow-x:auto;scrollbar-width:none}
+.plans{width:100%;border-collapse:collapse;table-layout:fixed}
+.plans :is(th,td){height:48px;padding:0 16px;text-align:left;font-size:15px;font-weight:500;border-top:1px solid var(--line)}
+.plans :is(th,td):first-child{width:26%;font-size:14px;font-weight:400;color:var(--soft)}
+.plans thead :is(th,td){height:auto;padding:16px 16px 10px;border:0;font-weight:600}
+.plans thead b{display:block;font-size:28px;line-height:34px;font-weight:700;letter-spacing:-.02em}
+.plans thead small{font-size:13px;font-weight:400;color:var(--soft)}
+.plans tfoot :is(th,td){height:68px}
+.plans .mine{background:rgb(var(--light)/.05)}
+.plans a{display:inline-flex;white-space:nowrap}
+.saveB{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:20px}
+.saveB .why{flex:1;min-width:200px;margin:0}
+.keys{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 14px}
+.keys+.keys{border-top:1px solid var(--line)}
+.keys kbd{padding:3px 9px;border-radius:8px;background:rgb(var(--light)/.09);font:inherit;font-size:13px}
+
 /* sizes for a mouse */
 .cta,.ghost{min-height:40px;font-size:14px;border-radius:20px}
 .sm{min-height:32px;padding:0 13px;border-radius:16px;font-size:13.5px}

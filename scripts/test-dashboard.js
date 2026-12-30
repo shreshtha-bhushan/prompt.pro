@@ -10,6 +10,7 @@
 const { build, openDashboard, wait } = require('./lib/open-dashboard');
 const { sample } = require('./lib/dashboard-sample');
 const finish = require('./lib/finish');
+const contrast = require('./lib/contrast');
 
 const PAGES = { home: '/dashboard', studio: '/dashboard/optimization', history: '/dashboard/history', library: '/dashboard/library', project: '/dashboard/library?project=general', analytics: '/dashboard/analytics', plans: '/dashboard/billing', settings: '/dashboard/settings', help: '/dashboard/help' };
 const SIZES = { 390: 844, 768: 1024, 1024: 768, 1280: 800, 1440: 900 };
@@ -34,13 +35,14 @@ const parts = {
         await page.goto(address, { waitUntil: 'load' }); await wait(700);
         const found = await page.evaluate(() => {
           const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
-          const out = [...document.querySelectorAll('.main *')].filter((e) => { const r = e.getBoundingClientRect(); return seen(e) && r.width && r.right > innerWidth + 1 && !e.closest('[data-swipes],pre,.scrolls') && getComputedStyle(e).position !== 'fixed'; });
+          const out = [...document.querySelectorAll('.main *')].filter((e) => { const r = e.getBoundingClientRect(); return seen(e) && r.width && r.right > innerWidth + 1 && !e.closest('[data-swipes],pre,.scrolls,.plansW') && getComputedStyle(e).position !== 'fixed'; });
           return {
             wide: document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.view,.pn,.page')].some((e) => e.scrollWidth > e.clientWidth + 1), out: out.slice(0, 2).map((e) => `${e.tagName}.${e.className}`),
             h1: [...document.querySelectorAll('h1')].filter(seen).map((e) => e.textContent), nameless: [...document.querySelectorAll('button,a[href],input,textarea,select')].filter((e) => seen(e) && !(e.getAttribute('aria-label') || e.getAttribute('aria-labelledby') || e.labels?.length || e.textContent.trim() || e.title)).map((e) => e.outerHTML.slice(0, 120)),
           };
         });
-        const wrong = [found.wide && `scrolls sideways ${found.out}`, found.h1.length !== 1 && `h1: ${found.h1.join(', ') || 'none'}`, found.nameless.length && `no name: ${found.nameless[0]}`, page.errors.length && `console: ${page.errors[0].slice(0, 300)}`, page.outside.length && `asked ${page.outside[0]}`].filter(Boolean);
+        const pale = await page.evaluate(contrast);
+        const wrong = [pale.length && `contrast: ${pale.slice(0, 4).join(', ')}`, found.wide && `scrolls sideways ${found.out}`, found.h1.length !== 1 && `h1: ${found.h1.join(', ') || 'none'}`, found.nameless.length && `no name: ${found.nameless[0]}`, page.errors.length && `console: ${page.errors[0].slice(0, 300)}`, page.outside.length && `asked ${page.outside[0]}`].filter(Boolean);
         check(`${name} at ${width}`, !wrong.length, wrong.join(' · '));
         if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${width}.png` });
       }
@@ -230,6 +232,26 @@ const parts = {
     const [answer] = await Promise.all([free.waitForResponse((r) => /dashboard\/analytics/.test(r.url()) && r.request().resourceType() === 'document'), free.reload()]); await until(() => main(free).getByText(/Included in Plus and Ultra/).isVisible());
     check('Free: the scores never leave the server', !/"after\W+99|before\W+11/.test(await answer.text()) && await main(free).getByText(/Included in Plus and Ultra/).isVisible()); await shot(free, 'free');
     const phone = await d.open('user_1', { viewport: { width: 390, height: 844 } }); await phone.goto('/dashboard/analytics'); await phone.locator('.kpi b').first().waitFor(); await wait(400); await shot(phone, 'phone');
+  },
+
+  /** Plans, Settings and Help: the way to every payment, and what Save really does */
+  async account(d) {
+    await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); await sample(d.cloud); await d.cloud.addUser('user_2', { first: 'Ben', last: 'Lee', plan: 'free', credits: 50 }); await d.cloud.addUser('user_3', { first: 'Cy', last: 'Moe', plan: 'max', credits: 1900 });
+    const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/account-${name}.png` }); const main = (page) => page.getByRole('main');
+    const links = async (page) => (await main(page).locator('a[href^="/upgrade"]').evaluateAll((all) => all.map((a) => a.getAttribute('href')))).join();
+    for (const [user, plan, want] of [['user_2', 'Free', '/upgrade?tier=plus,/upgrade?tier=max'], ['user_1', 'Plus', '/upgrade?tier=max'], ['user_3', 'Ultra', '/upgrade?tier=plus']]) {
+      const page = await d.open(user); await page.goto('/dashboard/billing?status=canceled'); await main(page).getByText('Your plan', { exact: true }).waitFor();
+      check(`${plan}: the ways to pay`, (await links(page)) === want, await links(page)); check(`${plan}: the notice of a payment`, await main(page).getByText(/^Checkout was canceled/).isVisible()); await shot(page, `plans-${plan}`);
+      if (user === 'user_2') { await main(page).getByRole('link', { name: 'Get Plus' }).click(); await page.waitForURL(/\/upgrade\?tier=plus/); check('Get Plus opens the payment page', true); }
+      await page.end();
+    }
+    const page = await d.open('user_1'); await page.goto('/dashboard/settings'); await ready(page); await page.evaluate(() => { window.got = []; addEventListener('message', (e) => { if (e.data?.type === 'PROMPTPRO_UPDATE_SETTINGS') window.got.push(e.data.payload); }); });
+    await main(page).getByRole('switch', { name: /No filler/ }).click(); check('nothing is saved before Save', (await page.evaluate(() => localStorage.getItem('promptpro_dashboard_settings'))) === null);
+    await main(page).getByRole('button', { name: 'Save' }).click(); await until(() => page.evaluate(() => window.got.length === 1)); check('Save keeps all seven values and sends them once', await page.evaluate(() => window.got.length === 1 && Object.keys(window.got[0]).length === 7 && window.got[0].noFluff && localStorage.getItem('promptpro_dashboard_settings') === JSON.stringify(window.got[0]))); await shot(page, 'settings');
+    await page.reload(); await ready(page); check('they are there after a reload', (await main(page).getByRole('switch', { name: /No filler/ }).getAttribute('aria-checked')) === 'true');
+    await page.goto('/dashboard/help'); await ready(page); await page.keyboard.press('/'); await shot(page, 'help'); await main(page).getByRole('searchbox').fill('zebra'); await main(page).getByRole('button', { name: 'Clear search' }).click(); check('Help: Clear brings everything back', await main(page).getByText('Search everything').isVisible());
+    check('no errors', !page.errors.length, page.errors[0]);
+    const phone = await d.open('user_1', { size: [390, 844], hasTouch: true, isMobile: true }); for (const name of ['billing', 'settings', 'help']) { await phone.goto(`/dashboard/${name}`); await wait(500); check(`${name} fits a phone`, await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot(phone, `phone-${name}`); }
   },
 
   /** Search, with the keyboard only */
