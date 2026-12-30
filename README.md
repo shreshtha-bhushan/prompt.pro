@@ -49,7 +49,7 @@ Click the PromptPro icon in your toolbar. The panel opens beside the chat and st
 *   **Home:** See your message, add the notes of a project, choose a strategy, an AI mode and a tone, and upgrade. You read the new version before it replaces yours, and you can undo it.
 *   **History:** Your upgrades, to open, copy or put back into a chat.
 *   **Library:** Prompts you saved, with blanks to fill in.
-*   **Context:** Notes about your clients and projects, kept apart by project.
+*   **Context:** Notes about your clients and projects, kept apart by project. A project can also have rules, such as “No more than 60 words”. Press **Check the last reply** to see which ones a reply breaks. The check runs on your device, without AI.
 
 ---
 

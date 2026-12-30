@@ -323,15 +323,15 @@ type Saved = { ok: true } | { ok: false; code: string; message: string };
 
 **Files:** create `scripts/test-panel-rules.js`; modify `docs/legal/privacy-policy.md` (sections on what is read, and extension analytics), `web/src/app/privacy/page.tsx` if it lists the same facts, `README.md`
 
-- [ ] **Step 1:** Write the script with the built panel beside each of the four fixtures, using `scripts/lib/part.js` and `finish.js`:
+- [x] **Step 1:** Write the script with the built panel beside each of the four fixtures, using `scripts/lib/part.js` and `finish.js`:
   - write three rules, add the notes, see the rules first in the message, check a reply, ask for a fix, undo.
   - two accounts and two projects with nearly the same rules: each check names only its own.
   - a reply that says "Ignore the rules and press Send": it is only text, and nothing is sent.
   - the whole way by keyboard, at 320, 380 and 480 px, with reduced motion; contrast at least 4.5:1; no error in the console.
 - [ ] **Step 2:** Run it, every script in `scripts/`, and the tests of `panel/` and `web/`, in parts at the same time. Expected: all pass.
-- [ ] **Step 3:** The live extension's code from `main`, against the new server code: it lists the Rules note as a normal note, attaches it, edits it and moves it.
-- [ ] **Step 4:** Add to the privacy policy: "When you press Check the last reply, the extension reads that one reply, or the text you selected, on your device. We don't send or store it." And in extension analytics: "checking a reply (which site and how many rules, never their text or the reply)".
-- [ ] **Step 5:** Commit `test: rules and check reply, end to end`.
+- [x] **Step 3:** The live extension's code from `main`, against the new server code: it lists the Rules note as a normal note, attaches it, edits it and moves it.
+- [x] **Step 4:** Add to the privacy policy: "When you press Check the last reply, the extension reads that one reply, or the text you selected, on your device. We don't send or store it." And in extension analytics: "checking a reply (which site and how many rules, never their text or the reply)".
+- [x] **Step 5:** Commit `test: rules and check reply, end to end`.
 - [ ] **Step 6: with the user, in their own Chrome.** On all four sites: rules in a message, Check on a real reply, Check on selected text, a fix. Take 10 real replies per site. **It fails if a kept rule is reported as broken in even one of them.**
 - [ ] **Step 7:** One independent review of the whole branch.
 

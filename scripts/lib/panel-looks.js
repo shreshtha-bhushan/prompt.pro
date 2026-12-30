@@ -3,6 +3,7 @@ const assert = require('assert');
 const { uuid } = require('./fake-cloud');
 const { expired } = require('./boot-worker');
 const { as } = require('./open-panel');
+const { withChat, unanswered } = require('./open-chat');
 
 const WIDTHS = [320, 380, 480]; const HEIGHTS = [480, 560, 720, 900];
 
@@ -52,6 +53,9 @@ async function inspect(colours) {
     }
   }
 
+  // In a row the small text is under the title
+  for (const small of all.filter((el) => el.matches('.tx > b + small'))) if (small.getBoundingClientRect().top < small.previousElementSibling.getBoundingClientRect().bottom - EDGE) bad.add(`beside its title: ${label(small)}`);
+
   // Every button can be brought into view, and what a finger there would press is that button
   const pane = all.filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowY)); const at = pane.map((el) => el.scrollTop);
   for (const el of all.filter((b) => b.matches('button,[role=slider],[role=textbox],input,textarea'))) {
@@ -79,11 +83,14 @@ const account = () => ({
   history: Array.from({ length: 12 }, (_, n) => ({ id: uuid(40 + n), text: `${LONG} ${n}. `.repeat(4), originalText: `${LONG} ${n}`, score: 91, scoreBefore: 42, site: 'chatgpt', strategy: 'enhance', createdAt: new Date(Date.now() - n * 864e5).toISOString() })),
   activity: Array.from({ length: 30 }, (_, n) => Date.now() - n * 2 * 864e5)
 });
+const RULES = ['No more than 10 words', 'Never say “version” or “visit”', 'Always mention “free visit” and “the opening hours of our summer terrace”', 'No emojis', 'Sound warm, as if you talk to a regular guest who comes in every week, and never like an advertisement', `Pneumono${'ultramicroscopic'.repeat(6)}`];
 const NEW = { firstUse: { welcomed: false, upgraded: false } };
 
 function inEveryState({ until, pressUpgrade, gate }) {
   const home = { account: account(), store: { projects: account().projects, currentProjectId: ACME.id } };
   const chat = (w) => w.openChat('ChatGPT', { text: LONG });
+  const ruled = { ...home, account: { ...account(), blocks: [...account().blocks, { id: uuid(60), title: 'Rules', content: RULES.map((x) => `- ${x}`).join('\n'), projectId: ACME.id, kind: 'rules' }] }, chat: (w) => w.openChat('ChatGPT', { change: withChat('ChatGPT') }) };
+  const toRules = async (p) => { await p.tab('Context'); await p.page.locator('#p-context').getByRole('button', { name: /^Rules/ }).click(); await p.page.getByRole('region', { name: 'Rules' }).waitFor(); };
   const known = (w) => until(() => { assert(w.store.entitlementSnapshot); assert.strictEqual(w.store.syncStatus?.state, 'synced'); });
   const visible = '.pane:not([inert])';
   /** name: [options, brings the panel there] */
@@ -119,6 +126,13 @@ function inEveryState({ until, pressUpgrade, gate }) {
     'Context, empty, the account out of reach': [{ offline: true }, async (w, p) => { await p.tab('Context'); await p.sees("Couldn't reach your account."); }],
     'What the chat gets': [home, async (w, p) => { await p.tab('Context'); await p.press('See what gets added'); await p.button('Add to my message').waitFor(); }],
     'A note': [home, async (w, p) => { await p.tab('Context'); await p.press('Edit Brand voice'); await p.button('Delete note').waitFor(); }],
+    'Copy a note': [{ ...home, again: true }, async (w, p) => { if (!await p.button('Copy to project').isVisible()) { await p.tab('Context'); await p.press('Edit Brand voice'); } await p.press('Copy to project'); await p.page.getByRole('menu').waitFor(); }],
+    'Context, with rules': [ruled, async (w, p) => { await p.tab('Context'); await p.sees('6 rules. No more than 10 words'); }],
+    'Rules, empty': [home, async (w, p) => { await toRules(p); await p.sees('No rules yet'); }],
+    Rules: [ruled, async (w, p) => { await toRules(p); await p.button('Check the last reply').waitFor(); }],
+    'A rule': [ruled, async (w, p) => { await toRules(p); await p.button(/^No emojis/).click(); await p.button('Delete rule').waitFor(); }],
+    'A checked reply': [ruled, async (w, p) => { await toRules(p); await p.press('Check the last reply'); await p.sees('4 of 6 rules broken'); }],
+    'No reply to check': [ruled, async (w, p) => { await w.tabs[0].ui.page.evaluate(unanswered); await toRules(p); await p.press('Check the last reply'); await p.sees('No reply found'); }],
     'Delete a project': [home, async (w, p) => { await p.tab('Context'); await p.menu('Project options', 'Delete project'); await p.button('Keep project').waitFor(); }],
     'All notes used': [{ tier: 'free', account: { blocks: account().blocks.slice(0, 5).map((b) => ({ ...b, projectId: null })) } }, async (w, p) => { await p.tab('Context'); await until(async () => assert.strictEqual((await p.list('context')).length, 5)); await p.press('New note'); await p.sees('All 5 notes are used'); }],
     Profile: [home, async (w, p) => { await p.press('Profile and settings'); await p.button('Sign out').waitFor(); }],

@@ -109,7 +109,7 @@ function Results({ results, reply, place }: { results: Result[]; reply: Reply; p
         return (
           <div className="row" key={`${r.at} ${r.text}`}>
             <span className={color} role="img" aria-label={said}><Icon name={icon} size={18} /></span>
-            <span className="tx wrap all"><b>{r.text}</b><Why result={r} text={reply.text} /></span>
+            <span className="tx wrap long"><b>{r.text}</b><Why result={r} text={reply.text} /></span>
           </div>
         );
       })}

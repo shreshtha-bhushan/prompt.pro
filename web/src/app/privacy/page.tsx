@@ -22,7 +22,7 @@ export default function PrivacyPage() {
               Privacy Policy
             </h1>
             <p className="text-[13px] text-white/40 font-mono mt-1">
-              Last updated: December 27, 2026 · Effective immediately
+              Last updated: December 30, 2026 · Effective immediately
             </p>
           </div>
 
@@ -49,6 +49,9 @@ export default function PrivacyPage() {
             </p>
             <p className="text-[14px] text-white/60 leading-relaxed font-sans">
               <strong className="text-white/80">Text you save from a chat:</strong> when you select text and click Save, we store that text, its title and the date. For context notes we also store the name of the AI site and, when the chat has its own address, a link to it. It stays on your device and, when you&apos;re signed in, also syncs to your account, until you delete it. We don&apos;t collect any other AI replies or past conversations on those sites.
+            </p>
+            <p className="text-[14px] text-white/60 leading-relaxed font-sans">
+              <strong className="text-white/80">Checking a reply:</strong> when you press Check the last reply, the extension reads that one reply, or the text you selected, on your device. We don&apos;t send or store it. If you then press Ask for a fix, it writes a request into the message box, with the text if you had selected some. The AI site receives it when you send the message.
             </p>
           </section>
 

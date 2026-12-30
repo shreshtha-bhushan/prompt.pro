@@ -56,7 +56,7 @@ export function Rules() {
         <div className="grp" style={{ marginTop: 16 }}>
           {rules.map((rule) => (
             <button type="button" className="row" key={`${rule.at} ${rule.text}`} onClick={() => sheet.open('Edit rule', <RuleSheet rule={rule} />)}>
-              <span className="tx wrap all"><b>{rule.text}</b><small>{rule.how}</small></span>
+              <span className="tx wrap long"><b>{rule.text}</b><small>{rule.how}</small></span>
               <span className="ico"><Icon name="next" size={16} /></span>
             </button>
           ))}
