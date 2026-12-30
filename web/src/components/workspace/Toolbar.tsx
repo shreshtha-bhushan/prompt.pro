@@ -31,6 +31,7 @@ export function Toolbar({ title, count, actions, back }: Props) {
 
 /** Related round buttons on one piece of glass */
 export const Tools = ({ children }: { children: ReactNode }) => <div className="gl">{children}</div>;
-export function Tool({ icon, label, onClick, pressed, ...rest }: { icon: IconName; label: string; onClick?: () => void; pressed?: boolean }) {
+/** With `data-own` it belongs to the open item, and goes while only the list is shown. */
+export function Tool({ icon, label, onClick, pressed, ...rest }: { icon: IconName; label: string; onClick?: () => void; pressed?: boolean; 'data-own'?: boolean }) {
   return <button type="button" className="ib" aria-label={label} title={label} aria-pressed={pressed} onClick={onClick} {...rest}><Icon name={icon} size={18} /></button>;
 }

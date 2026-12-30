@@ -87,6 +87,52 @@ const parts = {
     await page.end();
   },
 
+  /** History with 1,200 upgrades, in two tabs, and on a phone */
+  async history(d) {
+    await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); await sample(d.cloud);
+    await d.cloud.db.query("insert into optimization_logs (user_id, site, strategy, original_prompt, upgraded_prompt, score_before, score_after, created_at) select 'user_1', 'claude', 'enhance', 'older message ' || n, 'better ' || n, 50, 60 + n % 30, now() - interval '20 days' - (n / 3) * interval '1 hour' from generate_series(1, 1176) n");
+    const page = await d.open('user_1'); await page.goto('/dashboard/history'); await ready(page);
+    const rows = page.locator('.pn.list [data-row]'); const item = page.locator('.pn.item'); await rows.first().waitFor();
+    check('the whole number comes from a count', await until(async () => (await page.locator('.tt small').innerText()) === '1,200 upgrades'), await page.locator('.tt').innerText());
+    for (let i = 0; i < 40 && !(await page.locator('.kept').count()); i++) { await page.locator('.pn.list').evaluate((e) => e.scrollTo(0, e.scrollHeight)); await wait(150); }
+    const all = await rows.evaluateAll((list) => list.map((r) => r.dataset.row));
+    check('scrolling loads all 1,200, each once', all.length === 1200 && new Set(all).size === 1200, `${all.length}, ${new Set(all).size} different`);
+    await page.locator('.pn.list').evaluate((e) => e.scrollTo(0, 0));
+    await page.locator('.find input').fill('mutex'); check('search asks the server', await until(async () => (await page.locator('.tt small').innerText()) === '4 found'), await page.locator('.tt').innerText()); await page.locator('.find input').fill('');
+    await until(async () => (await rows.count()) > 90);
+    // two tabs: one deletes what the other has open
+    const other = await d.open('user_1'); await other.goto('/dashboard/history'); await ready(other); await other.locator('.pn.list [data-row]').nth(1).click(); await other.waitForURL(/id=/); const gone = await other.locator('.pn.item .title').innerText();
+    await rows.nth(1).click(); await page.waitForURL(/id=/); await page.getByRole('button', { name: 'Delete' }).click();
+    check('a deleted row is gone at once, with Undo', await page.getByRole('button', { name: 'Undo' }).isVisible() && (await rows.count()) > 90);
+    await page.getByRole('link', { name: 'Library', exact: false }).first().click(); await page.waitForURL(/library/);
+    const left = async () => Number((await d.cloud.db.query("select count(*) as n from optimization_logs")).rows[0].n);
+    check('nothing is sent while Undo is there', await left() === 1200, String(await left())); await wait(4000); check('then it is, also from another page', await until(async () => await left() === 1199));
+    await wait(1500); // the first tab is told by the live update, which the stand-in does not have; it asks again after a change of page
+    await other.evaluate(() => window.postMessage({ type: 'HISTORY_UPDATED' }, '*')); check('the other tab says so and still has the text', await until(async () => (await other.locator('.pn.item').innerText()).includes('This was deleted')) && await other.locator('.pn.item').getByRole('button', { name: 'Copy' }).isVisible(), `${gone}: ${await other.locator('.pn.item').innerText()}`);
+    if (process.env.SHOTS) await other.screenshot({ path: `${process.env.SHOTS}/history-deleted.png` });
+    // the views and the menus
+    await page.goto('/dashboard/history'); await ready(page); await rows.first().waitFor(); await page.getByRole('radio', { name: 'Changes' }).click(); await wait(300);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/history-changes.png` });
+    await page.getByRole('button', { name: 'Filter and sort' }).click(); await wait(300); if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/history-filter.png` });
+    await page.getByRole('menuitemradio', { name: 'Biggest improvement' }).click(); check('the biggest improvement comes first', await until(async () => (await page.locator('.pn.list h2').allInnerTexts()).join() === 'Biggest improvement'));
+    if (process.env.SHOTS) { await wait(300); await page.screenshot({ path: `${process.env.SHOTS}/history-jump.png` }); }
+    await rows.nth(2).click({ button: 'right' }); await page.getByRole('menuitem', { name: 'Save to Library' }).click(); await page.getByText('Saved to Library').waitFor(); check('a right-click saves to the Library', true);
+    await rows.nth(2).focus(); for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowDown');
+    check('the arrow keys keep the row in sight', await until(() => page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return document.activeElement.dataset.row && r.top > 100 && r.bottom < innerHeight && location.search.includes(document.activeElement.dataset.row); })));
+    // back online after a failure
+    d.cloud.failing = (r) => (/optimization_logs/.test(r.path) ? 500 : 0); await page.goto('/dashboard/history'); await page.getByText('Couldn’t load your history').waitFor(); await wait(400);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/history-failed.png` });
+    d.cloud.failing = () => 0; await page.getByRole('button', { name: 'Try again' }).click(); await rows.first().waitFor(); check('a failure is no empty history, and Try again works', true);
+    await page.keyboard.press('Control+\\'); await page.reload(); await page.getByRole('button', { name: 'Show sidebar' }).click(); check('a hidden sidebar can be brought back', await until(async () => (await page.locator('.main').boundingBox()).x > 200));
+    const real = (list) => list.filter((e) => !/500/.test(e)); check('no errors', !real(page.errors).length && !real(other.errors).length, [page.errors, other.errors]);
+    await page.end(); await other.end();
+    const phone = await d.open('user_1', { size: [390, 844], hasTouch: true, isMobile: true }); await phone.goto('/dashboard/history'); await phone.locator('.pn.list [data-row]').first().waitFor(); await wait(600);
+    check('on a phone the list is first', !(await phone.locator('.pn.item').isVisible()) && !(await phone.getByRole('button', { name: 'Delete' }).isVisible()));
+    await phone.locator('.pn.list [data-row]').first().tap(); await phone.locator('.pn.item .title').waitFor(); await wait(300);
+    check('and an upgrade takes its place', !(await phone.locator('.pn.list').isVisible())); check('its buttons stand above the navigation', await phone.evaluate(() => { const top = document.querySelector('.nav').getBoundingClientRect().top; return [...document.querySelectorAll('.foot button')].every((b) => b.getBoundingClientRect().bottom <= top); })); if (process.env.SHOTS) await phone.screenshot({ path: `${process.env.SHOTS}/history-phone-item.png` });
+    await phone.getByRole('button', { name: 'Back to the list' }).tap(); check('with a way back', await until(() => phone.locator('.pn.list').isVisible())); await phone.end();
+  },
+
   /** Search, with the keyboard only */
   async search(d) {
     await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); await sample(d.cloud);

@@ -91,7 +91,45 @@ a{color:inherit;text-decoration:none}
 .page{max-width:1104px;margin:0 auto;padding:64px 32px 40px}
 .page.slim{max-width:760px}
 .mid{min-height:100%;display:grid;place-content:center}
-.lr{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:8px 12px;border-radius:14px;transition:background .12s}
+.pn.item:focus{outline:0}
+.in{width:100%;max-width:720px;margin:0 auto}
+/* rows of a list. The link fills the row; what stands behind it has its own place */
+.lr{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:8px 12px;border-radius:14px;scroll-margin:104px 0 16px;transition:background .12s}
+.lr>a{flex:1;align-self:stretch;display:flex;align-items:center;gap:10px;min-width:0;margin:-8px -12px;padding:8px 12px}
+.lr>a:not(:last-child){margin-right:0;padding-right:0}
+.lr>a:focus-visible{outline:0}
+.lr:has(>a:focus-visible){outline:2px solid var(--ink);outline-offset:-2px}
+.lr .tx{min-width:0}
+.lr .tx b{font-size:14px;line-height:20px;font-weight:550}
+.lr .score b{font-size:14px}
+.lr+.lr::before{content:"";position:absolute;inset:0 12px auto;height:1px;background:var(--line);transition:opacity .12s}
+.lr.sel{background:rgb(var(--light)/.11)}
+.lr.sel::before,.lr.sel+.lr::before,.lr:hover::before,.lr:hover+.lr::before{opacity:0}
+.pn.list .day{margin:16px 12px 4px}
+.pn.list .why{margin:0 12px 6px}
+.pn.list .kept{margin:16px 0 0;text-align:center}
+.pn.list .chips{margin:4px 4px 0}
+.pn.list .tell{margin:4px 0 8px}
+.older{margin-top:12px}
+.lh{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:6px;padding:0 2px 6px;margin-bottom:2px}
+.lh .find{flex:1;background:var(--solid)}
+.lh .ib{background:var(--solid)}
+.ib.on{background:var(--picked);color:var(--on-light)}
+.find{height:36px;border-radius:18px;padding:0 6px 0 12px;gap:8px}
+.find input{min-width:0;height:36px;font-size:14px}
+
+/* the open item */
+.item .title{margin-top:12px}
+.item .gap{height:16px}
+.item .paper{margin-top:14px}
+.item .seg{max-width:380px}
+.seg button{min-height:32px}
+.foot{margin:auto -20px 0;padding:24px 20px 16px;justify-content:center;pointer-events:none}
+.foot>div{display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:720px}
+.foot button{flex:none;pointer-events:auto}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.none{margin:auto}
+.none .cta{display:inline-flex}
 
 /* sizes for a mouse */
 .cta,.ghost{min-height:40px;font-size:14px;border-radius:20px}
@@ -100,19 +138,19 @@ a{color:inherit;text-decoration:none}
 .menu button{min-height:36px;font-size:14px;padding:5px 12px;border-radius:13px}
 .toast{bottom:24px}
 
-@media(hover:hover){.side nav a:not([aria-current]):hover,.me:hover,.cred:hover{background:var(--hover)}.seek:hover{background:rgb(var(--light)/.12)}.ib:hover{background:rgb(var(--light)/.1);color:var(--ink)}}
-@media(pointer:coarse){&{--h:40px}.side nav a{height:44px}.menu button{min-height:44px}.sm{min-height:40px}}
+@media(hover:hover){.lr:not(.sel):hover{background:var(--hover)}.side nav a:not([aria-current]):hover,.me:hover,.cred:hover{background:var(--hover)}.seek:hover{background:rgb(var(--light)/.12)}.ib:hover{background:rgb(var(--light)/.1);color:var(--ink)}}
+@media(pointer:coarse){&{--h:40px}.find,.find input{height:40px}.seg button{min-height:40px}.side nav a{height:44px}.menu button{min-height:44px}.sm{min-height:40px}}
 
 /* too narrow for a third pane, though the browser has not measured yet */
 @container main (max-width:843px){.pn.insp{display:none}}
 /* list and item take turns */
-@container main (max-width:643px){.pn.list{flex:1}.split:not(.open)>.item,.split.open>.list{display:none}.split.open>.item{box-shadow:none}.view:has(.split.open) .turn{display:grid}.view:has(.split.open) .tt small{display:none}}
+@container main (max-width:643px){.pn.list{flex:1}.split:not(.open)>.item,.split.open>.list{display:none}.split.open>.item{box-shadow:none}.view:has(.split.open) .turn{display:grid}.view:has(.split.open) .tt small,.view:has(.split:not(.open)) [data-own]{display:none}.split:not(.open) .lr.sel{background:none}.split:not(.open) .lr.sel::before{opacity:1}}
 @media(max-width:767px){
-.pn.list{flex:1}.split:not(.open)>.item,.split.open>.list{display:none}.split.open>.item{box-shadow:none}.view:has(.split.open) .turn{display:grid}.view:has(.split.open) .tt small{display:none}
+.pn.list{flex:1}.split:not(.open)>.item,.split.open>.list{display:none}.split.open>.item{box-shadow:none}.view:has(.split.open) .turn{display:grid}.view:has(.split.open) .tt small,.view:has(.split:not(.open)) [data-own]{display:none}.split:not(.open) .lr.sel{background:none}.split:not(.open) .lr.sel::before{opacity:1}
 /* a phone is the side panel again */
 &{--h:40px}.frame,.frame.wide{grid-template-columns:minmax(0,1fr)}.side{display:none}
 .tool{padding:0 8px 0 16px}.view:has(.split.open) .tool{padding-left:8px}
-.pn{padding-left:16px;padding-right:16px;padding-bottom:100px}.pn.list{padding:60px 8px 100px}.pn.item{padding-bottom:0}.page{padding:64px 16px 100px}
+.pn{padding-left:16px;padding-right:16px;padding-bottom:100px}.pn.list{padding:60px 8px 100px}.pn.item{padding-bottom:0}.foot{margin:auto -16px 0;padding:24px 16px 86px}.page{padding:64px 16px 100px}
 .cta,.ghost{min-height:48px;font-size:15px;border-radius:24px}.sm{min-height:40px;padding:0 14px;border-radius:20px;font-size:14px}.menu button{min-height:44px;font-size:15px}
 .toast{bottom:84px}}
 @media(min-width:1500px){&{--list:360px;--insp:320px}}

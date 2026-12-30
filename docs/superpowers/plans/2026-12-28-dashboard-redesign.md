@@ -124,7 +124,7 @@ A trial on a copy, on 28 December, showed what this needs. The panel builds from
 - `useUndoDelete({ remove: (id: string) => Promise<boolean>, onFailed: (id: string) => void }): { hidden: Set<string>; del(id: string, name: string): void }`
 - `nextPage(client, userId, { query, site, sort, after }): Promise<{ rows, more: boolean }>`, 100 rows, continuing after the last row's `created_at` and `id`, so that new upgrades do not shift the pages.
 
-- [ ] **Step 1:** Write the tests:
+- [x] **Step 1:** Write the tests:
   - `mergeRows` keeps the order, puts new rows on top, and never shows a hidden one.
   - The skeleton appears only before the first answer. A live update never brings it back.
   - Delete hides the row; Undo within 6 seconds sends nothing; without Undo exactly one delete is sent, also when the user opens another page of the dashboard within the 6 seconds; a failed delete brings the row back and says so.
@@ -133,9 +133,9 @@ A trial on a copy, on 28 December, showed what this needs. The panel builds from
   - An empty history says "No upgrades yet"; a search without results says "No matches" and offers Clear.
   - Sorting by biggest improvement leaves out upgrades without a score, and says how many days it covers: it sorts the newest 1,000, because the database holds no column for the difference.
   - 250 upgrades with the same second in `created_at` are each listed once.
-- [ ] **Step 2:** Run. Expected: FAIL.
-- [ ] **Step 3:** Build it as in the prototype: search, site filter, two sorts, day groups, three views, Copy, Save to Library, Open in Studio, "…", right-click, arrow keys, Delete. More rows load on scroll; search and the site filter ask the server. The address keeps the item, `?id=`, and a day, `?day=2026-12-28`. "Clear all" keeps its question. Save to Library stores `type: "snippet"`, as today. Strategies `cot` and `fewshot` read "Chain of thought" and "Examples".
-- [ ] **Step 4:** Run. Expected: PASS. Commit `feat(dashboard): history as list and detail`.
+- [x] **Step 2:** Run. Expected: FAIL.
+- [x] **Step 3:** Build it as in the prototype: search, site filter, two sorts, day groups, three views, Copy, Save to Library, Open in Studio, "…", right-click, arrow keys, Delete. More rows load on scroll; search and the site filter ask the server. The address keeps the item, `?id=`, and a day, `?day=2026-12-28`. "Clear all" keeps its question. Save to Library stores `type: "snippet"`, as today. Strategies `cot` and `fewshot` read "Chain of thought" and "Examples".
+- [x] **Step 4:** Run. Expected: PASS. Commit `feat(dashboard): history as list and detail`.
 
 ### Task 5: Library and projects
 

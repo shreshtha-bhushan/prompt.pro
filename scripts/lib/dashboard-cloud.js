@@ -30,7 +30,8 @@ const MIGRATIONS = ['20260813_paywall_schema', '20260818120000_function_security
 
 async function openDb() {
   const { PGlite } = await import(require('url').pathToFileURL(path.join(ROOT, 'web/node_modules/@electric-sql/pglite/dist/index.js')).href);
-  const db = new PGlite();
+  // Times as Supabase writes them, with their microseconds. A Date would cut them off.
+  const db = new PGlite({ parsers: { 1184: (v) => `${v.replace(' ', 'T')}${/[+-]\d\d$/.test(v) ? ':00' : ''}` } });
   await db.exec(BASE);
   for (const name of MIGRATIONS) await db.exec(fs.readFileSync(path.join(ROOT, `supabase/migrations/${name}.sql`), 'utf8').replace(/\r\n/g, '\n'));
   await db.exec('grant all on all tables in schema public to service_role; grant execute on all functions in schema public to service_role;');
