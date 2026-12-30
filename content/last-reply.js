@@ -2,14 +2,25 @@
  * The last reply of a chat, or the text the user selected. Read only when someone asks: this file
  * listens to nothing, keeps nothing and changes nothing in the page.
  *
- * NOT YET PROVEN on the real sites. The table below is from general knowledge of the pages, not from
- * looking at them; compare each line in a real chat, and write the date here, before a release.
+ * LOOKED AT ON THE REAL SITES, 2026-12-30, structure only, no message sent. NOT READY FOR A RELEASE:
+ * the code below still has the names from before that look, and only Claude's are right.
  *
- *  Site     Turns                                Answer                        Still being written
- *  ChatGPT  [data-message-author-role]           .markdown                     the Stop button by the box
- *  Claude   user-message, [data-is-streaming]    .standard-markdown            data-is-streaming="true"
- *  Gemini   user-query, model-response           message-content               aria-busy="true"
- *  Grok     [id^="response-"], user: .items-end  .response-content-markdown    the Stop button by the box
+ *  Site     Turns, in the code below             On the real page
+ *  Claude   user-message, [data-is-streaming]    The same. Answer .standard-markdown, several in one reply. Read right.
+ *  ChatGPT  [data-message-author-role]           GONE, gives NO_REPLY. Now [data-user-message-bubble] and
+ *                                                [data-chatgpt-assistant-response], answer [data-response-body]
+ *  Gemini   user-query, model-response           GONE, gives NO_REPLY. Now [data-test-id="user-query"] and
+ *                                                [data-test-id="model-response"], answer [data-model-response-turn-id]
+ *  Grok     [id^="response-"], user: .items-end  NOT SEEN: not signed in there
+ *
+ *  Finished replies carry: Claude data-is-streaming="false"; ChatGPT data-talvt-turn-state="complete";
+ *  Gemini data-turn-status="settled". A reply being written was not seen on any site.
+ *  Sources are buttons on ChatGPT and Gemini, so they are left out. Claude's "thinking" rows are outside the answer.
+ *  No emoji and no ordinary ChatGPT code block was found in the chats opened.
+ *
+ *  Two more things to solve for ChatGPT:
+ *  - It takes far-away turns out of the page. Scrolled up, the last turn in the page is an OLD one.
+ *  - Its writing box ([data-testid="chatgpt-writing-block"]) is contenteditable, so NOT_CHAT drops its words.
  *
  * A page that does not fit gives NO_REPLY. The user can then select the text: a wrong reply is worse than none.
  */
