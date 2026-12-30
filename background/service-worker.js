@@ -1324,6 +1324,7 @@ const CONTEXT_ERRORS = {
   REFUSED: "PromptPro couldn't accept this. Shorten it and try again.",
   BUSY: 'Too many changes at once. Try again in a minute.',
   TOO_LATE: 'This is deleted already.',
+  RULES_EXIST: 'Rules were added on another device. Check them, then save yours again.',
   UNSAVED: "Some changes haven't reached your account yet."
 };
 
@@ -1527,7 +1528,8 @@ const saveBlockAction = (b) => ({
   title: String(b.title || '').trim().slice(0, 200) || 'Context',
   content: b.content,
   projectId: b.projectId ?? null,
-  source: b.source ?? null
+  source: b.source ?? null,
+  ...(b.kind ? { kind: b.kind } : {})
 });
 
 /** Sends the blocks that exist only on this device. False when one did not get through. */
@@ -1537,8 +1539,12 @@ async function uploadPending(userId) {
   for (const block of state.blocks.filter((b) => b.pending && isUuid(b.id))) {
     let sent = block;
     let result = await callContextApi(userId, saveBlockAction(sent));
+    if (result.code === 'RULES_EXIST') { // from another device: these go up as a normal note, so no words are lost
+      sent = { ...sent, kind: null };
+      result = await callContextApi(userId, saveBlockAction(sent));
+    }
     if (result.code === 'PROJECT_GONE') {
-      sent = { ...sent, projectId: null };
+      sent = { ...sent, projectId: null, kind: null };
       result = await callContextApi(userId, saveBlockAction(sent));
     }
     if (!result.data) {
@@ -1552,6 +1558,7 @@ async function uploadPending(userId) {
       delete mine.pending;
       if (mine.projectId && !sent.projectId) mine.active = false; // moved to General
       mine.projectId = sent.projectId ?? null;
+      mine.kind = sent.kind ?? null;
     });
   }
   return allSaved;
@@ -1651,17 +1658,21 @@ const ContextStore = {
     });
   },
 
-  async saveBlock({ id, title, content, projectId = null, source, active, forAccount }) {
+  /** `kind: 'rules'` marks the one note that holds a project's rules. It is given when the note is made. */
+  async saveBlock({ id, title, content, projectId = null, source, kind, active, forAccount }) {
     const text = String(content || '').trim();
     if (!text) return contextError('INVALID', 'Add some text first.');
     if (text.length > CONTEXT_MAX_CONTENT) return contextError('INVALID', 'Context can be up to 20,000 characters.');
+    if (kind && (kind !== 'rules' || !projectId)) return contextError('INVALID', 'Rules belong to a project. Choose one first.');
     return inContextQueue(async () => {
       await ensureNoOldBlocks();
       const { userId, state } = await withContext();
       // Checked here, in this save's own turn: the account may change while it waits in the queue.
       // null means "asked while signed out"; the panel leaves it out.
       if (forAccount !== undefined && forAccount !== userId) return contextError('ACCOUNT_CHANGED');
+      if (kind && !userId) return contextError('SIGNED_OUT');
       const old = id && state.blocks.find((b) => b.id === id || b.oldId === id);
+      const moved = !!old && (old.projectId ?? null) !== (projectId || null);
       const block = {
         id: old?.id || (isUuid(id) ? id : crypto.randomUUID()),
         title: String(title || '').trim().slice(0, 200) || 'Context',
@@ -1669,7 +1680,8 @@ const ContextStore = {
         // Signed out there are no projects
         projectId: userId ? projectId || null : null,
         createdAt: old?.createdAt || new Date().toISOString(),
-        source: old?.source ?? source ?? null // where it first came from
+        source: old?.source ?? source ?? null, // where it first came from
+        kind: moved ? null : old ? old.kind ?? null : kind ?? null // moved rules become a normal note, as in the account
       };
 
       const { data, code } = await callContextApi(userId, saveBlockAction(block));
@@ -1677,6 +1689,10 @@ const ContextStore = {
         block.pending = true;
         // The next refresh finds the server's copy of an old block by what it said before
         if (old && !isUuid(old.id)) block.savedAs = old.savedAs || { title: old.title, content: old.content };
+      }
+      else if (code === 'RULES_EXIST') {
+        this.refresh(userId); // shows the other device's rules
+        return contextError(code);
       }
       else if (!data) return contextError(code);
 

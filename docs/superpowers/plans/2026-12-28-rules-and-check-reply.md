@@ -167,7 +167,7 @@ bang    the same with exclamation mark(s) or point(s)
 
 **Interfaces:** `Block` gains `kind: 'rules' | null`. The `saveBlock` action takes `kind: 'rules'` or `null`, optional; `'rules'` needs a `projectId`. `ContextCode` gains `RULES_EXIST`. `kind` is written when a note is made, never by an edit, like `source`.
 
-- [ ] **Step 1:** Write the migration. It was tried on PGlite with the two project migrations on 28 December 2026.
+- [x] **Step 1:** Write the migration. It was tried on PGlite with the two project migrations on 28 December 2026.
 
 ```sql
 -- Marks the one note of a project that holds its rules. Additive only, so the live extension and dashboard keep working.
@@ -192,17 +192,17 @@ create trigger snippets_moved_rules
   execute function public.snippets_moved_rules();
 ```
 
-- [ ] **Step 2:** Load it in `context-db.ts` and write the tests. SQL, as a signed-in user:
+- [x] **Step 2:** Load it in `context-db.ts` and write the tests. SQL, as a signed-in user:
   - a second rules note in the same project is refused with `snippets_one_rules_note_idx`; one in another project, and one of another account, is fine.
   - `kind = 'rules'` without a project, on a saved prompt, or another word as `kind` is refused.
   - an edit of the text keeps `rules`. Moved to a project that has rules, moved to General, or turned into a prompt: it works, `kind` is null, the text is unchanged.
   - deleting the project deletes its rules.
 
   Store: `readContext` returns `kind`, null for older notes; a create with `rules` is stored; an edit that leaves `kind` out keeps it; a second create with another id gives `{ ok: false, code: 'RULES_EXIST' }`; the same create twice gives one row and `ok`; account B can't change A's rules. Schema: `rules` without `projectId` is refused; a message from an older extension, without `kind`, passes.
-- [ ] **Step 3:** In `web/`, run `npm test`. Expected: the new store and schema tests fail.
-- [ ] **Step 4:** Build it. In `toCode`, a `23505` that names `snippets_one_rules_note_idx` is `RULES_EXIST`, tested before `ID_TAKEN`.
-- [ ] **Step 5:** Run `npm test`, `npm run typecheck`, `npm run lint`. Expected: pass.
-- [ ] **Step 6:** Commit `feat(web): a project can have a rules note`. Do not run the migration on the live database.
+- [x] **Step 3:** In `web/`, run `npm test`. Expected: the new store and schema tests fail.
+- [x] **Step 4:** Build it. In `toCode`, a `23505` that names `snippets_one_rules_note_idx` is `RULES_EXIST`, tested before `ID_TAKEN`.
+- [x] **Step 5:** Run `npm test`, `npm run typecheck`, `npm run lint`. Expected: pass.
+- [x] **Step 6:** Commit `feat(web): a project can have a rules note`. Do not run the migration on the live database.
 
 ### Task 4: The extension keeps the mark
 
@@ -210,7 +210,7 @@ create trigger snippets_moved_rules
 
 **Interfaces:** Consumes Task 3's answers. `CONTEXT_SAVE_BLOCK` takes `kind?: 'rules'`. New code `RULES_EXIST`: "Rules were added on another device. Check them, then save yours again."
 
-- [ ] **Step 1:** Teach `fake-cloud.js` the server's `kind` rules from Task 3. Write the tests:
+- [x] **Step 1:** Teach `fake-cloud.js` the server's `kind` rules from Task 3. Write the tests:
   - a new rules note is stored and sent with `kind: 'rules'`, and is switched on.
   - an edit without `kind` keeps it, in storage and after a refresh.
   - `kind: 'rules'` without a project is refused with `INVALID` and sends nothing.
@@ -218,10 +218,10 @@ create trigger snippets_moved_rules
   - `RULES_EXIST`: nothing is added on the device, a refresh starts, and the other device's rules appear.
   - the session ended while rules were made: they wait, and go up after signing in. If the project has rules by then, they go up as a normal note called "Rules", and no text is lost. If the project is gone, they go to General without the mark, switched off.
   - account B signs in while A's rules wait: B never sees them and B's token never sends them.
-- [ ] **Step 2:** Run `node scripts/test-context-sync.js`. Expected: the new cases fail.
-- [ ] **Step 3:** Build it. In `saveBlock`: `kind: moved ? null : old ? old.kind ?? null : kind ?? null`, where `moved` means that an existing note gets another project.
-- [ ] **Step 4:** Run it, `test-context-picker.js`, `test-save-selection.js` and `test-extension-flows.js`. Expected: all pass.
-- [ ] **Step 5:** Commit `feat(worker): save and sync a project's rules`.
+- [x] **Step 2:** Run `node scripts/test-context-sync.js`. Expected: the new cases fail.
+- [x] **Step 3:** Build it. In `saveBlock`: `kind: moved ? null : old ? old.kind ?? null : kind ?? null`, where `moved` means that an existing note gets another project.
+- [x] **Step 4:** Run it, `test-context-picker.js`, `test-save-selection.js` and `test-extension-flows.js`. Expected: all pass.
+- [x] **Step 5:** Commit `feat(worker): save and sync a project's rules`.
 
 ### Task 5: The panel can ask for the reply
 
