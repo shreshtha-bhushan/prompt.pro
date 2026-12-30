@@ -155,8 +155,17 @@ const chats = {
     await p.page.evaluate(() => { const talk = document.querySelector('#talk'); talk.append(...[...talk.children].slice(-2).map((n) => n.cloneNode(true))); });
     await p.page.waitForTimeout(600); assert.strictEqual(await asked(), 0);
     const { text, ...rest } = await p.tell('PANEL_READ_REPLY');
-    assert.deepStrictEqual([lines(text), rest, await asked()], [REPLY, { ok: true, from: 'reply', url: p.url }, 1]);
+    assert.deepStrictEqual([lines(text), rest, await asked()], [REPLY, { ok: true, from: 'reply', url: p.url }, 2]);
     assert(!JSON.stringify(await p.states()).includes('free visit')); // the state of the page says nothing of it
+  }],
+  'the page looks finished, but the last word comes a moment later': [{}, async (p) => {
+    await p.page.evaluate(() => {
+      const { read } = PromptProReply; let first = true;
+      PromptProReply.read = (id) => { const reply = read(id); if (first) setTimeout(() => [...document.querySelectorAll('#talk p')].at(-1).prepend('Soon. '), 40); first = false; return reply; };
+    });
+    assert.deepStrictEqual(await p.tell('PANEL_READ_REPLY'), { ok: false, code: 'WRITING' });
+    const { ok, text } = await p.tell('PANEL_READ_REPLY');
+    assert.strictEqual(ok, true); assert.match(text, /Soon\. Book a free visit/);
   }],
   'selected text comes instead': [{}, async (p) => {
     await p.page.evaluate(() => getSelection().selectAllChildren([...document.querySelectorAll('#talk ul')].at(-1)));

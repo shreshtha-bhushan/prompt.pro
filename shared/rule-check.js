@@ -125,6 +125,14 @@
     return { spots, doubt: spots.length < all.length };
   }
 
+  /**
+   * Whether the text is in English. Most English text has some of these words. Words that are
+   * common in another language too are left out, such as “is” (Dutch), “to” (Polish) and “are” (Romanian).
+   * Rules are read in English, so in a reply in another language the words may be there as a translation.
+   */
+  const COMMON = /(?<![\p{L}\p{M}'-])(?:the|and|you|your|our|with|this|that|these|it|its|they|their|them|can|be|if|from|into|about|when|which|what|how|than|because|also|often|each|every|any)(?![\p{L}\p{M}'-])/giu;
+  const isEnglish = (text) => places(text, COMMON).length * 20 >= countWords(text);
+
   /** `5! = 120` and `foo(bar!)` */
   const isCode = (text, { from, to }) => (/\d$/.test(text.slice(from - 1, from)) && /^\s*[=+*×÷]/.test(text.slice(to, to + 9)))
     || (text[to] === ')' && /[\p{L}\p{N}_]\([^()\s]*$/u.test(text.slice(Math.max(0, from - 60), from)));
@@ -155,7 +163,7 @@
       const missing = looks.filter((l) => !l.spots.length && !l.doubt).map((l) => l.w);
       const there = looks.filter((l) => l.spots.length).length;
       const ok = r.any ? there > 0 : there === r.words.length;
-      if (!ok && (r.maybe || (r.any ? missing.length < r.words.length : !missing.length))) return person;
+      if (!ok && (r.maybe || !isEnglish(text) || (r.any ? missing.length < r.words.length : !missing.length))) return person;
       return { ok, spots: [], say: ok ? '' : `Missing: ${named(missing, r.any ? 'or' : 'and')}` };
     }
     let found;
