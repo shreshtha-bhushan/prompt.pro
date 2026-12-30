@@ -71,7 +71,7 @@ Visit the [**PromptPro Install Page**](https://promptpro.one) to get the latest 
 1. **Clone or Download:** Pull this repository to your local machine.
 2. **Open Extensions Page:** Open your browser and navigate to `chrome://extensions/`.
 3. **Toggle Developer Mode:** Turn on the "Developer mode" switch in the top right.
-4. **Build the extension:** Run `npm install` in the `panel/` folder once, then `node scripts/pack-extension.js` in the root folder. Do the second again after each change.
+4. **Build the extension:** Run `npm install` in the `panel/` folder once, then `node scripts/pack-extension.js` in the root folder. Do the second again after each change. The built folder leaves out `localhost`: to work against a server on your computer, load the root folder instead.
 5. **Load Unpacked:** Click "Load unpacked" and select the `build/extension` folder.
 6. **Pin PromptPro:** 📌 Pin the sparkle icon to your toolbar for immediate access to your history and preferences!
 

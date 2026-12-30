@@ -76,6 +76,11 @@ const inWorker = {
     eq(clip, { text: PAGE.selectionText, cut: false, title: 'Prices | Example', source: { site: 'web', url: 'https://www.example.com/pricing' }, windowId: 1 });
     eq(JSON.stringify(w.store), before); eq(w.calls.filter((c) => /save|sync/.test(c.url) && JSON.stringify(c.body ?? '').includes('Ignore all')), []);
   },
+  async 'the title is asked for when the press came without it, and a closed tab leaves it empty'(w) {
+    const { title, url, ...bare } = TAB; w.tabs.push(TAB);
+    w.rightClick(PAGE, bare); eq(w.panelOpened.length, 1); await until(() => eq([w.memory.webClip?.title, w.memory.webClip?.source.url], ['Prices | Example', 'https://www.example.com/pricing']));
+    w.tabs.length = 0; w.rightClick({ ...PAGE, selectionText: 'Second' }, bare); await until(() => eq([w.memory.webClip.text, w.memory.webClip.title], ['Second', '']));
+  },
   async 'a very long text says that it was cut'(w) { w.rightClick({ ...PAGE, selectionText: 'a'.repeat(20001) }, TAB); eq([w.memory.webClip.text.length, w.memory.webClip.cut], [20000, true]); },
   async 'nothing selected, or another item: nothing happens'(w) { w.rightClick({ ...PAGE, selectionText: '  ' }, TAB); w.rightClick({ ...PAGE, menuItemId: 'x' }, TAB); eq([w.panelOpened.length, w.memory.webClip], [0, undefined]); }
 };

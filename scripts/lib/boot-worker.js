@@ -102,6 +102,7 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, c
       onUpdated: event(tabUpdated),
       onRemoved: event(tabRemoved),
       create: ({ url, windowId, active }, cb) => { opened.push(url); const tab = { id: 1000 + opened.length, url }; onOpen({ ...tab, windowId, active }); cb?.(tab); return Promise.resolve(tab); },
+      get: (id) => { const tab = tabs.find((t) => t.id === id); return tab ? Promise.resolve(tab) : Promise.reject(new Error(`No tab with id: ${id}.`)); },
       query: (_q, cb) => { cb?.(tabs); return Promise.resolve(tabs); },
       update: (id, { url }) => { moved.push([id, url]); return Promise.resolve(); },
       remove: (id) => { closed.push(id); return Promise.resolve(); }
@@ -133,7 +134,7 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, c
     if (messageListeners[0]({ type, payload }, { id: 'ext', ...sender }, resolve) === false) setTimeout(() => resolve(undefined), 0);
   });
   return {
-    send, store, db, memory, session, menus, panelOpened, rightClick: (info, tab) => menuListeners.forEach((l) => l(info, tab)), calls, opened, moved, closed, events, local, panel, onStorage: (l) => storageListeners.push(l), wait, now,
+    send, tabs, store, db, memory, session, menus, panelOpened, rightClick: (info, tab) => menuListeners.forEach((l) => l(info, tab)), calls, opened, moved, closed, events, local, panel, onStorage: (l) => storageListeners.push(l), wait, now,
     stop: () => { stopped = true; storageListeners.length = 0; },
     install: (reason = 'install') => installed.forEach((l) => l({ reason })),
     tabShows: (id, url) => tabUpdated.forEach((l) => l(id, { status: 'complete' }, { id, url })), tabCloses: (id) => tabRemoved.forEach((l) => l(id, {})),

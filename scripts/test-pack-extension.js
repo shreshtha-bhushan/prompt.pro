@@ -21,6 +21,20 @@ const tests = {
     for (const f of ['background/service-worker.js', 'background/upgrades.js', 'content/panel-bridge.js', 'panel/dist/index.html', 'panel/dist/licenses.txt', 'panel/dist/star.png', 'assets/icons/icon128.png']) assert(all.includes(f), f);
     assert.deepStrictEqual(all.filter((f) => /node_modules|\.map$|\.tsx?$|\.test\.|popup|^assets\/(?!icons)|\.env/.test(f)), []);
   },
+  'asks for no permission to read the address of every tab'() {
+    const out = path.join(temp, 'tabs');
+    pack({ from: root, to: out });
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8')).permissions, ['storage', 'activeTab', 'cookies', 'sidePanel', 'contextMenus']);
+  },
+  'ships no address on the computer of whoever installs it, and leaves the one in the repository alone'() {
+    const source = fs.readFileSync(path.join(root, 'manifest.json'), 'utf8');
+    const out = path.join(temp, 'local');
+    pack({ from: root, to: out });
+    assert(!/localhost|127\.0\.0\.1/.test(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8')));
+    assert(JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8')).content_scripts.some((c) => c.matches.includes('https://app.promptpro.one/*')));
+    assert(source.includes('http://localhost/*'));
+    assert.strictEqual(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'), source);
+  },
   'fails when a file that the manifest names is missing'() {
     const from = copyOf(); fs.rmSync(path.join(from, 'content/panel-bridge.js'));
     assert.throws(() => pack({ from, to: path.join(temp, 'a') }), /content\/panel-bridge\.js/);

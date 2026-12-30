@@ -54,9 +54,9 @@ The extension runs only on ChatGPT, Claude, Gemini, Grok and PromptPro's own sit
 
 | Permission | Why the extension needs it |
 |---|---|
-| Access to ChatGPT, Claude, Gemini and Grok | To read and write the message box, and to read a reply when you ask for it |
+| Access to ChatGPT, Claude, Gemini and Grok | To see that such a chat is open, to read and write the message box, and to read a reply when you ask for it |
 | Access to PromptPro's own site, and cookies | To use the sign-in you already have there |
-| Tabs and the active tab | To see whether the open tab is a supported chat, and to open a new chat when you continue in another AI |
+| The active tab | To take the title of a page when you save selected text from it |
 | Storage | To keep your settings, projects, notes and history on your device |
 | Side panel | To show PromptPro beside the page |
 | Context menu | To add **Save to PromptPro** to the right-click menu |
