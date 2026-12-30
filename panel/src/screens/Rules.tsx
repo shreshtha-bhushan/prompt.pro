@@ -7,6 +7,7 @@ import { Icon } from '../ui/icons';
 import { Page, usePage, useSheet } from '../ui/surfaces';
 import { Switch } from '../ui/Switch';
 import { Empty, LimitSheet } from './parts';
+import { CheckButton } from './CheckSheet';
 import { RuleSheet } from './RuleSheet';
 
 /** The project's rules, above its notes */
@@ -46,7 +47,7 @@ export function Rules() {
     ? sheet.open(`All ${limitOf(plan.limits, 'contextBlocks')} notes are used`, <LimitSheet kind="contextBlocks" />)
     : sheet.open('New rule', <RuleSheet />));
   return (
-    <Page title="Rules" actions={<button type="button" className="rd bare" aria-label="New rule" onClick={add}><Icon name="plus" /></button>}>
+    <Page title="Rules" foot={here && rules.length > 0 && <CheckButton />} actions={<button type="button" className="rd bare" aria-label="New rule" onClick={add}><Icon name="plus" /></button>}>
       <h1 className="title">{made.current?.name}</h1>
       <p className="meta">Added first with this project’s notes.</p>
       {!here ? null : !rules.length ? (

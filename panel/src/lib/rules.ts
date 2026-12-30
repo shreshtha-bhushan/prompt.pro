@@ -75,3 +75,22 @@ export function useRules() {
     }
   };
 }
+
+const NEAR = 22;
+const LONGEST_WORD = 30;
+
+/** A found word with the words beside it, cut at spaces */
+export function around(text: string, { from, to }: { from: number; to: number }) {
+  const flat = (part: string) => part.replace(/\s+/g, ' ');
+  // Where a word is very long, or the language has no spaces, it is cut inside the word
+  const back = text.slice(Math.max(0, from - NEAR - LONGEST_WORD), from);
+  const start = from <= NEAR ? 0 : from - back.length + Math.max(0, back.slice(0, -NEAR).search(/\s\S*$/) + 1);
+  const ahead = text.slice(to + NEAR, to + NEAR + LONGEST_WORD);
+  const space = ahead.search(/\s/);
+  const end = to + NEAR >= text.length ? text.length : to + NEAR + (space < 0 ? ahead.length : space);
+  return {
+    before: (start > 0 ? '… ' : '') + flat(text.slice(start, from)).replace(/^[\uDC00-\uDFFF]/, ''),
+    found: flat(text.slice(from, to)),
+    after: flat(text.slice(to, end)).replace(/[\uD800-\uDBFF]$/, '') + (end < text.length ? ' …' : '')
+  };
+}

@@ -27,7 +27,7 @@ export async function writeToChat({ tabId, url, text, expected }: { tabId: numbe
 }
 
 /** The address without what comes after ? and #, as the page says it */
-const bare = (url: string | undefined) => { try { const { origin, pathname } = new URL(url ?? ''); return origin + pathname; } catch { return ''; } };
+export const bare = (url: string | undefined) => { try { const { origin, pathname } = new URL(url ?? ''); return origin + pathname; } catch { return ''; } };
 const REFUSED = "Couldn't change the message. Copy the text instead.";
 
 interface Put { place: Place; text: string; expected: string; why: string; label: string; title?: string }
@@ -64,9 +64,26 @@ export function useWrite() {
       void put({ place, text: previous, expected: written, why: 'Undo would remove what you wrote since.', label: 'Undo anyway' }, () => {});
     };
 
+    /** Puts a text above what the user has written. Words that came in the last moment stay too. */
+    async function addAbove({ place, text, expected }: Pick<Put, 'place' | 'text' | 'expected'>, done: (written: Written) => void): Promise<void> {
+      const whole = (words: string) => (words.trim() ? `${text}\n\n${words}` : text);
+      for (let tries = 0, words = expected; tries < 3; tries++) {
+        if (now.current.tabId !== place.tabId || bare(now.current.url) !== place.url) return elsewhere(place, text);
+        const answer = await writeToChat({ ...place, text: whole(words), expected: words });
+        if (answer.ok) return done(answer);
+        if (answer.code === 'MOVED') return elsewhere(place, text);
+        if (answer.code === 'NO_BOX') return toast('There is no message box on this page.', undefined, 'bad');
+        // Stop if it is in the box after all: it must not come twice
+        if (answer.code !== 'CHANGED' || answer.now === undefined || answer.now.includes(text)) break;
+        words = answer.now;
+      }
+      toast(REFUSED, undefined, 'bad');
+    }
+
     return {
       put,
       undo,
+      addAbove,
       /** Puts a text in the open chat. When there is a message, the user is asked first. `done` gets the Undo. */
       async insert(text: string, done: (undo: () => void, site: string) => void | Promise<void>) {
         const { tabId, site, send } = now.current;

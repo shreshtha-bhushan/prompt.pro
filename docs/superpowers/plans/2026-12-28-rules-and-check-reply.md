@@ -276,7 +276,7 @@ type Saved = { ok: true } | { ok: false; code: string; message: string };
 
 **Interfaces:** Consumes `useRules`, `PromptProRules.check`, `PANEL_READ_REPLY`, `writeToChat` and `PANEL_READ`. Produces `fixRequest(broken: string[], selection: string | null): string`.
 
-- [ ] **Step 1:** Write the tests.
+- [x] **Step 1:** Write the tests.
 
 | Case | Expected |
 |---|---|
@@ -296,10 +296,10 @@ type Saved = { ok: true } | { ok: false; code: string; message: string };
   - Another chat is open in the tab by then: "ChatGPT isn't open here", with Copy the text, as for Replace.
   - The tab, project or account changes while the drawer is open: it closes. A late answer from the first tab shows nothing.
   - The reply is in no storage key and no message to the worker. The one event is `rules_checked` with `{ site, from, rules, broken, unchecked }`, all counts except `site` and `from`. With analytics off, nothing.
-- [ ] **Step 2:** Run `npm test`. Expected: FAIL.
-- [ ] **Step 3:** Build it from the prototype. Words around a mark are cut at spaces.
-- [ ] **Step 4:** Run `npm test` and `npm run typecheck`. Expected: pass.
-- [ ] **Step 5:** Commit `feat(panel): check the last reply against the rules`.
+- [x] **Step 2:** Run `npm test`. Expected: FAIL.
+- [x] **Step 3:** Build it from the prototype. Words around a mark are cut at spaces.
+- [x] **Step 4:** Run `npm test` and `npm run typecheck`. Expected: pass.
+- [x] **Step 5:** Commit `feat(panel): check the last reply against the rules`.
 
 ### Task 8: Copy a note to another project
 
