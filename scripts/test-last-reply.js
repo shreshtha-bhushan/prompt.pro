@@ -65,6 +65,12 @@ const everywhere = {
     assert.deepStrictEqual(await read(p, site), NONE);
     assert.deepStrictEqual(await p.page.evaluate(() => PromptProReply.read('other')), NONE);
   },
+  'a chat that the page keeps hidden is not read, wherever it stands': async (p, site) => {
+    for (const where of ['beforebegin', 'afterend']) await p.page.evaluate(hiddenChat, where);
+    assert.deepStrictEqual(lines((await read(p, site)).text), REPLY);
+    await p.page.evaluate(() => document.querySelector('#talk').replaceChildren());
+    assert.deepStrictEqual(await read(p, site), { ok: false, code: 'NO_REPLY' });
+  },
   'nothing in the page changes': async (p, site) => {
     const before = await p.page.evaluate(() => document.querySelector('#talk').innerHTML);
     await read(p, site); await select(p, '#talk p:last-of-type'); await read(p, site);
@@ -72,6 +78,13 @@ const everywhere = {
   }
 };
 
+/** After a change of chat, ChatGPT keeps the chat before it in the page, not displayed */
+const hiddenChat = (where) => {
+  const talk = document.querySelector('#talk'); const old = document.createElement('div'); old.style.display = 'none';
+  old.append(...talk.cloneNode(true).childNodes);
+  old.querySelectorAll('p').forEach((e) => { e.textContent = 'Words of another chat.'; });
+  talk.insertAdjacentElement(where, old);
+};
 const noMarker = async (p, site) => {
   await p.page.evaluate(() => document.querySelectorAll('#talk *').forEach((e) => { delete e.dataset.talvtTurnState; delete e.dataset.turnStatus; }));
   assert.deepStrictEqual(await read(p, site), { ok: false, code: 'NO_REPLY' });
@@ -89,9 +102,21 @@ const alone = {
       await select(p, '#talk p:last-of-type');
       assert.strictEqual((await read(p, site)).text, 'The first answer is about something else.');
     },
+    'a hidden chat that was scrolled up does not count': async (p, site) => {
+      await p.page.evaluate(hiddenChat, 'beforebegin');
+      await p.page.evaluate(() => document.querySelector('#talk').previousElementSibling.setAttribute('data-virtualized-turns-below', 'true'));
+      assert.deepStrictEqual(lines((await read(p, site)).text), REPLY);
+    },
     'the words of a writing box belong to the reply, its buttons do not': async (p, site) => {
       await addBox(p);
       assert.deepStrictEqual(lines((await read(p, site)).text), [...REPLY, 'Dear customer, your kitchen is ready.', 'Bring the plan']);
+    },
+    'a writing box that the page has not filled yet is not judged': async (p, site) => {
+      await addBox(p);
+      for (const change of [(e) => e.replaceChildren(), (e) => e.remove()]) {
+        await p.page.$eval('[data-testid="chatgpt-writing-block"] [contenteditable]', change);
+        assert.deepStrictEqual(await read(p, site), { ok: false, code: 'WRITING' });
+      }
     },
     'text selected in a writing box is checked, but gets no Save bar': async (p, site) => {
       await addBox(p);

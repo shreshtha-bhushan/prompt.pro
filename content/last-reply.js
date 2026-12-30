@@ -13,10 +13,10 @@
  *           [data-test-id="model-response"]
  *  Grok     [id^="response-"], user: .items-end     .response-content-markdown    no Stop button by the box
  *
- *  Claude and Gemini: run on a real reply, every word right. ChatGPT: the names and marks were seen on the real
- *  page, but this code has not run there yet (the tab froze). Try it there before a release.
+ *  ChatGPT, Claude and Gemini: run on a real reply, every word right.
  *  Not seen on any site: a reply being written, and an emoji. Not seen on ChatGPT: an ordinary block of code.
  *  ChatGPT takes far-away turns out of the page. Scrolled up, the last turn there is an old one: NOT_AT_END.
+ *  While it draws a reply, ChatGPT may show its raw text for some seconds, with signs such as ** and :::
  *
  * A page that does not fit gives NO_REPLY. The user can then select the text: a wrong reply is worse than none.
  */
@@ -31,7 +31,10 @@
     chatgpt: {
       // Without the mark of its state, we can't tell a finished reply from half a one
       user: '[data-conversation-role="user"]', reply: '[data-talvt-turn-state] [data-chatgpt-assistant-response]', answer: '[data-response-body]',
-      writing: (last) => last?.closest('[data-talvt-turn-state]:not([data-talvt-turn-state="complete"])'),
+      // A box gets its words a moment after the rest of the reply
+      writing: (last) => last?.closest('[data-talvt-turn-state]:not([data-talvt-turn-state="complete"])')
+        || [...(last?.querySelectorAll('[data-testid="chatgpt-writing-block"]') ?? [])]
+          .some((box) => !box.querySelector('[contenteditable]')?.textContent.trim()),
       hidden: '[data-virtualized-turns-below]'
     },
     claude: {
@@ -110,6 +113,9 @@
     return { text, range: range.cloneRange() };
   }
 
+  /** ChatGPT keeps the chat you came from in the page, not displayed: its turns are not of this chat */
+  const shown = (selector) => [...document.querySelectorAll(selector)].filter((el) => el.checkVisibility());
+
   function read(siteId) {
     const chosen = chatRange(NOT_REPLY);
     const selected = chosen && wordsOf(elementOf(chosen.range.commonAncestorContainer), chosen.range);
@@ -118,8 +124,8 @@
     const none = { ok: false, code: 'NO_REPLY' };
     const site = Object.hasOwn(SITES, siteId) && SITES[siteId];
     if (!site) return none;
-    if (site.hidden && document.querySelector(site.hidden)) return { ok: false, code: 'NOT_AT_END' };
-    const turns = [...document.querySelectorAll(`${site.user}, ${site.reply}`)];
+    if (site.hidden && shown(site.hidden).length) return { ok: false, code: 'NOT_AT_END' };
+    const turns = shown(`${site.user}, ${site.reply}`);
     const last = turns.at(-1);
     if (site.writing(last)) return { ok: false, code: 'WRITING' };
     // Without the user's own message we can't tell whose words these are
