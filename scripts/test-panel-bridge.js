@@ -157,7 +157,10 @@ const chats = {
   'no reply, or half a one, says so': [{}, async (p, site) => {
     await p.page.evaluate(WRITING[site]);
     assert.deepStrictEqual(await p.tell('PANEL_READ_REPLY'), { ok: false, code: 'WRITING' });
-    await p.page.evaluate(() => document.querySelectorAll('[data-testid="stop-button"], [aria-label^="Stop"]').forEach((b) => b.remove()));
+    await p.page.evaluate(() => {
+      document.querySelectorAll('[aria-label^="Stop"]').forEach((b) => b.remove());
+      document.querySelectorAll('[data-talvt-turn-state]').forEach((t) => { t.dataset.talvtTurnState = 'complete'; });
+    });
     await p.page.evaluate(unanswered);
     assert.deepStrictEqual(await p.tell('PANEL_READ_REPLY'), { ok: false, code: 'NO_REPLY' });
   }],

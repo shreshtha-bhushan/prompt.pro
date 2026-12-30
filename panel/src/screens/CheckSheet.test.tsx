@@ -104,7 +104,8 @@ describe('What the check says', () => {
 describe('When there is nothing to check', () => {
   it.each([
     ['NO_REPLY', 'No reply found', 'Select the text you want to check, then press Check again.'],
-    ['WRITING', "The reply isn't finished", 'Wait until it is done, then check again.']
+    ['WRITING', "The reply isn't finished", 'Wait until it is done, then check again.'],
+    ['NOT_AT_END', 'The last reply is further down', 'Scroll to the end of the chat, then check again.']
   ])('%s says so, and Check again tries again', async (code, title, text) => {
     const { c, user, check } = await open(FIVE, { answer: { ok: false, code } });
     await check();

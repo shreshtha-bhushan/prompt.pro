@@ -59,7 +59,7 @@ const everywhere = {
   },
   'an empty chat and a page we do not know are NO_REPLY': async (p, site) => {
     const NONE = { ok: false, code: 'NO_REPLY' };
-    await p.page.evaluate(() => { const talk = document.querySelector('#talk'); talk.innerHTML = talk.innerHTML.replace(/(user-message|user-query|message-author-role="user|items-end|id="response)/g, 'x$1'); });
+    await p.page.evaluate(() => { const talk = document.querySelector('#talk'); talk.innerHTML = talk.innerHTML.replace(/(user-message|user-query|conversation-role="user|items-end|id="response)/g, 'x$1'); });
     assert.deepStrictEqual(await read(p, site), NONE);
     await p.page.evaluate(() => document.querySelector('#talk').replaceChildren());
     assert.deepStrictEqual(await read(p, site), NONE);
@@ -72,13 +72,44 @@ const everywhere = {
   }
 };
 
+const noMarker = async (p, site) => {
+  await p.page.evaluate(() => document.querySelectorAll('#talk *').forEach((e) => { delete e.dataset.talvtTurnState; delete e.dataset.turnStatus; }));
+  assert.deepStrictEqual(await read(p, site), { ok: false, code: 'NO_REPLY' });
+};
+const BOX = '<div data-testid="chatgpt-writing-block"><header><button aria-label="Save as Page"><span>Untitled</span></button></header><div contenteditable="true" role="textbox"><p>Dear customer, your kitchen is ready.</p><ul><li><p>Bring the plan</p></li></ul></div></div>';
+const addBox = (p) => p.page.evaluate((html) => { [...document.querySelectorAll('[data-dil-response]')].at(-1).insertAdjacentHTML('beforeend', html); }, BOX);
+
+/** What only one site does */
+const alone = {
+  ChatGPT: {
+    'a page that does not say whether the reply is finished is NO_REPLY': noMarker,
+    'scrolled up, with the last turn out of the page, the reply before it is not taken for the last': async (p, site) => {
+      await p.page.evaluate(() => { document.querySelector('#talk').lastElementChild.remove(); document.querySelector('[data-list]').setAttribute('data-virtualized-turns-below', ''); });
+      assert.deepStrictEqual(await read(p, site), { ok: false, code: 'NOT_AT_END' });
+      await select(p, '#talk p:last-of-type');
+      assert.strictEqual((await read(p, site)).text, 'The first answer is about something else.');
+    },
+    'the words of a writing box belong to the reply, its buttons do not': async (p, site) => {
+      await addBox(p);
+      assert.deepStrictEqual(lines((await read(p, site)).text), [...REPLY, 'Dear customer, your kitchen is ready.', 'Bring the plan']);
+    },
+    'text selected in a writing box is checked, but gets no Save bar': async (p, site) => {
+      await addBox(p);
+      await select(p, '[data-testid="chatgpt-writing-block"] [contenteditable] > p');
+      assert.deepStrictEqual(await read(p, site), { ok: true, text: 'Dear customer, your kitchen is ready.', from: 'selection' });
+      assert.strictEqual(await p.page.evaluate(() => PromptProReply.chatRange()), null);
+    }
+  },
+  Gemini: { 'a page that does not say whether the reply is finished is NO_REPLY': noMarker }
+};
+
 (async () => {
   const source = require('fs').readFileSync(require('path').join(__dirname, '../content/last-reply.js'), 'utf8');
   const browser = await launch();
   const only = process.argv[2]; let passed = 0; let failed = 0;
   const say = (name, error) => { if (error) { failed++; console.log(`FAIL ${name}\n     ${error.message.split('\n').slice(0, 20).join('\n     ')}`); } else { passed++; console.log(`ok   ${name}`); } };
   try { assert.doesNotMatch(source, /addEventListener|Observer|setInterval|setTimeout|chrome\.|fetch/); say('it only looks when it is asked'); } catch (e) { say('it only looks when it is asked', e); }
-  const jobs = SITES.flatMap((site) => Object.entries(everywhere).map(([name, run]) => [`${site}: ${name}`, site, run])).filter(([name]) => !only || name.includes(only));
+  const jobs = SITES.flatMap((site) => Object.entries({ ...everywhere, ...alone[site] }).map(([name, run]) => [`${site}: ${name}`, site, run])).filter(([name]) => !only || name.includes(only));
   const work = async () => {
     for (let job; (job = jobs.shift());) {
       const [name, site, run] = job; let p;

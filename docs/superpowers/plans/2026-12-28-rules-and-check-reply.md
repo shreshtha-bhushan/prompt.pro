@@ -78,7 +78,7 @@ globalThis.PromptProReply = {
 ```
 
 - [ ] **Step 1: with the user, in their own Chrome.** On each site open an existing chat that has a list, a code block and an emoji in the last reply. Look at the page's structure only. For the last reply, write down: the element that holds the answer without its buttons, sources and "thinking" part; what shows that it is still being written; whether an emoji is a character or an image. Send no message without the user's yes. Record it as a table at the top of `last-reply.js`, with the date.
-  - 2026-12-30: looked at ChatGPT, Claude and Gemini; the table is written. Only Claude matches the code. Still open: Grok (not signed in), a reply while it is being written, an emoji, and a ChatGPT code block.
+  - 2026-12-30: looked at ChatGPT, Claude and Gemini; the table is written. ChatGPT and Gemini had changed; the reader, its samples and tests were fixed the same day, with a new answer `NOT_AT_END` when ChatGPT has taken the last turn out of the page. Still open: the fixed reader on a real ChatGPT chat (the tab froze), Grok (not signed in), a reply while it is being written, an emoji, and a ChatGPT code block.
 - [x] **Step 2:** Make the four fixtures from that structure, with invented text. No real chat goes into the repository.
 - [x] **Step 3:** Write `test-last-reply.js`. On every site:
   - two replies: `read` gives the text of the last one, with its line breaks. Buttons ("Copy code"), sources and the thinking part are not in it.

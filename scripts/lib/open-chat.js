@@ -12,12 +12,15 @@ const lines = (text) => text.split(/\n+/).map((l) => l.trim()).filter(Boolean);
 
 /** Makes the page look as if the last reply is still being written */
 const WRITING = {
-  ChatGPT: () => document.querySelector('#c').insertAdjacentHTML('beforeend', '<button type="button" data-testid="stop-button" aria-label="Stop streaming"></button>'),
+  ChatGPT: () => { [...document.querySelectorAll('[data-talvt-turn-state]')].at(-1).dataset.talvtTurnState = 'streaming'; },
   Claude: () => { [...document.querySelectorAll('[data-is-streaming]')].at(-1).dataset.isStreaming = 'true'; },
-  Gemini: () => { [...document.querySelectorAll('message-content')].at(-1).setAttribute('aria-busy', 'true'); },
+  Gemini: () => { [...document.querySelectorAll('[data-turn-status]')].at(-1).dataset.turnStatus = 'streaming'; },
   Grok: () => document.querySelector('#c').insertAdjacentHTML('beforeend', '<button type="button" aria-label="Stop model response"></button>')
 };
 /** Takes the last reply away: the user's message has no answer yet */
-const unanswered = () => { document.querySelector('#talk').lastElementChild.remove(); };
+const unanswered = () => {
+  const talk = document.querySelector('#talk'); const turn = talk.lastElementChild; // on ChatGPT the message and its answer
+  (turn.querySelector('[data-chatgpt-assistant-response]') || turn).remove();
+};
 
 module.exports = { SITES, withChat, REPLY, lines, WRITING, unanswered };

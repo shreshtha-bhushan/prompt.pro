@@ -29,7 +29,8 @@ function titleOf(results: Result[]) {
 
 const PROBLEMS: Record<string, [title: string, text: string]> = {
   NO_REPLY: ['No reply found', 'Select the text you want to check, then press Check again.'],
-  WRITING: ["The reply isn't finished", 'Wait until it is done, then check again.']
+  WRITING: ["The reply isn't finished", 'Wait until it is done, then check again.'],
+  NOT_AT_END: ['The last reply is further down', 'Scroll to the end of the chat, then check again.']
 };
 
 /** Reads the reply when the button is pressed, and never before. It stays in this panel. */

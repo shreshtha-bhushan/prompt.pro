@@ -2,25 +2,21 @@
  * The last reply of a chat, or the text the user selected. Read only when someone asks: this file
  * listens to nothing, keeps nothing and changes nothing in the page.
  *
- * LOOKED AT ON THE REAL SITES, 2026-12-30, structure only, no message sent. NOT READY FOR A RELEASE:
- * the code below still has the names from before that look, and only Claude's are right.
+ * Compared with the real pages on 2026-12-30, except Grok: nobody was signed in there, so its line is a guess.
+ * Compare all of them again before a release: ChatGPT and Gemini had both changed.
  *
- *  Site     Turns, in the code below             On the real page
- *  Claude   user-message, [data-is-streaming]    The same. Answer .standard-markdown, several in one reply. Read right.
- *  ChatGPT  [data-message-author-role]           GONE, gives NO_REPLY. Now [data-user-message-bubble] and
- *                                                [data-chatgpt-assistant-response], answer [data-response-body]
- *  Gemini   user-query, model-response           GONE, gives NO_REPLY. Now [data-test-id="user-query"] and
- *                                                [data-test-id="model-response"], answer [data-model-response-turn-id]
- *  Grok     [id^="response-"], user: .items-end  NOT SEEN: not signed in there
+ *  Site     Turns                                   Answer                        Finished
+ *  ChatGPT  [data-conversation-role="user"],        [data-response-body]          data-talvt-turn-state="complete"
+ *           [data-chatgpt-assistant-response]
+ *  Claude   user-message, [data-is-streaming]       .standard-markdown, several   data-is-streaming="false"
+ *  Gemini   [data-test-id="user-query"],            [data-model-response-turn-id] data-turn-status="settled"
+ *           [data-test-id="model-response"]
+ *  Grok     [id^="response-"], user: .items-end     .response-content-markdown    no Stop button by the box
  *
- *  Finished replies carry: Claude data-is-streaming="false"; ChatGPT data-talvt-turn-state="complete";
- *  Gemini data-turn-status="settled". A reply being written was not seen on any site.
- *  Sources are buttons on ChatGPT and Gemini, so they are left out. Claude's "thinking" rows are outside the answer.
- *  No emoji and no ordinary ChatGPT code block was found in the chats opened.
- *
- *  Two more things to solve for ChatGPT:
- *  - It takes far-away turns out of the page. Scrolled up, the last turn in the page is an OLD one.
- *  - Its writing box ([data-testid="chatgpt-writing-block"]) is contenteditable, so NOT_CHAT drops its words.
+ *  Claude and Gemini: run on a real reply, every word right. ChatGPT: the names and marks were seen on the real
+ *  page, but this code has not run there yet (the tab froze). Try it there before a release.
+ *  Not seen on any site: a reply being written, and an emoji. Not seen on ChatGPT: an ordinary block of code.
+ *  ChatGPT takes far-away turns out of the page. Scrolled up, the last turn there is an old one: NOT_AT_END.
  *
  * A page that does not fit gives NO_REPLY. The user can then select the text: a wrong reply is worse than none.
  */
@@ -28,32 +24,36 @@
   const MIN_SELECTION = 10;
   /** Text the user is writing, and our own panels. Replies may hold checkboxes, in a list of tasks. */
   const NOT_CHAT = 'textarea, input:not([type="checkbox"]), [contenteditable]:not([contenteditable="false"]), #promptpro-host, .promptpro-container';
+  /** ChatGPT puts a letter or a document in a box that can be edited. For a check, it is part of the reply. */
+  const NOT_REPLY = NOT_CHAT.replace(':not([contenteditable="false"])', '$&:not([data-testid="chatgpt-writing-block"] *)');
 
   const SITES = {
     chatgpt: {
-      user: '[data-message-author-role="user"]', reply: '[data-message-author-role="assistant"]', answer: '.markdown',
-      writing: () => document.querySelector('button[data-testid="stop-button"]')
+      // Without the mark of its state, we can't tell a finished reply from half a one
+      user: '[data-conversation-role="user"]', reply: '[data-talvt-turn-state] [data-chatgpt-assistant-response]', answer: '[data-response-body]',
+      writing: (last) => last?.closest('[data-talvt-turn-state]:not([data-talvt-turn-state="complete"])'),
+      hidden: '[data-virtualized-turns-below]'
     },
     claude: {
       user: '[data-testid="user-message"]', reply: '[data-is-streaming]', answer: '.standard-markdown',
       writing: (last) => last?.matches('[data-is-streaming="true"]')
     },
     gemini: {
-      user: 'user-query', reply: 'model-response', answer: 'message-content',
-      writing: (last) => last?.querySelector('message-content[aria-busy="true"]')
+      user: '[data-test-id="user-query"]', reply: '[data-test-id="model-response"][data-turn-status]', answer: '[data-model-response-turn-id]',
+      writing: (last) => last?.matches('[data-turn-status]:not([data-turn-status="settled"])')
     },
     grok: {
       user: '[id^="response-"].items-end', reply: '[id^="response-"].items-start', answer: '.response-content-markdown',
       writing: () => document.querySelector('form button[aria-label^="Stop"]')
     }
   };
-  const THINKING = 'model-thoughts, .thinking-container';
+  const THINKING = '.thinking-container';
 
   /** Not words of the answer: what can be pressed, sources, and text for screen readers only */
   const SKIP = `button, [role="button"], svg, script, style, noscript, .sr-only, .visually-hidden, .cdk-visually-hidden, .katex-mathml,
-    source-footnote, sources-carousel-inline, [data-testid="webpage-citation-pill"], ${THINKING}, ${NOT_CHAT}`;
+    [data-conversation-role], ${THINKING}, ${NOT_REPLY}`;
   /** A block of code has a line above it with its language */
-  const CODE = 'pre, code-block, [data-testid="code-block"], [role="group"]';
+  const CODE = 'pre, [data-testid="code-block"], [role="group"]';
 
   /** The words of an element as they are on the screen, line by line. With a range, only those inside it. */
   function wordsOf(root, range) {
@@ -99,25 +99,26 @@
   const elementOf = (node) => (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement);
 
   /** The selected chat text, or null when it is short, being written, or ours. */
-  function chatRange() {
+  function chatRange(notChat = NOT_CHAT) {
     const selection = window.getSelection();
     if (!selection?.rangeCount || selection.isCollapsed) return null;
     const range = selection.getRangeAt(0);
     const text = selection.toString().trim();
     if (range.collapsed || text.length < MIN_SELECTION) return null;
     const el = elementOf(range.commonAncestorContainer);
-    if (!el || el.closest(NOT_CHAT) || [...el.querySelectorAll(NOT_CHAT)].some((n) => range.intersectsNode(n))) return null;
+    if (!el || el.closest(notChat) || [...el.querySelectorAll(notChat)].some((n) => range.intersectsNode(n))) return null;
     return { text, range: range.cloneRange() };
   }
 
   function read(siteId) {
-    const chosen = chatRange();
+    const chosen = chatRange(NOT_REPLY);
     const selected = chosen && wordsOf(elementOf(chosen.range.commonAncestorContainer), chosen.range);
     if (selected) return { ok: true, text: selected, from: 'selection' };
 
     const none = { ok: false, code: 'NO_REPLY' };
     const site = Object.hasOwn(SITES, siteId) && SITES[siteId];
     if (!site) return none;
+    if (site.hidden && document.querySelector(site.hidden)) return { ok: false, code: 'NOT_AT_END' };
     const turns = [...document.querySelectorAll(`${site.user}, ${site.reply}`)];
     const last = turns.at(-1);
     if (site.writing(last)) return { ok: false, code: 'WRITING' };
