@@ -205,6 +205,43 @@ describe('Writing a rule', () => {
   });
 });
 
+describe('Rules that changed on another computer, which this one has not heard of', () => {
+  const elsewhere = async (mine: string[], theirs: string[]) => {
+    const at = await open([rules(mine)]);
+    const get = at.c.answers.GET_CONTEXT as () => object;
+    at.c.answers.GET_CONTEXT = async (how: any) => {
+      if (how?.refresh === 'now') void at.c.api.storage.local.set({ promptDb: { ...at.c.data.promptDb, contextBlocks: [rules(theirs)] } });
+      return get();
+    };
+    return at;
+  };
+
+  it('a new rule comes after theirs', async () => {
+    const at = await elsewhere(['one'], ['one', 'from A']);
+    await at.user.click(within(await at.page()).getByRole('button', { name: 'New rule' }));
+    await at.user.type(screen.getByLabelText('Rule'), 'from B{Enter}');
+    await gone();
+    expect(at.lines()).toEqual(['- one', '- from A', '- from B']);
+  });
+
+  it('deleting the only rule here leaves theirs', async () => {
+    const at = await elsewhere(['one'], ['one', 'from A']);
+    await at.user.click(within(await at.page()).getByRole('button', { name: /^one/ }));
+    await at.user.click(screen.getByRole('button', { name: 'Delete rule' }));
+    await gone();
+    expect(at.lines()).toEqual(['- from A']);
+    expect(at.c.asked('CONTEXT_DELETE_BLOCK')).toEqual([]);
+  });
+
+  it('without a connection nothing is changed, and the text stays', async () => {
+    const at = await open([rules(['one'])], { answers: { GET_CONTEXT: (how: any) => (how?.refresh === 'now' ? { ok: false, code: 'OFFLINE' } : { ok: true, state: {} }) } });
+    await at.user.click(within(await at.page()).getByRole('button', { name: 'New rule' }));
+    await at.user.type(screen.getByLabelText('Rule'), 'two{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your text is still here.');
+    expect(at.saved()).toEqual([]);
+  });
+});
+
 describe('Deleting a rule', () => {
   async function remove(at: Awaited<ReturnType<typeof open>>, name: RegExp) {
     const page = screen.queryByRole('region', { name: 'Rules' }) ?? await at.page();

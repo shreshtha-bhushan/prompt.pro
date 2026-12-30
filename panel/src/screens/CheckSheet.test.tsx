@@ -148,7 +148,7 @@ describe('Ask for a fix', () => {
     await check();
     await user.click(screen.getByRole('button', { name: 'Ask for a fix' }));
     expect(await screen.findByText('Request added to your message')).toBeInTheDocument();
-    expect(c.toldPage('PANEL_WRITE')).toEqual([{ type: 'PANEL_WRITE', text: REQUEST, expected: '', url: CHAT_URL }]);
+    expect(c.toldPage('PANEL_WRITE')).toEqual([{ type: 'PANEL_WRITE', text: REQUEST, expected: '', url: CHAT_URL, quiet: true }]);
     await gone();
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Rules' })).toBeNull());
     await user.click(screen.getByRole('button', { name: 'Undo' }));

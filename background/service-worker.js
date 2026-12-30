@@ -1594,6 +1594,13 @@ const queuedRefreshes = new Map(); // by account
 const ContextStore = {
   async get({ refresh } = {}) {
     const { ok, state, userId, checkedAt } = await withContext();
+    // Before a change to a text that other devices change too: what the account has now, or no answer
+    if (refresh === 'now' && userId) {
+      await inContextQueue(refreshContext).catch(() => {});
+      const now = await withContext();
+      if (!now.state.signedIn) return contextError('SIGNED_OUT');
+      return now.state.refreshFailed ? contextError('OFFLINE') : { ok, state: now.state };
+    }
     const wanted = refresh === 'always' || (refresh === 'stale' && Date.now() - checkedAt > CONTEXT_STALE_MS);
     if (wanted && userId) this.refresh(userId);
     return { ok, state };

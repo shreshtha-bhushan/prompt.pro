@@ -10,17 +10,20 @@
   const UNSPACED = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}';
   const LETTER = '\\p{L}\\p{M}\\p{N}';
   const unspaced = new RegExp(`[${UNSPACED}]`, 'u');
+  const letter = new RegExp(`[${LETTER}]`, 'u');
+  const isLetter = (char) => !!char && letter.test(char);
 
   const END = '\\s*[.!]?$';
   const NEVER = /^(?:(?:never|don't|do not)\s+(?:say|use|mention|write|include)|no|avoid)\s+(?:the\s+)?(?:(?:words?|phrases?)\s+)?(?=[“"„«])/i;
-  const ALWAYS = /^(?:(?:always|must)\s+)?(?:say|use|mention|include|write)\s+(?:the\s+)?(?:(?:words?|phrases?)\s+)?(?=[“"„«])/i;
+  const ALWAYS = /^(?:(?:(?:always|must)\s+)?(?:mention|include)|(?:always|must)\s+(say|use|write))\s+(?:the\s+)?(?:(?:words?|phrases?)\s+)?(?=[“"„«])/i;
   const WORDS = new RegExp(`^(no more than|at most|maximum|max|up to|under|fewer than|less than|below)\\s+(\\d{1,5})\\s+words(?:\\s+(?:per|an?|in each)\\s+(sentence|paragraph|reply))?${END}`, 'i');
   const NONE_OF = "^(?:no|never use|avoid|don't use|do not use)\\s+(?:any\\s+)?";
   const EMOJI = new RegExp(`${NONE_OF}emojis?${END}`, 'i');
   const BANG = new RegExp(`${NONE_OF}exclamation (?:marks?|points?)${END}`, 'i');
 
   // Same length as before, so that places in the text stay right
-  const plain = (text) => String(text ?? '').replace(/[’‘ʼ]/g, "'");
+  const plain = (text) => String(text ?? '').replace(/[’‘ʼ]/g, "'").replace(/[\u2010\u2011]/g, '-');
+  const BLANK = /[[\]{}<>…]|\.\.\./; // “Dear [name]”
 
   const marker = /^(?:\s*(?:[-*]\s+|•\s*))+/;
   const parse = (content) => String(content ?? '').split(/\r?\n/).map((line) => line.replace(marker, '').trim()).filter(Boolean);
@@ -64,8 +67,10 @@
       const begin = start.exec(text);
       const list = begin && quotes(text.slice(begin[0].length));
       if (!list) continue;
+      if (list.words.some((w) => BLANK.test(w))) return null;
       if (kind === 'always' && list.joins.size > 1) return null; // “a” and “b” or “c” can be read in two ways
-      return { kind, words: list.words, any: list.joins.has('or') };
+      // “Always say “guests”” can also mean: when you name them. Then a reply without it breaks nothing.
+      return { kind, words: list.words, any: list.joins.has('or'), maybe: kind === 'always' && !!begin[1] };
     }
     return null;
   }
@@ -88,7 +93,7 @@
 
   /** Finds any of the words, whole. The longest is tried first, so “best kitchen” is one place and not “best”. */
   function anyOf(words) {
-    const beside = (char) => (new RegExp(`[${LETTER}]`, 'u').test(char) && unspaced.test(char) ? '' : `[${LETTER}]`);
+    const beside = (char) => (isLetter(char) && !unspaced.test(char) ? `[${LETTER}]` : '');
     const one = (word) => {
       const before = beside(word[0]);
       const after = beside(word.at(-1));
@@ -98,9 +103,37 @@
     return new RegExp([...words].sort((a, b) => b.length - a.length).map(one).join('|'), 'giu');
   }
 
+  const JOINS = /[-'.,_@/:&]/;
+
+  /**
+   * Whether a found place surely has the word itself, and not a part of something longer, such as “can” in “can't”,
+   * “free” in “sugar-free” or “$5” in “$5.99”, or another word, such as “us” for “US”.
+   */
+  function surely(text, { from, to }, words) {
+    const found = text.slice(from, to).replace(/\s+/g, ' ');
+    const word = words.find((w) => w.replace(/\s+/g, ' ').toLowerCase() === found.toLowerCase());
+    if (word && word !== word.toLowerCase() && word.replace(/\s+/g, ' ') !== found) return false;
+    if (word === word?.toLowerCase() && found.length > 1 && found.length < 4 && found !== found.toLowerCase() && found === found.toUpperCase()) return false;
+    const part = (edge, next, beyond) => (isLetter(edge) ? JOINS.test(next) && isLetter(beyond) : JOINS.test(edge) && isLetter(next));
+    return !part(text[from], text[from - 1] ?? '', text[from - 2]) && !part(text[to - 1], text[to] ?? '', text[to + 1]);
+  }
+
+  /** The places that surely have one of the words, and whether there are others that only a person can judge */
+  function look(text, words) {
+    const all = places(text, anyOf(words));
+    const spots = all.filter((spot) => surely(text, spot, words));
+    return { spots, doubt: spots.length < all.length };
+  }
+
+  /** `5! = 120` and `foo(bar!)` */
+  const isCode = (text, { from, to }) => (/\d$/.test(text.slice(from - 1, from)) && /^\s*[=+*×÷]/.test(text.slice(to, to + 9)))
+    || (text[to] === ')' && /[\p{L}\p{N}_]\([^()\s]*$/u.test(text.slice(Math.max(0, from - 60), from)));
+
   // “well-known” and “don't” are one word; a dash between spaces, a bullet or an emoji is none
   const countWords = (text) => text.split(/[\s—]+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
-  const PARTS = { reply: null, sentence: /(?<=[.!?…]["”'»)]*)\s+|\n+/, paragraph: /\n\s*\n/ };
+  const PARTS = { sentence: /(?<=[.!?…।॥؟۔](?:\[\d+\]|["”'»)\]])*)\s+|\n+/, paragraph: /\n\s*\n/ };
+  // Where a part may end as well: after an emoji or a full stop without a space, and at the end of a line
+  const SMALLER = { sentence: new RegExp(`${PARTS.sentence.source}|\\p{Extended_Pictographic}+|(?<=[.!?…])(?=\\p{Lu})`, 'u'), paragraph: /\n+/ };
 
   /** `ok` is null when only a person can tell. `spots` are the places in the reply that break the rule. */
   function check(rule, reply) {
@@ -110,21 +143,31 @@
     if (!r) return person;
     if (r.kind === 'words') {
       if (unspaced.test(text)) return person;
-      const parts = PARTS[r.per] ? text.split(PARTS[r.per]) : [text];
-      const most = Math.max(...parts.map(countWords));
-      return { ok: most <= r.most, spots: [], say: `${most} ${most === 1 ? 'word' : 'words'}${PARTS[r.per] ? ` in the longest ${r.per}` : ''}` };
+      const longest = (by) => (by ? text.split(by) : [text]).reduce((most, part) => Math.max(most, countWords(part)), 0);
+      let most = longest(PARTS[r.per]);
+      const ok = most <= r.most;
+      if (!ok && SMALLER[r.per]) most = longest(SMALLER[r.per]);
+      if (!ok && most <= r.most) return person;
+      return { ok, spots: [], say: `${most} ${most === 1 ? 'word' : 'words'}${PARTS[r.per] ? ` in the longest ${r.per}` : ''}` };
     }
     if (r.kind === 'always') {
-      const missing = r.words.filter((w) => !anyOf([w]).test(text));
-      const ok = r.any ? missing.length < r.words.length : !missing.length;
+      const looks = r.words.map((w) => ({ w, ...look(text, [w]) }));
+      const missing = looks.filter((l) => !l.spots.length && !l.doubt).map((l) => l.w);
+      const there = looks.filter((l) => l.spots.length).length;
+      const ok = r.any ? there > 0 : there === r.words.length;
+      if (!ok && (r.maybe || (r.any ? missing.length < r.words.length : !missing.length))) return person;
       return { ok, spots: [], say: ok ? '' : `Missing: ${named(missing, r.any ? 'or' : 'and')}` };
     }
-    const pattern = r.kind === 'emoji' ? new RegExp('\\p{RGI_Emoji}', 'gv')
+    let found;
+    if (r.kind === 'emoji') found = { spots: places(text, new RegExp('\\p{RGI_Emoji}', 'gv')) };
+    else if (r.kind === 'bang') {
       // Not the one of code, as in != and !important
-      : r.kind === 'bang' ? /[!！]+(?=[\s"”')\]?？\p{Extended_Pictographic}]|$)/gu
-        : anyOf(r.words);
-    const spots = places(text, pattern);
-    return { ok: !spots.length, spots, say: '' };
+      const all = places(text, /[!！]+(?=[\s"”')\]?？\p{Extended_Pictographic}]|$)/gu);
+      const spots = all.filter((spot) => !isCode(text, spot));
+      found = { spots, doubt: spots.length < all.length };
+    } else found = look(text, r.words);
+    if (!found.spots.length && found.doubt) return person;
+    return { ok: !found.spots.length, spots: found.spots, say: '' };
   }
 
   globalThis.PromptProRules = { parse, format, how, check };

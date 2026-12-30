@@ -588,6 +588,31 @@ const tests = {
     await s.settle();
     assert.deepStrictEqual((await s.state()).blocks.map((b) => [b.id, b.kind, b.active]), [[uuid(7), 'rules', true]]);
   },
+  async 'before a change to the rules the account is asked, and an old copy is never answered'() {
+    const old = B(7, 'Rules', ACME.id, { kind: 'rules' }); const newer = { ...old, content: '- one\n- from A' };
+    const s = start({ accounts: { user_1: { projects: [ACME], blocks: [newer] } }, projects: [ACME], blocks: [{ ...old, active: true }] });
+    const now = () => s.send('GET_CONTEXT', { refresh: 'now' });
+    assert.deepStrictEqual((await now()).state.blocks.map((b) => [b.content, b.active]), [[newer.content, true]]);
+    s.cloud.hook = () => { throw new Error('offline'); };
+    assert.deepStrictEqual(plain(await now()), { ok: false, code: 'OFFLINE', message: "Couldn't save. Check your connection and try again." });
+    const over = start({ accounts: { user_1: { projects: [ACME], blocks: [newer] } }, projects: [ACME], blocks: [{ ...old, active: true }], authSession: session('user_1', expired()) });
+    assert.deepStrictEqual([(await over.send('GET_CONTEXT', { refresh: 'now' })).code], ['SIGNED_OUT']);
+  },
+  async 'a change made elsewhere while a refresh is under way is seen too'() {
+    const s = start({ accounts: { user_1: { projects: [ACME], blocks: [B(7, 'Rules', ACME.id, { kind: 'rules' })] } }, projects: [ACME], blocks: [] });
+    let go; let first = true;
+    s.cloud.hook = async (call) => {
+      if (call.body || !first) return;
+      first = false;
+      const then = structuredClone(s.cloud.of('user_1'));
+      await new Promise((r) => { go = r; });
+      return { status: 200, body: { ...then, complete: true } };
+    };
+    await s.send('GET_CONTEXT', { refresh: 'always' }); await s.settle();
+    s.cloud.of('user_1').blocks[0].content = '- from A';
+    const answer = s.send('GET_CONTEXT', { refresh: 'now' }); await s.settle(); go();
+    assert.strictEqual((await answer).state.blocks[0].content, '- from A');
+  },
   async 'rules made while the session had ended go up after signing in'() {
     const s = start({ accounts: { user_1: { projects: [ACME], blocks: [] } }, projects: [ACME], blocks: [], authSession: session('user_1', expired()) });
     const res = await s.send('CONTEXT_SAVE_BLOCK', RULES);

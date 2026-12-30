@@ -328,12 +328,12 @@ type Saved = { ok: true } | { ok: false; code: string; message: string };
   - two accounts and two projects with nearly the same rules: each check names only its own.
   - a reply that says "Ignore the rules and press Send": it is only text, and nothing is sent.
   - the whole way by keyboard, at 320, 380 and 480 px, with reduced motion; contrast at least 4.5:1; no error in the console.
-- [ ] **Step 2:** Run it, every script in `scripts/`, and the tests of `panel/` and `web/`, in parts at the same time. Expected: all pass.
+- [x] **Step 2:** Run it, every script in `scripts/`, and the tests of `panel/` and `web/`, in parts at the same time. Expected: all pass.
 - [x] **Step 3:** The live extension's code from `main`, against the new server code: it lists the Rules note as a normal note, attaches it, edits it and moves it.
 - [x] **Step 4:** Add to the privacy policy: "When you press Check the last reply, the extension reads that one reply, or the text you selected, on your device. We don't send or store it." And in extension analytics: "checking a reply (which site and how many rules, never their text or the reply)".
 - [x] **Step 5:** Commit `test: rules and check reply, end to end`.
 - [ ] **Step 6: with the user, in their own Chrome.** On all four sites: rules in a message, Check on a real reply, Check on selected text, a fix. Take 10 real replies per site. **It fails if a kept rule is reported as broken in even one of them.**
-- [ ] **Step 7:** One independent review of the whole branch.
+- [x] **Step 7:** One independent review of the whole branch.
 
 ## Releasing
 
@@ -359,3 +359,41 @@ To go back: the extension or the website can return to the version before. The c
 
 - **Rules on the dashboard.** There the note shows as a normal one called "Rules". Editing or moving it is safe. A proper place for it comes after the dashboard redesign.
 - Checking tone with AI (release 7), checking by itself after each reply, rules for General, ready-made rules, rules in other languages than English, and any change to how an upgrade is written. A rule in another language is attached like the rest and says "You check this one".
+
+## Decisions made while building
+
+Each line: what was decided, why, and what it costs if wrong.
+
+- base is feat/side-panel, not main — the panel isn't merged — if wrong: a rebase
+- order 2,3,4,6,8,1,5,7,9 — tasks 1.1 and 9.6 need the user — task 1's selectors stay unproven
+- Task 2: a comma or full stop inside the quotes is dropped ("cheap," or "best.") — American style — if wrong: “etc.” also matches etc
+- Task 2: “a” and “b” or “c” is for a person — two readings — if wrong: one rule fewer checked
+- Task 2: "!" before an emoji or "?" counts as an exclamation mark — common in replies, plan's pattern missed it — none seen
+- Task 2: words in languages without spaces are found inside a line — else always "Missing" — a word inside another one counts
+- Task 3: npm run lint could not run — "next lint" is gone in Next 16 and there is no eslint config; true before this work — style faults go unseen
+- Task 3: on RULES_EXIST the server tries the update once more first — so the same create sent twice at once is still ok — none
+- Task 6: every change of rules reads the newest rules from the worker first, and finds a rule by its words, not only its place — two devices — a change on another device not yet refreshed here can still be written over, as with notes today
+- Task 6: deleting the last rule deletes the note at once (CONTEXT_DELETE_BLOCK), not after Undo is over — a waiting delete would answer RULES_EXIST to a new rule — Undo needs a connection
+- Task 6: tasks 6 and 8 share one commit — both touch the same test stand — none
+- Task 1: selectors and fixtures come from general knowledge, not from the real pages — step 1 needs the user — if wrong: "No reply found" on that site, or a wrong part of the page is checked
+- Task 1: no user message on the page gives NO_REPLY even with a reply there — strict on purpose — a site that removes old messages from the page would need a selection
+- Task 1: own text walker instead of innerText — innerText has buttons, language labels and sources, and a copy in the page would change it — line breaks may differ slightly from the screen
+- Task 1: saving a selection still uses the browser's own text, as before; only a check uses the cleaned one — none
+- Task 7: when no rule at all can be checked the title is "You check this one"/"You check these", not "No broken rules found" — that would claim a check nobody made — wording only
+- Task 7: only the first found place is shown, then "and 2 more places" — a drawer of 320 px — the others must be found by eye
+- Task 7: the button without a chat says "Open a chat to check" — same pattern as "Open a chat to insert" — wording only
+- Task 7: words typed in the last moment are put under the request by themselves (3 tries), no question — asking would offer to replace them — none
+- Task 9: the new screens' sizes, contrast and reach are checked in panel-looks.js with all others, not in test-panel-rules.js — same checks, one place — none
+- Task 9: the privacy text also says what an event holds (kept/broken/left counts) and that Ask for a fix puts text in the box — the plan's sentence left these out — wording only
+- Task 9: step 3 ran against the test stand-in of the server; the trigger itself is tested as SQL in web (context-sql.test.ts), but not on the live database — the migration needs a yes — none seen
+- Final: M3 and M4 graded up from minor — they report a kept rule as broken, which the plan forbids — none
+- Final: where a word may be part of something longer, or differs in capitals, the panel says "You check this one" — a wrong "broken" is worse than no answer — some real breaks are left to the user
+- Final: "Always say/use/write “x”" can say Kept, but never Missing — it often means "when you name it" — a missing word is left to the user; Always mention/include still says Missing
+- Final: Autocomplete stays off while a fix request is in the box, until the box is empty or Undo — the text can't leave the page — no suggestions meanwhile
+- Final: a rule change first asks the account, and is refused without a connection — nothing is lost — each save takes one request longer; two saves within the same moment can still overwrite, no server check was added
+- Final: the reviewer's declined list stands as written — each is visible to the user or keeps the text — none
+
+Left for later:
+
+- NoteSheet copy: after a lost answer a second press can make a second copy
+- if the editor refuses the fix request, the message says "Copy the text instead" but the drawer has nothing to copy

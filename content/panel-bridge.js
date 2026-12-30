@@ -8,6 +8,17 @@
   const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
   const here = () => location.origin + location.pathname;
 
+  // A request to fix a reply can hold the reply's text, which must not leave this page. While it is in the message
+  // box, Autocomplete gets nothing of the box, also when the user has changed it, until the box is empty again.
+  const REQUEST = /Rewrite (?:your last reply|the text below)\. Keep these rules:/; // also in a draft the site put back. See fixRequest in panel/src/screens/CheckSheet.tsx
+  let held = false;
+  let writing = false;
+  /** Whether Autocomplete must not see `text`, the user's part of the message box */
+  function quiet(text) {
+    if (held && !writing && String(text ?? '').trim().length < 5) held = false;
+    return held || REQUEST.test(text ?? '');
+  }
+
   /**
    * getPicker() returns the context picker, getText(input) the text of the message box and score(text) its
    * score. closeOthers() closes what is open on the page: it would show or apply an older message.
@@ -50,25 +61,36 @@
 
     // ── Doing what the panel asks, one thing at a time ──
 
-    async function write({ text, expected, url }) {
+    /** `quiet` keeps the text from Autocomplete. The answer says how it was before, for Undo. */
+    async function write({ text, expected, url, quiet: hold }) {
       if (url !== here()) return { ok: false, code: 'MOVED' };
       if (!adapter.getInputField()) return { ok: false, code: 'NO_BOX' };
       const { text: previous, attached } = read();
       if (expected !== previous) return { ok: false, code: 'CHANGED', now: previous };
       closeOthers();
-      const done = await (attached ? getPicker().replaceUserText(text) : adapter.setPromptText(text));
-      // Some editors draw the change, or undo it, a moment later
-      await wait(50);
-      let now = read().text;
-      for (let waited = 0; flat(now) !== flat(text) && waited < 500; waited += 25) {
-        await wait(25);
+      const before = held;
+      held ||= !!hold;
+      writing = true; // some editors empty the box first
+      let done, now;
+      try {
+        done = await (attached ? getPicker().replaceUserText(text) : adapter.setPromptText(text));
+        // Some editors draw the change, or undo it, a moment later
+        await wait(50);
         now = read().text;
+        for (let waited = 0; flat(now) !== flat(text) && waited < 500; waited += 25) {
+          await wait(25);
+          now = read().text;
+        }
+      } finally { writing = false; }
+      if (now === previous && flat(text) !== flat(previous)) {
+        held = before;
+        return { ok: false, code: 'REFUSED' };
       }
-      if (now === previous && flat(text) !== flat(previous)) return { ok: false, code: 'REFUSED' };
       if (done === false) return { ok: false, code: 'CHANGED', now };
       // Words typed at the end meanwhile are not ours: Undo has to ask about them
       const typed = flat(now) !== flat(text) && flat(now).startsWith(flat(text));
-      return { ok: true, previous, written: typed ? text : now };
+      held = hold ?? before;
+      return { ok: true, previous, written: typed ? text : now, quiet: before };
     }
 
     const answers = {
@@ -96,5 +118,5 @@
     });
   }
 
-  globalThis.PromptProBridge = { start };
+  globalThis.PromptProBridge = { start, quiet };
 })();

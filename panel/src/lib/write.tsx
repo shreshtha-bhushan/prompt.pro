@@ -9,28 +9,29 @@ import { blanksIn } from './shared';
 
 /** One conversation in one tab */
 export interface Place { tabId: number | null; url: string; site: SiteId | null }
-export interface Written { ok: true; previous: string; written: string; undo: () => Promise<Answered> }
+/** `quiet`: whether Autocomplete was kept from the message before. See quiet() in content/panel-bridge.js */
+export interface Written { ok: true; previous: string; written: string; quiet?: boolean; undo: () => Promise<Answered> }
 export type Answered = Written | (Refusal & { now?: string });
 
 /**
  * The only way the panel changes a message. The page looks whether its text is still `expected` and the conversation
  * still `url`, and changes nothing when one is not. Never throws.
  */
-export async function writeToChat({ tabId, url, text, expected }: { tabId: number | null; url: string; text: string; expected: string }): Promise<Answered> {
+export async function writeToChat({ tabId, url, text, expected, quiet }: { tabId: number | null; url: string; text: string; expected: string; quiet?: boolean }): Promise<Answered> {
   if (tabId === null) return { ok: false, code: 'MOVED' };
   let answer: Answered | undefined;
-  try { answer = await chrome.tabs.sendMessage(tabId, { type: 'PANEL_WRITE', text, expected, url }, { frameId: 0 }); } catch { /* the tab is gone */ }
+  try { answer = await chrome.tabs.sendMessage(tabId, { type: 'PANEL_WRITE', text, expected, url, quiet }, { frameId: 0 }); } catch { /* the tab is gone */ }
   if (!answer) return { ok: false, code: 'NO_PAGE' };
   if (!answer.ok) return answer;
-  const { previous, written } = answer;
-  return { ...answer, undo: () => writeToChat({ tabId, url, text: previous, expected: written }) };
+  const { previous, written, quiet: before } = answer;
+  return { ...answer, undo: () => writeToChat({ tabId, url, text: previous, expected: written, quiet: before }) };
 }
 
 /** The address without what comes after ? and #, as the page says it */
 export const bare = (url: string | undefined) => { try { const { origin, pathname } = new URL(url ?? ''); return origin + pathname; } catch { return ''; } };
 const REFUSED = "Couldn't change the message. Copy the text instead.";
 
-interface Put { place: Place; text: string; expected: string; why: string; label: string; title?: string }
+interface Put { place: Place; text: string; expected: string; why: string; label: string; title?: string; quiet?: boolean }
 
 /** Changes a message, and asks the user where that needs them. */
 export function useWrite() {
@@ -49,9 +50,9 @@ export function useWrite() {
 
     /** Resolves to what was written, also when the user had to say "anyway" first. Not at all when they keep their message. */
     async function put(job: Put, done: (written: Written) => void | Promise<void>): Promise<void> {
-      const { place, text, expected } = job;
+      const { place, text, expected, quiet } = job;
       if (now.current.tabId !== place.tabId || bare(now.current.url) !== place.url) return elsewhere(place, text);
-      const answer = await writeToChat({ ...place, text, expected });
+      const answer = await writeToChat({ ...place, text, expected, quiet });
       if (answer.ok) return done(answer);
       if (answer.code === 'MOVED') return elsewhere(place, text);
       if (answer.code === 'NO_BOX') return toast('There is no message box on this page.', undefined, 'bad');
@@ -60,16 +61,16 @@ export function useWrite() {
       sheet.open(job.title ?? 'Your message changed', <Changed why={job.why} label={job.label} onAnyway={() => { sheet.close(); void put({ ...job, expected: answer.now ?? '' }, done); }} />);
     }
 
-    const undo = (place: Place, { previous, written }: Written) => () => {
-      void put({ place, text: previous, expected: written, why: 'Undo would remove what you wrote since.', label: 'Undo anyway' }, () => {});
+    const undo = (place: Place, { previous, written, quiet }: Written) => () => {
+      void put({ place, text: previous, expected: written, quiet, why: 'Undo would remove what you wrote since.', label: 'Undo anyway' }, () => {});
     };
 
-    /** Puts a text above what the user has written. Words that came in the last moment stay too. */
+    /** Puts a request about a reply above what the user has written. Autocomplete gets none of it. Words that came in the last moment stay too. */
     async function addAbove({ place, text, expected }: Pick<Put, 'place' | 'text' | 'expected'>, done: (written: Written) => void): Promise<void> {
       const whole = (words: string) => (words.trim() ? `${text}\n\n${words}` : text);
       for (let tries = 0, words = expected; tries < 3; tries++) {
         if (now.current.tabId !== place.tabId || bare(now.current.url) !== place.url) return elsewhere(place, text);
-        const answer = await writeToChat({ ...place, text: whole(words), expected: words });
+        const answer = await writeToChat({ ...place, text: whole(words), expected: words, quiet: true });
         if (answer.ok) return done(answer);
         if (answer.code === 'MOVED') return elsewhere(place, text);
         if (answer.code === 'NO_BOX') return toast('There is no message box on this page.', undefined, 'bad');

@@ -96,6 +96,8 @@ const tests = {
     await chat.ui.page.evaluate(() => getSelection().selectAllChildren([...document.querySelectorAll('#talk ul')].at(-1)));
     await check(p); await p.sees('Checked the text you selected'); await drawer(p, '1 of 1 rule broken');
     await p.press('Ask for a fix'); await chat.says('Rewrite the text below. Keep these rules: - Never say “visit” Plan the visit Draw the kitchen');
+    await chat.ui.page.keyboard.type(' today'); await chat.ui.page.waitForTimeout(900);
+    eq(w.worker.calls.filter((c) => c.url.endsWith('/api/autocomplete')), []);
   }],
   'a note copied to another project, and Undo': [{ account: { projects: [ACME, BETA], blocks: [VOICE] }, store: { projects: [ACME, BETA], currentProjectId: ACME.id } }, async (w) => {
     await openChat(w, 'ChatGPT'); const p = await w.openPanel(); await synced(w); await p.tab('Context');

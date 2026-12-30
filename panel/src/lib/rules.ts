@@ -38,7 +38,7 @@ export function useRules() {
 
   /** Changes the rules as they are now, not as they were on the screen. Null from `edit` means there is nothing to change. */
   async function save(edit: (list: string[]) => string[] | null, active = true): Promise<Saved> {
-    const now = await ask<State>('GET_CONTEXT');
+    const now = await ask<State>('GET_CONTEXT', { refresh: 'now' }); // another device may have changed them
     if (!now.ok) return now;
     if (now.state.accountId !== accountId) return { ok: false, code: 'ACCOUNT_CHANGED', message: "You've switched accounts. Open the rules again." };
     const old = rulesOf(now.state.blocks, projectId);

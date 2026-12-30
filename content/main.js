@@ -3395,6 +3395,9 @@
 
         // Minimum length and no trailing newline (don't predict mid-submit)
         if (!text || text.trim().length < 5 || /\n$/.test(text)) {
+          clearTimeout(_acDebounceTimer);
+          _acRequestId++;
+          _acLastText = null;
           clearGhostText();
           return;
         }
@@ -3845,7 +3848,9 @@
         //    NOTE: This must NEVER use saved prompt titles or history items.
         //    It predicts continuations of what the user is currently writing, and never
         //    sees attached context: that stays on this device until the user sends it.
-        triggerAutocomplete(picker ? picker.ownText(seen) : seen);
+        //    Nor the text of a reply that the panel put in the box.
+        const own = picker ? picker.ownText(seen) : seen;
+        triggerAutocomplete(globalThis.PromptProBridge.quiet(own) ? null : own);
       };
       document.addEventListener('input', onTyped, { capture: true });
       // Lexical (Gemini) writes much of the text itself, a moment later, and no input event

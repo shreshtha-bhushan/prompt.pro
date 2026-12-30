@@ -89,7 +89,11 @@ const tests = {
     assert.strictEqual(ok('At most 3 words a sentence', 'One two three. Four five!\nSix seven eight'), true);
     assert.deepStrictEqual(check('At most 3 words a sentence', 'One. Two three four five.'), { ok: false, spots: [], say: '4 words in the longest sentence' });
     assert.strictEqual(ok('At most 3 words a sentence', 'It costs 3.50 today.'), false);
-    assert.strictEqual(check('At most 4 words per paragraph', 'One two.\nThree four five.\n\nSix').say, '5 words in the longest paragraph');
+    assert.strictEqual(check('At most 4 words per paragraph', 'One\n\nTwo three four five six').say, '5 words in the longest paragraph');
+    // A list, or lines under each other: one paragraph or many
+    assert.strictEqual(ok('At most 4 words per paragraph', 'One two.\nThree four five.\n\nSix'), null);
+    assert.strictEqual(ok('At most 5 words per paragraph', 'One two.\nThree four five.\n\nSix'), true);
+    assert.strictEqual(ok('At most 4 words per paragraph', 'One\nTwo three four five six'), false);
   },
   'emojis, and signs that only look like them'() {
     assert.strictEqual(ok('No emojis', '© 2026 ™ #1 5* ↔'), true);
@@ -98,7 +102,55 @@ const tests = {
       assert.deepStrictEqual(cut('No emojis', `Hi ${e} there`), [e]);
     }
   },
+  'a sign is found beside a letter or a number'() {
+    for (const [sign, reply] of [['€', 'It costs €50 today'], ['₹', '₹500'], ['%', 'Up 5% now'], ['°C', 'At 25°C'], ['—', 'A plan—simple—works'], [';', 'One; two']]) {
+      assert.strictEqual(ok(`Always mention “${sign}”`, reply), true, sign);
+      assert.strictEqual(ok(`Never use “${sign}”`, reply), false, sign);
+    }
+  },
+  'where a word may or may not be meant, a person checks'() {
+    for (const [word, reply] of [
+      ['US', 'Contact us today'], ['IT', 'We fix it fast'], ['Javascript', 'We use JavaScript'], ['us', 'Across the US'],
+      ['I', 'a sealant, i.e. silicone'], ['can', "You can't lose"], ['won', 'It won’t'], ['t', "Don't"], ['free', 'A sugar-free cake'],
+      ['$50', 'It is $50,000'], ['$5', 'Only $5.99'], ['50', 'It is 1,50'], ['cheap', 'See cheap.com'], ['&', 'Our Q&A'], ['-', 'A well-known firm']
+    ]) {
+      assert.deepStrictEqual(check(`Never say “${word}”`, reply), { ok: null, spots: [], say: '' }, word);
+      assert.strictEqual(ok(`Always mention “${word}”`, reply), null, word);
+    }
+    // One that is surely meant decides
+    assert.deepStrictEqual(cut('Never say “US”', 'Ask us about the US'), ['US']);
+    assert.strictEqual(ok('Always mention “US”', 'Ask us about the US'), true);
+    assert.strictEqual(ok('Mention “US” and “Oslo”', 'Ask us'), false);
+    assert.strictEqual(check('Mention “US” and “Oslo”', 'Ask us').say, 'Missing: “Oslo”');
+    assert.strictEqual(ok('Mention “US” or “Oslo”', 'Ask us'), null);
+    assert.strictEqual(ok('Never say “best”', "They call it 'best'. Really."), false);
+  },
+  'a hyphen that keeps a word on one line is a hyphen'() {
+    assert.strictEqual(ok('Always mention “10-year warranty”', 'A 10\u2011year warranty'), true);
+    assert.strictEqual(ok('Never say “e-mail”', 'Send an e\u2010mail'), false);
+  },
+  'a place to fill in is for a person'() {
+    for (const word of ['Dear [name]', 'Hi {name}', 'Hi <name>', 'Thanks for …', 'Thanks for ... today']) assert.strictEqual(how(`Always mention “${word}”`), YOU, word);
+  },
+  'which word to use is not a word that every reply needs'() {
+    for (const rule of ['Write “colour”', 'Say “guests”', 'Use “e-mail”']) assert.strictEqual(how(rule), YOU, rule);
+    for (const rule of ['Always say “guests”', 'Must use “guests”', 'Always write “guests”']) {
+      assert.strictEqual(ok(rule, 'We open at nine'), null, rule);
+      assert.strictEqual(ok(rule, 'Our guests'), true, rule);
+    }
+    assert.strictEqual(ok('Include “guests”', 'We open at nine'), false);
+  },
+  'sentences end in other ways too'() {
+    assert.strictEqual(ok('At most 4 words a sentence', 'हम कल आएंगे। आप घर रहें। ठीक है।'), true);
+    assert.strictEqual(ok('At most 3 words a sentence', 'هل أنت هنا؟ نعم أنا هنا.'), true);
+    assert.strictEqual(ok('At most 3 words a sentence', 'We are open.[1] Come and see. 🎉 It is free'), true);
+    assert.strictEqual(ok('At most 4 words a sentence', 'We love our work 🎉 Come and see us 🎉'), null);
+    assert.strictEqual(ok('At most 3 words a sentence', 'We love our work 🎉 Come'), false);
+  },
   'exclamation marks, and code that has them'() {
+    assert.strictEqual(ok('No exclamation marks', '5! = 120'), null);
+    assert.strictEqual(ok('No exclamation marks', 'call foo(bar!) here'), null);
+    assert.strictEqual(ok('No exclamation marks', 'We won (great!) in 2026!'), false);
     assert.strictEqual(ok('No exclamation marks', 'if (a != b) { x: 1 !important }'), true);
     assert.strictEqual(ok('No exclamation marks', 'Great!'), false);
     assert.strictEqual(ok('No exclamation marks', 'He said “Great!” twice'), false);
@@ -106,7 +158,7 @@ const tests = {
     assert.strictEqual(ok('No exclamation marks', 'What!?'), false);
   },
   'spots cut out exactly the found words, in the order of the reply'() {
-    assert.deepStrictEqual(cut('Never say “cheap” or “best”', 'The Best, not cheap. best’s'), ['Best', 'cheap', 'best']);
+    assert.deepStrictEqual(cut('Never say “cheap” or “best”', 'The Best, not cheap. best’s'), ['Best', 'cheap']);
     assert.deepStrictEqual(cut('Never say “free visit”', 'A 🎉 free \n visit'), ['free \n visit']);
     assert.deepStrictEqual(cut('No exclamation marks', 'Oh!! Yes!'), ['!!', '!']);
     assert.deepStrictEqual(cut('Never say “best” or “best kitchen”', 'the best kitchen'), ['best kitchen']);

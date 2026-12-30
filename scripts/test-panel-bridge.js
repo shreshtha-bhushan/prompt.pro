@@ -64,6 +64,31 @@ const everywhere = {
     assert.deepStrictEqual(await p.tell('PANEL_REMOVE_NOTES'), { ok: true });
     assert.strictEqual((await p.read()).text, PROMPT); same(await p.text(), PROMPT);
   }],
+  'a request with the text of a reply never reaches Autocomplete': [{}, async (p) => {
+    const ASK = 'Rewrite the text below. Keep these rules:\n- No emojis\n\nThe zebra opens on Monday';
+    const sent = () => p.worker.calls.filter((c) => c.url.endsWith('/api/autocomplete')).map((c) => c.body.text);
+    const rest = () => p.page.waitForTimeout(900); // longer than Autocomplete waits
+    const quiet = async (when) => { await rest(); assert.doesNotMatch(JSON.stringify(sent()), /zebra|emojis/, when); };
+    const heard = async (words) => { await p.more(words); for (let i = 0; i < 50 && !sent().at(-1)?.endsWith(words.trim()); i++) await p.page.waitForTimeout(100); assert(sent().at(-1)?.endsWith(words.trim()), `${sent().at(-1)} after ${words}`); };
+    const asked = await p.write(`${ASK}\n\n${PROMPT}`, PROMPT, { quiet: true });
+    assert.deepStrictEqual([asked.ok, asked.quiet], [true, false]); await quiet('written');
+    await p.more(' and more'); await quiet('typed below it');
+    // Without its first line it is still the text of the reply
+    const cut = await p.write('The zebra opens on Monday', (await p.read()).text);
+    assert.deepStrictEqual([cut.ok, cut.quiet], [true, true]); await p.more(' or later'); await quiet('cut');
+    const undone = await p.write(PROMPT, (await p.read()).text, { quiet: asked.quiet });
+    assert.strictEqual(undone.ok, true); await heard(' with my own words');
+    // A new message after this one
+    await p.write(ASK, (await p.read()).text, { quiet: true });
+    await p.page.keyboard.press('Control+A'); await p.page.waitForTimeout(150); // Lexical hears of a selection a moment later
+    await p.page.keyboard.press('Backspace'); await quiet('emptied'); assert.strictEqual(await p.text(), '');
+    await heard('Plan a small garden');
+  }],
+  'a request that was in the box when the page loaded never reaches Autocomplete': [{ prompt: '' }, async (p) => {
+    await p.write('Rewrite the text below. Keep these rules:\n- No emojis\n\nThe zebra opens on Monday', ''); // as the site puts a draft back
+    await p.more(' please'); await p.page.waitForTimeout(900);
+    assert.deepStrictEqual(p.worker.calls.filter((c) => c.url.endsWith('/api/autocomplete')), []);
+  }],
   '[R] Replace, then Undo': [{}, async (p) => {
     const done = await p.write(NEW, PROMPT);
     assert.deepStrictEqual([done.ok, done.previous], [true, PROMPT]); same(done.written, NEW);
