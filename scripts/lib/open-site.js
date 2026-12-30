@@ -129,7 +129,7 @@ async function openSite(browser, site, { connect, editor: behaviour = sites[site
       return r.fulfill({ contentType: 'text/css', headers: { 'access-control-allow-origin': '*' }, body: styles });
     }
     return r.request().isNavigationRequest()
-      ? r.fulfill({ contentType: 'text/html', body: `<!doctype html>${css}<body>${change(body)}</body>` })
+      ? r.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html>${css}<body>${change(body)}</body>` })
       : r.abort();
   });
   const page = await context.newPage();

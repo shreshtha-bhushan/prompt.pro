@@ -78,18 +78,18 @@ globalThis.PromptProReply = {
 ```
 
 - [ ] **Step 1: with the user, in their own Chrome.** On each site open an existing chat that has a list, a code block and an emoji in the last reply. Look at the page's structure only. For the last reply, write down: the element that holds the answer without its buttons, sources and "thinking" part; what shows that it is still being written; whether an emoji is a character or an image. Send no message without the user's yes. Record it as a table at the top of `last-reply.js`, with the date.
-- [ ] **Step 2:** Make the four fixtures from that structure, with invented text. No real chat goes into the repository.
-- [ ] **Step 3:** Write `test-last-reply.js`. On every site:
+- [x] **Step 2:** Make the four fixtures from that structure, with invented text. No real chat goes into the repository.
+- [x] **Step 3:** Write `test-last-reply.js`. On every site:
   - two replies: `read` gives the text of the last one, with its line breaks. Buttons ("Copy code"), sources and the thinking part are not in it.
   - a selection of 10 characters or more wins and gives `from: 'selection'`; a selection in the message box or in our own panels does not count.
   - a reply being written: `WRITING`. With text selected, the selection is still read.
   - an empty chat, or an unknown page structure: `NO_REPLY`, and no error.
   - the user's own message last, with no answer yet: `NO_REPLY`, never the reply before it.
   - nothing in the page is changed, and without a call to `read` nothing is read: `PromptProReply` adds no listener and no observer.
-- [ ] **Step 4:** Run `node scripts/test-last-reply.js`. Expected: FAIL, `PromptProReply` is undefined.
-- [ ] **Step 5:** Build it. Move the text part of `selected()` in `save-selection.js` into `chatRange()`, and let `selected()` call it and add only `lastCharacter`. In the manifest the new file goes before `save-selection.js`. Text comes from `innerText`, trimmed and `normalize('NFC')`; an emoji shown as an image gives its `alt`.
-- [ ] **Step 6:** Run the new script and `node scripts/test-save-selection.js`. Expected: both pass.
-- [ ] **Step 7:** Commit `feat(content): find the last reply when asked`.
+- [x] **Step 4:** Run `node scripts/test-last-reply.js`. Expected: FAIL, `PromptProReply` is undefined.
+- [x] **Step 5:** Build it. Move the text part of `selected()` in `save-selection.js` into `chatRange()`, and let `selected()` call it and add only `lastCharacter`. In the manifest the new file goes before `save-selection.js`. Text comes from `innerText`, trimmed and `normalize('NFC')`; an emoji shown as an image gives its `alt`.
+- [x] **Step 6:** Run the new script and `node scripts/test-save-selection.js`. Expected: both pass.
+- [x] **Step 7:** Commit `feat(content): find the last reply when asked`.
 
 ### Task 2: Read and check rules
 

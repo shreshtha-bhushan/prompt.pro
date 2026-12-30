@@ -19,7 +19,7 @@
         "https://gemini.google.com/*",
         "https://grok.com/*"
       ],
-      "js": ["shared/context-rules.js", "shared/save-rules.js", "shared/prompt-variables.js", "content/context-picker.js", "content/save-selection.js", "content/panel-bridge.js", "content/main.js"],
+      "js": ["shared/context-rules.js", "shared/save-rules.js", "shared/prompt-variables.js", "content/context-picker.js", "content/last-reply.js", "content/save-selection.js", "content/panel-bridge.js", "content/main.js"],
       "css": ["styles/injected.css"],
       "run_at": "document_idle"
     },
