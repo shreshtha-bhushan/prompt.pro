@@ -12,7 +12,7 @@ PromptPro is operated by **[LEGAL NAME]**, based in **[COUNTRY]** ("PromptPro", 
 - To rewrite a prompt, we send its text to AI providers. Please don't put passwords, health records, or other people's private information in your prompts.
 - You can save context, such as notes about a client, and attach it to a message. When you send that message, the AI site you're using receives the context too.
 - **Autocomplete sends your draft while you type.** It is on by default, and the free AI models it uses may keep that text and train on it. You can turn it off at any time.
-- We delete prompt history after 180 days. You can delete it sooner.
+- We delete prompt history after 180 days, or after 365 days on the Ultra plan. You can delete it sooner.
 
 ## 1. What we collect
 
@@ -119,7 +119,7 @@ To change your cookie choice in the web app, clear PromptPro's site data in your
 
 | Data | How long |
 |---|---|
-| Prompt history | Up to 180 days, then deleted automatically. You can delete it sooner. |
+| Prompt history | Up to 180 days, or 365 days on the Ultra plan, then deleted automatically. When an Ultra plan ends, the older history stays for another 30 days. You can delete it sooner. |
 | Library, projects and context notes | Until you delete them or ask us to delete your account |
 | Account, plan and credit records | While your account is open |
 | Billing records | As long as tax, accounting and dispute rules require |

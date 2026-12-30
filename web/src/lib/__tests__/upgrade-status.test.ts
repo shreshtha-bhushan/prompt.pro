@@ -18,7 +18,8 @@ const stubs: Record<string, string> = {
   "@/lib/cors": `${none} getCorsHeaders = () => ({}); ${none} handleOptions = () => null;`,
   "@/lib/metered-upgrade": `${none} runMeteredUpgrade = null;`,
   "@/lib/run-upgrade": `${none} runUpgradeModel = null;`,
-  "@/lib/plans": "export {};", // only its types are used
+  "@/lib/upgrade-request": `${none} prepareUpgrade = null;`,
+  "@/lib/plans": `${none} mapStrategyToMode = null;`,
   "@/lib/models": `${none} estimateTokens = null;`,
   "@/lib/engine": `${none} isEngineV4Enabled = null;`,
   "./entitlement": `${none} checkWhopAccess = null; ${none} ensureProfile = null;`,

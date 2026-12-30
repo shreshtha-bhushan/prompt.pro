@@ -25,7 +25,8 @@ export const Empty = ({ icon, title, children, action, onAction }: { icon: IconN
   </div>
 );
 
-export const syncAccount = async () => (await ask('SYNC_ACCOUNT')).ok;
+/** What the account holds, and its plan and credits: they may have changed on the website */
+export const syncAccount = async () => (await Promise.all([ask('SYNC_ACCOUNT'), ask('REFRESH_ENTITLEMENT')]))[0].ok;
 
 /** One line above a list when the account can't be reached or the session has ended */
 export function Tell() {

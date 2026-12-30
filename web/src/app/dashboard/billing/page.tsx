@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { auth } from "@clerk/nextjs/server"
 import { redirect } from "next/navigation"
 import { getEntitlement } from "@/lib/entitlement"
+import { olderHistoryUntil } from "@/lib/plans"
 import { BillingClient } from "./billing-client"
 
 export const dynamic = "force-dynamic"
@@ -37,12 +38,20 @@ export default async function BillingPage({
   const { status } = await searchParams
   const notice = typeof status === "string" ? PAYMENT_NOTICES[status] : undefined
   const entitlement = await getEntitlement()
+  const keptUntil = entitlement && olderHistoryUntil(entitlement.tier, entitlement.ultraEndedAt, new Date())
 
   return (
     <div className="flex-1 p-6 md:p-8 max-w-5xl mx-auto space-y-8">
       {notice && (
         <p role="status" className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3 text-[13px] text-white/80">
           {notice}
+        </p>
+      )}
+      {keptUntil && (
+        <p className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3 text-[13px] text-white/80">
+          Your Ultra plan has ended. Upgrades older than 180 days stay until{" "}
+          {keptUntil.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })}, then they are deleted. They
+          stay if you return to Ultra before then.
         </p>
       )}
       <BillingClient entitlement={entitlement} />
