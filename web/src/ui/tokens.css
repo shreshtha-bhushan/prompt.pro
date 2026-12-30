@@ -1,0 +1,16 @@
+/* One place for colours, fonts and curves of the side panel and the dashboard */
+:root{
+--canvas:#080808;--base:#111113;--surface:#1c1c1e;--raised:#2c2c2e;--active:#3a3a3c;
+--ink:#fafafa;--picked:#e5e5ea;--soft:#aeaeb2;--mute:#8e8e93;--off:#636366;
+--ok:#30d158;--warn:#ff9f0a;--warn-text:#ffc266;--bad:#ff6961;
+--line:#ffffff14;--hover:#ffffff0d;--lit:#ffffff24;--dim:#ffffff0d;
+/* for shades of them: rgb(var(--light)/.2) */
+--light:255 255 255;--dark:0 0 0;--canvas-rgb:8 8 8;
+--white:#fff;--black:#000;--on-light:#111;--on-tag:#0a0a0c;--row-hover:#262628;--card-hover:#222225;
+--glass-nav:#121216b8;--glass-sheet:#232326f2;--glass-toast:#3a3a3cf2;--glass-menu:#2c2c2ef0;--solid:#232326;
+/* one part each: the switch that is off, the filled slider, its knob, and the two sides of a row */
+--hot:#ff453a;--fill-from:#6e6e73;--fill-mid:#c7c7cc;--fill-to:#f2f2f7;--knob:#ececf0;--take:#e9e9ee;--drop-from:#cf342b;--drop-to:#b9231b;
+--sans:var(--font-geist-sans,Geist),system-ui,sans-serif;--mono:var(--font-geist-mono,"Geist Mono"),ui-monospace,monospace;
+--spring:linear(0,.009,.035 2.1%,.141,.281 6.7%,.723 12.9%,.938 16.7%,1.017,1.045,1.051 24%,1.035 29%,1.005 38%,.998 45%,1);
+--out:cubic-bezier(.23,1,.32,1);--drawer:cubic-bezier(.32,.72,0,1);--g:16px}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){:root{--line:#ffffff4d;--soft:#d0d0d4;--mute:#b8b8bd}}

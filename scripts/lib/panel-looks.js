@@ -59,7 +59,7 @@ async function inspect(colours) {
     const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     if (!hit || !(el.contains(hit) || hit.contains(el) || hit.closest('label')?.contains(el) || hit.closest('.modes'))) bad.add(`out of reach: ${label(el)}, under ${hit ? label(hit) : 'nothing'}`);
     if (!el.matches('button') || el.matches('.link,.modeT')) continue;
-    const need = el.closest('.row,.caps,.acts,.chips,.card,.tell,.bar,.big,.seg,.head,.sheet,.nav,.toast,.stat,article') ? 32 : 44;
+    const need = el.closest('.row,.caps,.acts,.chips,.card,.tell,.sheetbar,.big,.seg,.head,.sheet,.nav,.toast,.stat,article') ? 32 : 44;
     // As high as a finger finds it: some have more room than they show. A day in the calendar is small by its nature
     const x = r.left + r.width / 2; const y = r.top + r.height / 2; const finds = (at) => el.contains(document.elementFromPoint(x, at));
     let up = 0; let down = 0; while (up < 30 && finds(y - up - 1)) up++; while (down < 30 && finds(y + down + 1)) down++;

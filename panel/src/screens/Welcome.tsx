@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { prefersCalm } from '../lib/motion';
+import { prefersCalm } from '@ui/lib/motion';
 import { saveSettings } from '../lib/settings';
 import { useSignIn } from '../lib/signIn';
 import { useStore } from '../lib/store';
-import { focusBack, keepTabInside } from '../ui/focus';
-import { Mark } from '../ui/icons';
-import { Star } from '../ui/Star';
-import { SwitchRow } from '../ui/Switch';
+import { focusBack, keepTabInside } from '@ui/focus';
+import { Mark } from '@ui/icons';
+import { Star } from '@ui/Star';
+import { SwitchRow } from '@ui/Switch';
 
 type View = 'choose' | 'waiting' | 'late' | 'steps';
 const LEAVE_MS = 240;

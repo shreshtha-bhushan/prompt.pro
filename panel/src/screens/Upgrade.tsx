@@ -1,22 +1,22 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useChat, useOwnUpgrades } from '../lib/chat';
 import { ask, type Answer, type Block, type RunningUpgrade } from '../lib/chrome';
-import { count } from '../lib/format';
+import { count } from '@ui/lib/format';
 import { useGo, type UpgradeChoices } from '../lib/go';
-import { useLater, useOnline } from '../lib/hooks';
-import { MODES } from '../lib/modes';
+import { useLater, useOnline } from '@ui/lib/hooks';
+import { MODES } from '@ui/lib/modes';
 import { planAfter } from '../lib/plans';
-import { sound } from '../lib/sound';
+import { sound } from '@ui/lib/sound';
 import { useStore } from '../lib/store';
 import { siteIn, useWrite, type Place } from '../lib/write';
-import { flyStar } from '../ui/fly';
-import { Mark } from '../ui/icons';
-import { Reveal } from '../ui/Reveal';
-import { Star } from '../ui/Star';
-import { StateButton } from '../ui/StateButton';
-import { Status, type State } from '../ui/Status';
-import { Page, usePage } from '../ui/surfaces';
-import { useToast } from '../ui/Toast';
+import { flyStar } from '@ui/fly';
+import { Mark } from '@ui/icons';
+import { Reveal } from '@ui/Reveal';
+import { Star } from '@ui/Star';
+import { StateButton } from '@ui/StateButton';
+import { Status, type State } from '@ui/Status';
+import { Page, usePage } from '@ui/surfaces';
+import { useToast } from '@ui/Toast';
 import { ResultView, strategyName, withoutDirective } from './Result';
 
 /** What the page follows. Everything about the upgrade itself is stored by the service worker. */

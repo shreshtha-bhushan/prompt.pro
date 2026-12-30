@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChatProvider } from './lib/chat';
 import { GoProvider, useWays } from './lib/go';
-import { followKeyboard } from './lib/motion';
+import { followKeyboard } from '@ui/lib/motion';
 import { planName } from './lib/plans';
 import { SignInProvider, useSignIn } from './lib/signIn';
-import { sound } from './lib/sound';
+import { sound } from '@ui/lib/sound';
 import { StoreProvider, useStore } from './lib/store';
 import { Context } from './screens/Context';
 import { History } from './screens/History';
@@ -15,12 +15,12 @@ import { Plans } from './screens/Plans';
 import { Profile } from './screens/Profile';
 import { useRefused } from './lib/remove';
 import { useUpgrades } from './screens/Upgrade';
-import { Icon, Mark } from './ui/icons';
-import { MenuProvider } from './ui/Menu';
-import { NavBar, TABS, type Tab } from './ui/NavBar';
-import { SurfacesProvider, usePage, useSheet } from './ui/surfaces';
-import { ToastProvider, useToast } from './ui/Toast';
-import { initials, listCounts } from './lib/format';
+import { Icon, Mark } from '@ui/icons';
+import { MenuProvider } from '@ui/Menu';
+import { NavBar, TABS, type Tab } from '@ui/NavBar';
+import { SurfacesProvider, usePage, useSheet } from '@ui/surfaces';
+import { ToastProvider, useToast } from '@ui/Toast';
+import { initials, listCounts } from '@ui/lib/format';
 import { useWelcome, Welcome } from './screens/Welcome';
 
 export function App() {

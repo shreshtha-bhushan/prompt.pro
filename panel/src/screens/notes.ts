@@ -1,5 +1,5 @@
 import { useChat } from '../lib/chat';
-import { useToast } from '../ui/Toast';
+import { useToast } from '@ui/Toast';
 import { useOnce } from './parts';
 
 /** Puts the notes in the chat's message, and takes them out again. The page says when they are there. */

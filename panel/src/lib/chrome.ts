@@ -1,6 +1,8 @@
 /** Messages to the service worker, and the shapes of what it stores. */
 
-export interface Refusal { ok: false; code: string; message?: string }
+import type { Mode, Refusal, Strategy } from '@ui/lib/types';
+
+export type { Mode, Refusal, Strategy };
 export type Answer<T = object> = ({ ok: true } & T) | Refusal;
 
 export const OFFLINE: Refusal = { ok: false, code: 'OFFLINE', message: "Couldn't reach PromptPro. Check your connection." };
@@ -14,9 +16,7 @@ export async function ask<T = Answer>(type: string, payload: object = {}): Promi
   }
 }
 
-export type Mode = 'quick' | 'advanced' | 'max';
 export type Tier = 'free' | 'plus' | 'max' | 'admin';
-export type Strategy = 'enhance' | 'concise' | 'elaborate';
 
 export interface Account { id: string; name: string; username: string; email: string; picture: string }
 export interface Project { id: string; name: string }

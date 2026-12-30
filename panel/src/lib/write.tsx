@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { FillSheet } from '../screens/FillSheet';
-import { CopyButton } from '../ui/CopyButton';
-import { useSheet } from '../ui/surfaces';
-import { useToast } from '../ui/Toast';
+import { CopyButton } from '@ui/CopyButton';
+import { useSheet } from '@ui/surfaces';
+import { useToast } from '@ui/Toast';
 import { SITES, siteOf, useChat, type SiteId } from './chat';
 import type { Refusal } from './chrome';
 import { blanksIn } from './shared';

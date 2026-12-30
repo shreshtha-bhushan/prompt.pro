@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { CHAT_URL, chatPage, fakeChrome, signedIn } from '../test/chrome';
-import { finger, size } from '../test/gesture';
+import { finger, size } from '@ui/test/gesture';
 
 const now = new Date();
 const daysAgo = (n: number, hour = 12) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n, n ? hour : 0, 1).getTime();

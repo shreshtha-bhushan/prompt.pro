@@ -1,5 +1,5 @@
 import { ShaderMount, heatmapFragmentShader, toProcessedHeatmap } from '@paper-design/shaders';
-import { STARS, uniforms } from '../src/ui/star-settings';
+import { STARS, uniforms } from '@ui/star-settings';
 
 // The same star as web/public/icon.svg
 const ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0A0A0A"/><path d="M16 4C16 13 21 16 28 16C21 16 16 19 16 28C16 19 11 16 4 16C11 16 16 13 16 4Z" fill="#FFFFFF"/></svg>');

@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import { SITES, siteOf, type SiteId } from '../lib/chat';
 import { ask, type Answer, type Block } from '../lib/chrome';
-import { shortDate } from '../lib/format';
+import { shortDate } from '@ui/lib/format';
 import { useDelete } from '../lib/remove';
 import { useStore } from '../lib/store';
-import { Field, Form, TextField } from '../ui/Form';
-import { Icon } from '../ui/icons';
-import { Menu } from '../ui/Menu';
-import { useSheet } from '../ui/surfaces';
-import { Swap } from '../ui/Swap';
+import { Field, Form, TextField } from '@ui/Form';
+import { Icon } from '@ui/icons';
+import { Menu } from '@ui/Menu';
+import { useSheet } from '@ui/surfaces';
+import { Swap } from '@ui/Swap';
 import { useOnce } from './parts';
 
 /** A new note, or one to edit */

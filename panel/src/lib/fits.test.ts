@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import worker from '../../../background/service-worker.js?raw';
-import { LIMITS, fits } from './fits';
+import { LIMITS, fits } from '@ui/lib/fits';
 
 const note = (title: string, size: number) => ({ id: title, title, content: 'x'.repeat(size) });
 

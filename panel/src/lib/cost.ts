@@ -1,5 +1,5 @@
-import { count } from './format';
-import { MODES } from './modes';
+import { count } from '@ui/lib/format';
+import { MODES } from '@ui/lib/modes';
 import type { Store } from './store';
 
 export interface Cost {

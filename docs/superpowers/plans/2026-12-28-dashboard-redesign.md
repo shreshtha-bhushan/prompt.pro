@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** the user approved the design on 28 December 2026 and asked for tasks 1 to 10 to be settled. They were amended the same day after an outside review; section 7 of the spec lists what was taken and what was not. On 28 December the user also approved items H, C, D and I (Tasks 1, 13, 14 and 15), as decisions: **building is not approved, and neither is any change to the live database.** The exception is Task 15, which the user then asked to have built on its own branch. Task 11 (item A) still needs its own yes, because it changes prices. They also chose 30 days of grace for history after someone leaves Ultra. Open: items A, E, F, G and J.
+**Status:** the user approved the design on 28 December 2026 and asked for tasks 1 to 10 to be settled. They were amended the same day after an outside review; section 7 of the spec lists what was taken and what was not. On 28 December the user also approved items H, C, D and I (Tasks 1, 13, 14 and 15), as decisions: at that time building was not approved. **On 30 December 2026 the user approved building tasks 1 to 10 on a new branch, `feat/dashboard-redesign`. Tasks 13 and 14 are not built with them, and no change to the live database, no push and no release is approved.** Task 15 was built on its own branch. Task 11 (item A) still needs its own yes, because it changes prices. They also chose 30 days of grace for history after someone leaves Ultra. Open: items A, E, F, G and J.
 
 **Goal:** the dashboard becomes the side panel's big sibling: the same parts and words in a Mac-style window, with every number true or marked as an estimate.
 
@@ -71,20 +71,20 @@ Tests of plain `.ts` files are `*.test.ts` and run with `node --test`, as today.
 
 A trial on a copy, on 28 December, showed what this needs. The panel builds from the moved folder with the same size and one copy of React. Next.js builds eleven of the parts and draws them on the server, after the three fixes in step 4. The other faults it found are in the steps too.
 
-- [ ] **Step 1:** Add Vitest for `src/**/*.test.tsx` as `test:ui` in `web/`, with `npm test` running `node --test` and then it. Move the tests of the parts with the parts; they run in `web/` only. `fits.test.ts` stays in `panel/`, because it reads the service worker.
-- [ ] **Step 2:** Write the new tests:
+- [x] **Step 1:** Add Vitest for `src/**/*.test.tsx` as `test:ui` in `web/`, with `npm test` running `node --test` and then it. Move the tests of the parts with the parts; they run in `web/` only. `fits.test.ts` stays in `panel/`, because it reads the service worker.
+- [x] **Step 2:** Write the new tests:
   - Every part renders with `renderToString` where `document`, `window` and `navigator` do not exist.
   - `Sheet place="center"` closes with Escape and returns the focus.
   - `NavBar` with `links`: four links, one with `aria-current="page"`, no `role="tab"`.
   - The four pictures in `web/public/` equal those in `panel/public/`, byte for byte.
   - Every import in `ui/` leads to `ui/`, `react`, `react-dom` or `@paper-design/shaders`; a file that imports `@/lib/plans` or `next/link` fails the test.
   - `ui.css` has no colour outside `tokens.css`, no `@tailwind`, no `@layer`, and no bare element selector.
-- [ ] **Step 3:** Run `npm run test:ui`. Expected: FAIL. `stage.ts` calls `document` when it is loaded; `Star` and `useOnline` have no server value.
-- [ ] **Step 4:** Move the files and fix the three: a guard in `stage.ts`; server values "calm", "visible" and "online" for `useSyncExternalStore`. `shader.ts` loads `/star.png`, because `star.png` alone breaks on `/dashboard/history`. Files in `ui/` import only from `ui/`, `react` and the shader package, never from `@/` or `next/*`.
-- [ ] **Step 5:** Split `panel/src/styles.css`. Rules of the shared parts go to `ui.css`, rules of the panel's screens stay. Resets are written `:where(.pp) button`, so that they never reach the public pages. Fonts come from `var(--sans)` and `var(--mono)`. The class `bar` becomes `sheetbar`, because `globals.css` has a `.bar` too. The panel imports the file with `layer(components)`; the dashboard's layout imports it without a layer, after `globals.css`.
-- [ ] **Step 6:** In the panel: alias `@ui` to `web/src/ui`, `resolve.dedupe` for `react`, `react-dom` and `@paper-design/shaders`, the same three plus `react/*` as `paths` in `tsconfig.json`, and `@types/node`. Nothing in `panel/` may need `web/node_modules`.
-- [ ] **Step 7:** Run all tests, typecheck and build in `panel/` with `web/node_modules` absent (a fresh clone), then all tests and `npm run build` in `web/`, then every script in `scripts/` that opens the panel. Expected: PASS; the panel's JavaScript within 1% of before; pictures of all its screens at 320, 380 and 480 px equal to those from before the move.
-- [ ] **Step 8:** Commit `refactor(ui): one home for the parts of the panel and the dashboard`.
+- [x] **Step 3:** Run `npm run test:ui`. Expected: FAIL. `stage.ts` calls `document` when it is loaded; `Star` and `useOnline` have no server value.
+- [x] **Step 4:** Move the files and fix the three: a guard in `stage.ts`; server values "calm", "visible" and "online" for `useSyncExternalStore`. `shader.ts` loads `/star.png`, because `star.png` alone breaks on `/dashboard/history`. Files in `ui/` import only from `ui/`, `react` and the shader package, never from `@/` or `next/*`.
+- [x] **Step 5:** Split `panel/src/styles.css`. Rules of the shared parts go to `ui.css`, rules of the panel's screens stay. Resets are written `:where(.pp) button`, so that they never reach the public pages. Fonts come from `var(--sans)` and `var(--mono)`. The class `bar` becomes `sheetbar`, because `globals.css` has a `.bar` too. The panel imports the file with `layer(components)`; the dashboard's layout imports it without a layer, after `globals.css`.
+- [x] **Step 6:** In the panel: alias `@ui` to `web/src/ui`, `resolve.dedupe` for `react`, `react-dom` and `@paper-design/shaders`, the same three plus `react/*` as `paths` in `tsconfig.json`, and `@types/node`. Nothing in `panel/` may need `web/node_modules`.
+- [x] **Step 7:** Run all tests, typecheck and build in `panel/` with `web/node_modules` absent (a fresh clone), then all tests and `npm run build` in `web/`, then every script in `scripts/` that opens the panel. Expected: PASS; the panel's JavaScript within 1% of before; pictures of all its screens at 320, 380 and 480 px equal to those from before the move.
+- [x] **Step 8:** Commit `refactor(ui): one home for the parts of the panel and the dashboard`.
 
 ### Task 2: The window
 

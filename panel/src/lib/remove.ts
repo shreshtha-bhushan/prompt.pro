@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { useToast } from '../ui/Toast';
+import { useToast } from '@ui/Toast';
 import { ask, type Answer } from './chrome';
 import { useStore } from './store';
 

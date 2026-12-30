@@ -1,17 +1,17 @@
 import { useMemo, useState } from 'react';
 import { ask, type Answer, type Project } from '../lib/chrome';
 import { useChat } from '../lib/chat';
-import { count } from '../lib/format';
+import { count } from '@ui/lib/format';
 import { useGo } from '../lib/go';
-import { useLater, useSoon } from '../lib/hooks';
+import { useLater, useSoon } from '@ui/lib/hooks';
 import { visibleBlocks } from '../lib/shared';
 import { useStore } from '../lib/store';
-import { Field, Form } from '../ui/Form';
-import { Icon } from '../ui/icons';
-import { Pick } from '../ui/Pick';
-import { StateButton, useAction } from '../ui/StateButton';
-import { useSheet } from '../ui/surfaces';
-import { useToast } from '../ui/Toast';
+import { Field, Form } from '@ui/Form';
+import { Icon } from '@ui/icons';
+import { Pick } from '@ui/Pick';
+import { StateButton, useAction } from '@ui/StateButton';
+import { useSheet } from '@ui/surfaces';
+import { useToast } from '@ui/Toast';
 
 /** Choose a project, or make one. */
 export function ProjectSheet() {
