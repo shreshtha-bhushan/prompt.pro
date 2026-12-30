@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/current-user";
+import { ensureProfile } from "@/lib/entitlement";
 import { getAdminClient } from "@/lib/supabase/admin";
 import {
   PLAN_CONFIG,
@@ -31,20 +32,15 @@ export async function getAnalytics(userId: string, range: string) {
   const days =
     range === "7d" ? 7 : range === "90d" ? 90 : range === "1y" ? 365 : 30;
   const db = getAdminClient();
-  const [user, profileResult, result] = await Promise.all([
+  const [user, profile, result] = await Promise.all([
     getCurrentUser(),
-    db
-      .from("profiles")
-      .select("plan_tier,credits_balance")
-      .eq("clerk_id", userId)
-      .single(),
+    // This may be a new user's first page. Null when the row can't be read or made.
+    ensureProfile(userId),
     db.rpc("usage_summary", { account_id: userId, window_days: days }),
   ]);
-  const profile = profileResult.data;
   if (
     !user ||
     user.id !== userId ||
-    profileResult.error ||
     !profile ||
     result.error ||
     !result.data ||
