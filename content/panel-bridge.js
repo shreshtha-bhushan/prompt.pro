@@ -8,9 +8,10 @@
   const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
   const here = () => location.origin + location.pathname;
 
-  // A request to fix a reply can hold the reply's text, which must not leave this page. While it is in the message
-  // box, Autocomplete gets nothing of the box, also when the user has changed it, until the box is empty again.
-  const REQUEST = /Rewrite (?:your last reply|the text below)\. Keep these rules:/; // also in a draft the site put back. See fixRequest in panel/src/screens/CheckSheet.tsx
+  // A request to fix a reply, and work continued from another AI, can hold a reply's text, which must not leave this
+  // page. While it is in the message box, Autocomplete gets nothing of the box, also when the user has changed it, until the box is empty again.
+  // Also in a draft the site put back. See fixRequest in panel/src/screens/CheckSheet.tsx and packText in panel/src/lib/handover.ts
+  const REQUEST = /Rewrite (?:your last reply|the text below)\. Keep these rules:|I am continuing work from (?:ChatGPT|Claude|Gemini|Grok|another chat)\./;
   let held = false;
   let writing = false;
   /** Whether Autocomplete must not see `text`, the user's part of the message box */
@@ -99,8 +100,9 @@
       PANEL_READ: async () => {
         await getPicker()?.refresh();
         const { text, attached } = read();
+        const hasBox = !!adapter.getInputField();
         const blocks = attached ? attached.blocks : PromptProContext.blocksNotInText(getPicker()?.inUse().blocks || [], text);
-        return { ok: true, text, blocks: blocks.map(({ title, content }) => ({ title, content })), attached: !!attached, url: here() };
+        return { ok: true, text, blocks: blocks.map(({ title, content }) => ({ title, content })), attached: !!attached, url: here(), site: adapter.siteId, hasBox };
       },
       // The reply is read here and nowhere else: only a press in the panel sends this
       PANEL_READ_REPLY: async () => {

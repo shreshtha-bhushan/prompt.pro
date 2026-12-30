@@ -119,10 +119,10 @@ const EDITORS = {
   },
 };
 
-async function openSite(browser, site, { connect, editor: behaviour = sites[site][2], change = (html) => html, viewport = { width: 1280, height: 800 }, replace = {} }) {
+async function openSite(browser, site, { connect, editor: behaviour = sites[site][2], change = (html) => html, url: at, viewport = { width: 1280, height: 800 }, replace = {} }) {
   const source = (file) => (replace[file] ? fs.readFileSync(replace[file], 'utf8') : read(file));
   const styles = source('styles/injected.css');
-  const [url, body] = sites[site];
+  const [usual, body] = sites[site]; const url = at || usual;
   const context = await browser.newContext({ viewport });
   await context.route('**/*', (r) => {
     if (r.request().url().endsWith('/styles/injected.css')) {

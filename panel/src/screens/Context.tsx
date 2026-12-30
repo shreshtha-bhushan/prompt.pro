@@ -9,11 +9,12 @@ import { useStore } from '../lib/store';
 import { Icon } from '../ui/icons';
 import { Menu, useMenu } from '../ui/Menu';
 import { PullToSync } from '../ui/PullToSync';
-import { useSheet } from '../ui/surfaces';
+import { usePage, useSheet } from '../ui/surfaces';
 import { Swap } from '../ui/Swap';
 import { Ticker } from '../ui/Ticker';
 import { SwipeRow } from '../ui/SwipeRow';
 import { Switch } from '../ui/Switch';
+import { Continue } from './Continue';
 import { useNotes } from './notes';
 import { NoteSheet } from './NoteSheet';
 import { Bones, Empty, LimitSheet, syncAccount, Tell } from './parts';
@@ -23,6 +24,7 @@ import { DeleteProject, ProjectForm, ProjectSheet } from './ProjectSheet';
 export function Context() {
   const { loading, account, expired, project, blocks, plan } = useStore();
   const sheet = useSheet();
+  const page = usePage();
   const place = project?.name ?? 'General';
   const own = visibleBlocks(blocks, project?.id ?? null);
   const notes = own.filter((b) => b.kind !== 'rules');
@@ -35,6 +37,7 @@ export function Context() {
     <div className="big">
       <button type="button" className="proj" aria-haspopup="dialog" aria-label={`Project: ${place}. Change project`} onClick={() => sheet.open('Projects', <ProjectSheet />)}><span>{place}</span><Icon name="updown" size={18} /></button>
       {project && <Menu label="Project options" trigger={<button type="button" className="rd" aria-label="Project options"><Icon name="more" /></button>} items={[
+        { key: 'continue', title: 'Continue in another AI', icon: 'out', onPick: () => page.open(<Continue />) },
         { key: 'rename', title: 'Rename project', icon: 'pen', onPick: () => sheet.open('Rename project', <ProjectForm project={project} />) },
         { key: 'delete', title: 'Delete project', icon: 'bin', danger: true, onPick: () => sheet.open(`Delete ${project.name}?`, <DeleteProject project={project} />) }
       ]} />}

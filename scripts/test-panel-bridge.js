@@ -53,16 +53,24 @@ const everywhere = {
     await p.page.keyboard.type(' Now'); await p.page.waitForTimeout(500);
     assert.strictEqual((await p.last()).text, `${PROMPT} Now`);
   }],
-  'Add notes and Remove notes leave the words as they were': [{}, async (p) => {
+  'Add notes and Remove notes leave the words as they were': [{}, async (p, site) => {
     assert.deepStrictEqual(await p.tell('PANEL_ADD_NOTES'), { ok: true });
     same(await p.text(), NOTES + PROMPT);
     await p.page.waitForTimeout(500);
     assert.deepStrictEqual([(await p.last()).text, (await p.last()).notes], [PROMPT, 'added']);
     const read = await p.read();
-    assert.deepStrictEqual(read, { ok: true, text: PROMPT, attached: true, url: p.url, blocks: BLOCKS.slice(0, 2).map(({ title, content }) => ({ title, content })) });
+    assert.deepStrictEqual(read, { ok: true, text: PROMPT, attached: true, url: p.url, site: siteId(site), hasBox: true, blocks: BLOCKS.slice(0, 2).map(({ title, content }) => ({ title, content })) });
     assert.deepStrictEqual(await p.tell('PANEL_ADD_NOTES'), { ok: true }); same(await p.text(), NOTES + PROMPT); // once
     assert.deepStrictEqual(await p.tell('PANEL_REMOVE_NOTES'), { ok: true });
     assert.strictEqual((await p.read()).text, PROMPT); same(await p.text(), PROMPT);
+  }],
+  'work continued from another AI never reaches Autocomplete': [{ prompt: '' }, async (p) => {
+    const sent = () => p.worker.calls.filter((c) => c.url.endsWith('/api/autocomplete'));
+    const read = await p.read(); assert.deepStrictEqual([read.hasBox, read.text], [true, '']);
+    const { ok } = await p.write('I am continuing work from Claude.\n\nLast reply in Claude\nThe zebra opens on Monday', '', { quiet: true });
+    assert.strictEqual(ok, true); await p.more(' and more'); await p.page.waitForTimeout(900); assert.deepStrictEqual(sent(), []);
+    // The site put it back after a reload: nothing told the page to be quiet
+    assert.strictEqual(await p.page.evaluate(() => PromptProBridge.quiet('x I am continuing work from another chat.\n\nzebra')), true);
   }],
   'a request with the text of a reply never reaches Autocomplete': [{}, async (p) => {
     const ASK = 'Rewrite the text below. Keep these rules:\n- No emojis\n\nThe zebra opens on Monday';
