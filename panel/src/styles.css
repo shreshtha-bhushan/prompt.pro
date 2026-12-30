@@ -114,7 +114,8 @@ svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stro
 .tx b,.tx small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tx b{font-size:15px;font-weight:500;letter-spacing:-.005em}
 .tx small{font-size:13px;line-height:18px;color:var(--soft)}
-.tx.wrap small{white-space:normal}
+.tx.wrap small,.tx.all b{white-space:normal}
+.tx.all b,.tx.all small{overflow-wrap:anywhere}
 .val{display:flex;align-items:center;gap:6px;color:var(--soft);font-size:15px;white-space:nowrap}
 .ico{color:var(--soft)}
 /* the old popup's switch, value for value; the sweep runs only while the pointer is on it */

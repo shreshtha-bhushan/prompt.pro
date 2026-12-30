@@ -17,6 +17,7 @@ import { Switch } from '../ui/Switch';
 import { useNotes } from './notes';
 import { NoteSheet } from './NoteSheet';
 import { Bones, Empty, LimitSheet, syncAccount, Tell } from './parts';
+import { RulesRow } from './Rules';
 import { DeleteProject, ProjectForm, ProjectSheet } from './ProjectSheet';
 
 export function Context() {
@@ -24,6 +25,8 @@ export function Context() {
   const sheet = useSheet();
   const place = project?.name ?? 'General';
   const own = visibleBlocks(blocks, project?.id ?? null);
+  const notes = own.filter((b) => b.kind !== 'rules');
+  const rules = account && project && <RulesRow />;
   const add = () => (isLimitReached(plan.limits, 'contextBlocks', blocks.length)
     ? sheet.open(`All ${limitOf(plan.limits, 'contextBlocks')} notes are used`, <LimitSheet kind="contextBlocks" />)
     : sheet.open('New note', <NoteSheet />));
@@ -40,10 +43,14 @@ export function Context() {
     {loading ? <Bones rows={3} /> : <>
       <Tell />
       {!own.length ? (
-        <Empty icon="context" title={project ? `Nothing saved for ${place}` : 'Tell the AI once'} action="New note" onAction={add}>Save facts such as your audience or tech stack, then add them to any chat.</Empty>
+        <>
+          <Empty icon="context" title={project ? `Nothing saved for ${place}` : 'Tell the AI once'} action="New note" onAction={add}>Save facts such as your audience or tech stack, then add them to any chat.</Empty>
+          {rules}
+        </>
       ) : <>
         <Where own={own} />
-        <div className="grp">{own.map((note) => <Note key={note.id} note={note} />)}</div>
+        {rules}
+        {notes.length > 0 && <div className="grp">{notes.map((note) => <Note key={note.id} note={note} />)}</div>}
       </>}
     </>}
   </>;

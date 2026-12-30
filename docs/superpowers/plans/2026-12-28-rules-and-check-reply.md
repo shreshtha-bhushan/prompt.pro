@@ -250,7 +250,7 @@ useRules(): {
 type Saved = { ok: true } | { ok: false; code: string; message: string };
 ```
 
-- [ ] **Step 1:** Write the tests.
+- [x] **Step 1:** Write the tests.
 
   **Row in Context:** shown only when a project is chosen and you are signed in, above the notes. No rules: "Rules" and "What every reply must follow", no switch. With rules: "5 rules. No more than 60 words" and a switch. The Rules note is not in the list of notes below, but counts in "2 of 10 notes on" and in the preview, where it comes first.
 
@@ -265,10 +265,10 @@ type Saved = { ok: true } | { ok: false; code: string; message: string };
   - Delete shows "Rule deleted" with Undo. Undo puts that rule back at its place in the rules as they are **now**, so a rule added since stays.
   - The project or account changes while the page or drawer is open: both close, and nothing is saved to the new one.
   - A rule `<img onerror=…>` shows as those characters.
-- [ ] **Step 2:** Run `npm test` in `panel/`. Expected: FAIL.
-- [ ] **Step 3:** Build it from the prototype.
-- [ ] **Step 4:** Run `npm test` and `npm run typecheck`, and compare with the prototype at 380 px. Expected: pass, no visible difference.
-- [ ] **Step 5:** Commit `feat(panel): rules for a project`.
+- [x] **Step 2:** Run `npm test` in `panel/`. Expected: FAIL.
+- [x] **Step 3:** Build it from the prototype.
+- [x] **Step 4:** Run `npm test` and `npm run typecheck`, and compare with the prototype at 380 px. Expected: pass, no visible difference.
+- [x] **Step 5:** Commit `feat(panel): rules for a project`.
 
 ### Task 7: Check the last reply
 
@@ -307,7 +307,7 @@ type Saved = { ok: true } | { ok: false; code: string; message: string };
 
 **Interfaces:** Consumes `CONTEXT_SAVE_BLOCK`, `CONTEXT_DELETE_BLOCK` and `<Menu>`.
 
-- [ ] **Step 1:** Write the tests:
+- [x] **Step 1:** Write the tests:
   - **Copy to project** is in a saved note's drawer when there is somewhere to copy to. The menu lists the other places, General included, never the note's own.
   - The copy has a new id, the same title, text and source, and starts switched **off**. Changing one leaves the other as it was.
   - "Copied to Harbor Studio" with Undo, which deletes the copy only. If Undo can't reach the server: "Couldn't undo. Delete the copy in Harbor Studio."
@@ -315,9 +315,9 @@ type Saved = { ok: true } | { ok: false; code: string; message: string };
   - On Free with 5 notes: "All 5 notes are used". Nothing is copied.
   - The project was deleted meanwhile: "That project no longer exists. Choose another."
   - The account changed: nothing is copied.
-- [ ] **Step 2:** Run `npm test`. Expected: FAIL.
-- [ ] **Step 3:** Build it. Run `npm test` and `npm run typecheck`. Expected: pass.
-- [ ] **Step 4:** Commit `feat(panel): copy a note to another project`.
+- [x] **Step 2:** Run `npm test`. Expected: FAIL.
+- [x] **Step 3:** Build it. Run `npm test` and `npm run typecheck`. Expected: pass.
+- [x] **Step 4:** Commit `feat(panel): copy a note to another project`.
 
 ### Task 9: The whole release, checked
 
