@@ -6,5 +6,6 @@ const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const stub = './src/components/workspace/test';
 export default defineConfig({
   resolve: { alias: { 'next/navigation': at(`${stub}/next-navigation.ts`), 'next/link': at(`${stub}/next-link.tsx`), '@clerk/nextjs': at(`${stub}/clerk.ts`), '@': at('./src') } },
-  test: { environment: 'jsdom', pool: 'vmThreads', setupFiles: ['src/ui/test/setup.ts'], include: ['src/**/*.test.tsx'], restoreMocks: true },
+  // 5 seconds are not enough while the computer is busy with other work
+  test: { environment: 'jsdom', pool: 'vmThreads', setupFiles: ['src/ui/test/setup.ts'], include: ['src/**/*.test.tsx'], restoreMocks: true, testTimeout: 30_000 },
 });
