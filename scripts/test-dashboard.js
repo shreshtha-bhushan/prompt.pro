@@ -133,6 +133,36 @@ const parts = {
     await phone.getByRole('button', { name: 'Back to the list' }).tap(); check('with a way back', await until(() => phone.locator('.pn.list').isVisible())); await phone.end();
   },
 
+  /** Prompts and projects: one text in two tabs, a new note, the switches, and a phone */
+  async library(d) {
+    await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); const { projects } = await sample(d.cloud);
+    const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/library-${name}.png` });
+    const page = await d.open('user_1'); const other = await d.open('user_1');
+    for (const tab of [page, other]) { await tab.goto('/dashboard/library'); await ready(tab); await tab.locator('.pn.list [data-row]').first().waitFor(); }
+    const text = (tab) => tab.locator('.ed textarea'); const save = (tab) => tab.getByRole('button', { name: 'Save prompt' });
+    await text(page).fill('mine, still being written'); await text(other).fill('from the other tab {{client}}'); await save(other).click(); await other.getByText('Saved', { exact: true }).waitFor();
+    check('the focus stays in the editor after saving', await other.evaluate(() => document.activeElement.matches('.ed textarea')));
+    await page.evaluate(() => window.postMessage({ type: 'LIBRARY_UPDATED' }, '*')); await wait(1200); check('a live update keeps the words being written', await text(page).inputValue() === 'mine, still being written');
+    await page.reload(); await ready(page); await text(page).waitFor(); check('so does a reload', await text(page).inputValue() === 'mine, still being written');
+    await save(page).click(); await page.getByText('This changed somewhere else').waitFor(); await wait(300); await shot(page, 'changed'); check('two tabs: the second one is asked', true);
+    await page.getByRole('button', { name: 'Keep mine' }).click(); check('Keep mine is stored', await until(async () => (await d.cloud.db.query("select count(*) as n from snippets where content = 'mine, still being written'")).rows[0].n == 1));
+    // a project
+    await page.getByRole('link', { name: 'PromptPro', exact: false }).filter({ hasText: '2' }).first().click(); await page.waitForURL(/project=/); await page.getByRole('heading', { level: 1, name: 'PromptPro' }).waitFor(); await wait(400); await shot(page, 'project');
+    await page.getByRole('button', { name: 'New note' }).click(); check('a new note starts in its title', await until(() => page.evaluate(() => document.activeElement.name === 'title')));
+    await page.keyboard.type('Long note'); await page.getByRole('textbox', { name: 'Note' }).fill('x'.repeat(5255)); await wait(200); await shot(page, 'new'); await page.getByRole('button', { name: 'Save note' }).click();
+    check('a long note says how much is read', await until(async () => (await page.locator('.pn.insp').innerText()).includes('First 4,000 of 5,255'))); await wait(500); await shot(page, 'long');
+    check('the sidebar counts it', await until(async () => /3/.test(await page.locator('.side nav a[aria-current=page] small').innerText())));
+    await page.getByRole('switch', { name: 'Use Brand voice' }).click(); await page.reload(); await ready(page); await page.getByRole('switch').first().waitFor(); check('a switch stays over a reload', await page.getByRole('switch', { name: 'Use Brand voice' }).getAttribute('aria-checked') === 'false' && await page.getByRole('switch', { name: 'Use Tech stack' }).getAttribute('aria-checked') === 'true');
+    await page.getByRole('link', { name: 'New project' }).click(); await page.getByRole('textbox', { name: 'Name' }).fill('promptpro'); await page.getByRole('button', { name: 'Create project' }).click(); await page.getByText('You already have a project called promptpro.').waitFor(); check('a taken name says so', true); await wait(300); await shot(page, 'taken');
+    await page.getByRole('textbox', { name: 'Name' }).fill('Bakery'); await page.locator('.sheet button[type=submit]').click(); check('a new project opens and is in the sidebar', await until(async () => (await page.locator('.side nav a[aria-current=page]').innerText()).includes('Bakery')), await page.locator('.side nav').innerText()); await wait(400); await shot(page, 'empty-project');
+    await page.goto(`/dashboard/library?project=${projects[0]}`); await ready(page); await page.getByRole('button', { name: 'Project options' }).click(); await page.getByRole('menuitem', { name: 'Delete project' }).click(); await page.getByText('Its 3 notes are deleted too.').waitFor(); await wait(300); await shot(page, 'delete');
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete project' }).click(); await page.getByRole('heading', { level: 1, name: 'General' }).waitFor(); check('a deleted project takes its notes along', (await d.cloud.db.query("select count(*) as n from snippets where type = 'context'")).rows[0].n == 2);
+    const real = (list) => list.filter((e) => !/status of 409/.test(e)); check('no errors', !real(page.errors).length && !other.errors.length, [page.errors, other.errors]); await page.end(); await other.end();
+    const phone = await d.open('user_1', { size: [390, 844], hasTouch: true, isMobile: true }); await phone.goto(`/dashboard/library?project=${projects[1]}`); await phone.locator('.pn.list [data-row]').first().waitFor(); await wait(500); await shot(phone, 'phone');
+    await phone.getByRole('button', { name: 'What the AI gets' }).tap(); await phone.getByRole('dialog').getByText('of 12,000 characters').waitFor(); await wait(500); await shot(phone, 'phone-gets'); check('on a phone what the AI gets is a sheet', true); await phone.keyboard.press('Escape'); await wait(500);
+    await phone.locator('.pn.list [data-row]').first().tap(); await phone.locator('.ed').waitFor(); await phone.getByRole('textbox', { name: 'Note' }).fill('Closed on Mondays.'); await wait(300); await shot(phone, 'phone-edit'); check('and the editor fills it', !(await phone.locator('.pn.list').isVisible()) && await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await phone.end();
+  },
+
   /** Search, with the keyboard only */
   async search(d) {
     await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); await sample(d.cloud);

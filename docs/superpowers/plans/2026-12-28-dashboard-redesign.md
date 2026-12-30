@@ -146,7 +146,7 @@ A trial on a copy, on 28 December, showed what this needs. The panel builds from
 - `readSwitches(userId): Record<string, boolean>`, `setSwitch(userId, noteId, on): void`, in `localStorage`: this browser only. A note without an entry is on in its project and off in General.
 - `notesInUse(notes: Note[], projectId: string | null, switches): { title: string; content: string }[]`, oldest first. Tasks 6 and 7 use the same call, with `fits()` for what the AI reads.
 
-- [ ] **Step 1:** Write the tests:
+- [x] **Step 1:** Write the tests:
   - Save and Cancel show only after a change; typing the old text back hides them.
   - A live update to the note being edited keeps the unsaved words. Saving then says "This changed somewhere else" and offers **Keep mine** and **Use the newer one**. The check is part of the update itself (`content` must still equal `base`), so that two tabs can't both win.
   - `notesInUse` for project A never returns a note of B or General. Its rule equals `visibleBlocks` in `shared/context-rules.js` for the same notes.
@@ -155,9 +155,9 @@ A trial on a copy, on 28 December, showed what this needs. The panel builds from
   - Deleting a project names how many notes go with it, from `countProjectBlocks`; if that can't be asked, it says so and does not delete. A project name that is taken gives the message from `saveErrorMessage`.
   - Signing in as someone else shows none of the first account's edits or switches.
   - An unknown `?project=` says "This project is gone" and offers General.
-- [ ] **Step 2:** Run. Expected: FAIL.
-- [ ] **Step 3:** Build both pages on the same route: without `project` it is the prompt library, `?project=<id>` or `?project=general` is a project. Prompts are every row whose type is not `context`. "What the AI gets" is the inspector. Under the switches write once: "These switches count in Studio, in this browser." (Item E in the spec.)
-- [ ] **Step 4:** Run. Expected: PASS. Commit `feat(dashboard): library and projects`.
+- [x] **Step 2:** Run. Expected: FAIL.
+- [x] **Step 3:** Build both pages on the same route: without `project` it is the prompt library, `?project=<id>` or `?project=general` is a project. Prompts are every row whose type is not `context`. "What the AI gets" is the inspector. Under the switches write once: "These switches count in Studio, in this browser." (Item E in the spec.)
+- [x] **Step 4:** Run. Expected: PASS. Commit `feat(dashboard): library and projects`.
 
 ### Task 6: Studio
 

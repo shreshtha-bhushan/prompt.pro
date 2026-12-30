@@ -12,6 +12,7 @@ import { Tool, Toolbar, Tools } from "@/components/workspace/Toolbar"
 import { Bones } from "@/components/workspace/Waiting"
 import { setAddress } from "@/lib/dashboard/address"
 import { putDraft } from "@/lib/dashboard/draft"
+import { readLastProject } from "@/lib/dashboard/last-project"
 import { clearUpgrades, dayRange, deleteUpgrade, mergeRows, nextPage, oneUpgrade, PAGE_ROWS, renew, SITES, siteName, strategyName, type Page, type Upgrade } from "@/lib/dashboard/rows"
 import { savePrompt, unsavePrompt } from "@/lib/dashboard/save-prompt"
 import { useSettled } from "@/lib/dashboard/settled"
@@ -281,7 +282,7 @@ function useActs() {
       return true
     },
     studio(row: Upgrade) {
-      putDraft(userId, originalOf(row) || (row.upgraded_prompt ?? ""), null)
+      putDraft(userId, originalOf(row) || (row.upgraded_prompt ?? ""), readLastProject(userId))
       router.push("/dashboard/optimization")
     },
   }

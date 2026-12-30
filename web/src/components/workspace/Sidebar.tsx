@@ -27,7 +27,7 @@ export function Sidebar() {
       <button type="button" className="seek" onClick={search}><Icon name="find" size={16} /><span>Search</span><kbd>{shortcut('K')}</kbd></button>
       <nav aria-label="Main">
         <Pages />
-        <div className="sh"><h2>Projects</h2></div>
+        <div className="sh"><h2>Projects</h2><Go className="ib" href="/dashboard/library?new=project" aria-label="New project" title="New project"><Icon name="plus" size={16} /></Go></div>
         <ProjectLink id={null} name="General" />
         <Suspense><Projects /></Suspense>
       </nav>

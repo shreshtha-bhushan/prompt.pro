@@ -41,5 +41,16 @@ export function useSidebarData(): Numbers {
   const { first, newer } = useContext(Context);
   return newer !== undefined ? newer : use(first);
 }
+/** The same without waiting: undefined until they are there. */
+export function useNumbersLater(): Numbers | undefined {
+  const { first, newer } = useContext(Context);
+  const [got, setGot] = useState<{ of: Promise<Numbers>; data: Numbers }>();
+  useEffect(() => {
+    let stale = false;
+    first.then((data) => { if (!stale) setGot({ of: first, data }); }, () => {});
+    return () => { stale = true; };
+  }, [first]);
+  return newer !== undefined ? newer : got?.data; // the last ones, until newer ones are there
+}
 /** Asks for the numbers again, for example after something was saved or deleted. */
 export const useRefreshNumbers = () => useContext(Context).refresh;

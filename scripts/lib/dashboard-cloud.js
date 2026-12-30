@@ -179,7 +179,7 @@ async function startCloud({ port = 0 } = {}) {
       if (one && Array.isArray(out) && out.length !== 1) return { status: 406, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: 'PGRST116', message: 'no single row', details: `The result contains ${out.length} rows` }) };
       return { status, headers: { 'content-type': 'application/json', ...more }, body: status === 204 || method === 'HEAD' ? '' : JSON.stringify(one && Array.isArray(out) ? out[0] : out) };
     } catch (e) {
-      return { status: e.status || 400, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: e.code, message: e.message }) };
+      return { status: e.status || (e.code === '23505' ? 409 : 400), headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: e.code, message: e.message }) };
     }
   };
 
