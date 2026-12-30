@@ -32,3 +32,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "react-dom"
         update-types: ["version-update:semver-major"]
+      # Tailwind 4 moves the PostCSS plugin and renames classes: migrate on purpose
+      - dependency-name: "tailwindcss"
+        update-types: ["version-update:semver-major"]
+      # Whop SDK 2 is a rewrite of the client used by billing and webhooks
+      - dependency-name: "@whop/sdk"
+        update-types: ["version-update:semver-major"]
