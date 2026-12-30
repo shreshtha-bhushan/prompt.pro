@@ -334,6 +334,11 @@ type Saved = { ok: true } | { ok: false; code: string; message: string };
 - [x] **Step 4:** Add to the privacy policy: "When you press Check the last reply, the extension reads that one reply, or the text you selected, on your device. We don't send or store it." And in extension analytics: "checking a reply (which site and how many rules, never their text or the reply)".
 - [x] **Step 5:** Commit `test: rules and check reply, end to end`.
 - [ ] **Step 6: with the user, in their own Chrome.** On all four sites: rules in a message, Check on a real reply, Check on selected text, a fix. Take 10 real replies per site. **It fails if a kept rule is reported as broken in even one of them.**
+  - 2026-12-30, in the user's Chrome: the real reader and checker, run in the pages on 38 real replies to invented messages, each result compared with a reading by hand. Claude 10, Gemini 10, ChatGPT 10, Grok 8 (its free limit was reached; the loud reply and the fix are missing there).
+  - A kept rule was reported as broken once: Claude wrote "visita gratuita" for “free visit” in a Spanish reply. Fixed. The results with the first code were the only ones on real pages; the fixes were tried in the tests, not on the pages.
+  - Also found and fixed: Grok's last word comes some milliseconds after its signs are gone (seen in 4 of 8 replies); ChatGPT says "complete" up to 10 seconds before the first words; ChatGPT shows its ::: lines in a temporary chat.
+  - Selected text was right on all four. The fix was asked for by hand, with the panel's exact words, on three sites: every broken rule was kept afterwards.
+  - Not done: the panel's own buttons on real pages. They need the migration on the live database. Code was in the reply on three sites only: Grok wrote none.
 - [x] **Step 7:** One independent review of the whole branch.
 
 ## Releasing
@@ -393,6 +398,9 @@ Each line: what was decided, why, and what it costs if wrong.
 - Final: Autocomplete stays off while a fix request is in the box, until the box is empty or Undo — the text can't leave the page — no suggestions meanwhile
 - Final: a rule change first asks the account, and is refused without a connection — nothing is lost — each save takes one request longer; two saves within the same moment can still overwrite, no server check was added
 - Final: the reviewer's declined list stands as written — each is visible to the user or keeps the text — none
+- Step 6: a missing word in a reply that is not in English says "You check this one" — it may be there as a translation — a short English text without common words, such as a bare table, is left to the user too
+- Step 6: the panel reads a reply twice, 250 ms apart, and says it isn't finished if the words changed — Grok shows no sign in between — each check takes 250 ms longer; a longer pause would still be missed
+- Step 6: a "never" word that is there as a translation still says Kept — only the word itself is looked for — a real break in another language is missed
 
 Left for later:
 

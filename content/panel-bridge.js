@@ -105,7 +105,14 @@
       // The reply is read here and nowhere else: only a press in the panel sends this
       PANEL_READ_REPLY: async () => {
         const reply = PromptProReply.read(adapter.siteId);
-        return reply.ok ? { ...reply, url: here() } : reply;
+        if (!reply.ok) return reply;
+        if (reply.from === 'reply') {
+          // A page can look finished just before the last word comes
+          await new Promise((done) => { setTimeout(done, 250); });
+          const again = PromptProReply.read(adapter.siteId);
+          if (again.text !== reply.text) return { ok: false, code: 'WRITING' };
+        }
+        return { ...reply, url: here() };
       },
       PANEL_WRITE: write
     };

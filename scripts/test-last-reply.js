@@ -107,6 +107,21 @@ const alone = {
       await p.page.evaluate(() => [...document.querySelectorAll('[data-response-body] p')].at(-1).setAttribute('data-d-streaming-reveal', ''));
       assert.deepStrictEqual(await read(p, site), { ok: false, code: 'WRITING' });
     },
+    'it says "complete", but the place for the words is still empty': async (p, site) => {
+      await p.page.evaluate(() => [...document.querySelectorAll('[data-dil-response]')].at(-1).replaceChildren());
+      assert.deepStrictEqual(await read(p, site), { ok: false, code: 'WRITING' });
+      await p.page.evaluate(() => [...document.querySelectorAll('[data-dil-response]')].at(-1).insertAdjacentHTML('beforeend', '<img alt="A kitchen" src="data:,">'));
+      assert.deepStrictEqual(await read(p, site), { ok: false, code: 'NO_REPLY' }); // a picture has no words
+    },
+    'the marks it puts around a letter are not text, its subject is': async (p, site) => {
+      const show = (text) => p.page.evaluate((t) => { const el = document.createElement('div'); el.style.whiteSpace = 'pre-wrap'; el.textContent = t; [...document.querySelectorAll('[data-dil-response]')].at(-1).replaceChildren(el); }, text);
+      await show(':::writing{variant="standard" id="10001"}\nYour kitchen is ready.\n\nBring the plan.\n:::');
+      assert.strictEqual((await read(p, site)).text, 'Your kitchen is ready.\n\nBring the plan.');
+      await show('Here it is:\n:::writing{variant="email" id="10002" subject="Your visit"}\nHi,\n\nBring the plan.\n:::');
+      assert.strictEqual((await read(p, site)).text, 'Here it is:\nYour visit\nHi,\n\nBring the plan.');
+      await select(p, '[data-dil-response]');
+      assert.strictEqual((await read(p, site)).text, 'Here it is:\nYour visit\nHi,\n\nBring the plan.');
+    },
     'the language above a block of code is not text': async (p, site) => {
       await p.page.evaluate((html) => [...document.querySelectorAll('[data-response-body]')].at(-1).insertAdjacentHTML('beforeend', html),
         '<div data-code-block=""><div contenteditable="false"><div>Python</div><div role="group"><button>Copy</button></div></div><div><pre><code><span>print(1)</span>\n<span>print(2)</span></code></pre></div></div>');

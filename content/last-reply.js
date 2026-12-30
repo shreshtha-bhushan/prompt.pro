@@ -17,8 +17,10 @@
  *  All four: run on a real reply with an emoji (a character), a list, code and a table, every word right; and
  *  watched while a reply was being written. Three say it is finished before the last words appear: ChatGPT with
  *  "complete", Gemini with "settled", Grok with its Stop button. Claude says so only after them.
+ *  Grok's last word can come some milliseconds after both of its signs are gone, so panel-bridge.js reads twice.
  *  ChatGPT takes far-away turns out of the page. Scrolled up, the last turn there is an old one: NOT_AT_END.
  *  While it draws a reply, ChatGPT may show its raw text for some seconds, with signs such as ** and :::
+ *  In a temporary chat, the ::: lines around a letter stay.
  *
  * A page that does not fit gives NO_REPLY. The user can then select the text: a wrong reply is worse than none.
  */
@@ -33,9 +35,11 @@
     chatgpt: {
       // Without the mark of its state, we can't tell a finished reply from half a one
       user: '[data-conversation-role="user"]', reply: '[data-talvt-turn-state] [data-chatgpt-assistant-response]', answer: '[data-response-body]',
-      // It says "complete" a moment before most words appear, and a box gets its words later still
+      // It says "complete" up to 10 seconds before the first words appear, and a box gets its words later still
       writing: (last) => last?.closest('[data-talvt-turn-state]:not([data-talvt-turn-state="complete"])')
         || last?.closest('[data-talvt-turn-state]')?.querySelector('[data-d-streaming-reveal]')
+        || [...(last?.querySelectorAll('[data-response-body]') ?? [])]
+          .some((body) => !body.textContent.trim() && !body.querySelector('img, video, canvas, iframe'))
         || [...(last?.querySelectorAll('[data-testid="chatgpt-writing-block"]') ?? [])]
           .some((box) => !box.querySelector('[contenteditable]')?.textContent.trim()),
       hidden: '[data-virtualized-turns-below]'
@@ -62,6 +66,8 @@
     [data-conversation-role], [data-hide-from-message-actions], ${THINKING}, ${NOT_REPLY}`;
   /** A block of code has a line above it with its language */
   const CODE = 'pre, [data-code-block], [data-testid="code-block"], [data-markdown-code], [role="group"]';
+  /** ChatGPT's own lines around a letter. Only the subject is meant for the reader. */
+  const MARKS = /^:::(?:writing\{(?:.*\bsubject="([^"\n]*)")?.*\})?[ \t]*$/gm;
 
   /** The words of an element as they are on the screen, line by line. With a range, only those inside it. */
   function wordsOf(root, range) {
@@ -103,7 +109,7 @@
       if (cell && !/\s$/.test(out)) add(' ');
     }
     walk(root, false, false);
-    return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().normalize('NFC');
+    return out.replace(MARKS, (line, subject = '') => subject).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().normalize('NFC');
   }
 
   const elementOf = (node) => (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement);
