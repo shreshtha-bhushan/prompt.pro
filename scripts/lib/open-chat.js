@@ -15,7 +15,7 @@ const WRITING = {
   ChatGPT: () => { [...document.querySelectorAll('[data-talvt-turn-state]')].at(-1).dataset.talvtTurnState = 'streaming'; },
   Claude: () => { [...document.querySelectorAll('[data-is-streaming]')].at(-1).dataset.isStreaming = 'true'; },
   Gemini: () => { [...document.querySelectorAll('[data-turn-status]')].at(-1).dataset.turnStatus = 'streaming'; },
-  Grok: () => document.querySelector('#c').insertAdjacentHTML('beforeend', '<button type="button" aria-label="Stop model response"></button>')
+  Grok: () => document.querySelector('#c').insertAdjacentHTML('beforeend', '<button type="button" aria-label="Stop"></button>')
 };
 /** Takes the last reply away: the user's message has no answer yet */
 const unanswered = () => {

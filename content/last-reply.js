@@ -2,8 +2,8 @@
  * The last reply of a chat, or the text the user selected. Read only when someone asks: this file
  * listens to nothing, keeps nothing and changes nothing in the page.
  *
- * Compared with the real pages on 2026-12-30, except Grok: nobody was signed in there, so its line is a guess.
- * Compare all of them again before a release: ChatGPT and Gemini had both changed.
+ * Compared with the real pages on 2026-12-30.
+ * Compare all of them again before a release: ChatGPT, Gemini and Grok had all changed.
  *
  *  Site     Turns                                   Answer                        Finished
  *  ChatGPT  [data-conversation-role="user"],        [data-response-body]          data-talvt-turn-state="complete"
@@ -11,10 +11,12 @@
  *  Claude   user-message, [data-is-streaming]       .standard-markdown, several   data-is-streaming="false"
  *  Gemini   [data-test-id="user-query"],            [data-model-response-turn-id] data-turn-status="settled"
  *           [data-test-id="model-response"]
- *  Grok     [id^="response-"], user: .items-end     .response-content-markdown    no Stop button by the box
+ *  Grok     user-message, assistant-message         [data-response-markdown]      no Stop button by the box, and
+ *                                                                                 no data-sd-animate in the reply
  *
- *  ChatGPT, Claude and Gemini: run on a real reply, every word right.
- *  Not seen on any site: a reply being written, and an emoji. Not seen on ChatGPT: an ordinary block of code.
+ *  All four: run on a real reply, every word right.
+ *  A reply being written, and an emoji (a character), were seen on Grok only. Not seen on ChatGPT: an ordinary
+ *  block of code. Grok's Stop button goes away some seconds before the last words appear.
  *  ChatGPT takes far-away turns out of the page. Scrolled up, the last turn there is an old one: NOT_AT_END.
  *  While it draws a reply, ChatGPT may show its raw text for some seconds, with signs such as ** and :::
  *
@@ -46,17 +48,17 @@
       writing: (last) => last?.matches('[data-turn-status]:not([data-turn-status="settled"])')
     },
     grok: {
-      user: '[id^="response-"].items-end', reply: '[id^="response-"].items-start', answer: '.response-content-markdown',
-      writing: () => document.querySelector('form button[aria-label^="Stop"]')
+      user: '[data-testid="user-message"]', reply: '[data-testid="assistant-message"]', answer: '[data-response-markdown]',
+      writing: (last) => document.querySelector('form button[aria-label^="Stop"]') || last?.querySelector('[data-sd-animate]')
     }
   };
-  const THINKING = '.thinking-container';
+  const THINKING = '[data-testid="conversation-trace-slot"]';
 
   /** Not words of the answer: what can be pressed, sources, and text for screen readers only */
   const SKIP = `button, [role="button"], svg, script, style, noscript, .sr-only, .visually-hidden, .cdk-visually-hidden, .katex-mathml,
     [data-conversation-role], ${THINKING}, ${NOT_REPLY}`;
   /** A block of code has a line above it with its language */
-  const CODE = 'pre, [data-testid="code-block"], [role="group"]';
+  const CODE = 'pre, [data-testid="code-block"], [data-markdown-code], [role="group"]';
 
   /** The words of an element as they are on the screen, line by line. With a range, only those inside it. */
   function wordsOf(root, range) {

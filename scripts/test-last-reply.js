@@ -59,7 +59,7 @@ const everywhere = {
   },
   'an empty chat and a page we do not know are NO_REPLY': async (p, site) => {
     const NONE = { ok: false, code: 'NO_REPLY' };
-    await p.page.evaluate(() => { const talk = document.querySelector('#talk'); talk.innerHTML = talk.innerHTML.replace(/(user-message|user-query|conversation-role="user|items-end|id="response)/g, 'x$1'); });
+    await p.page.evaluate(() => { const talk = document.querySelector('#talk'); talk.innerHTML = talk.innerHTML.replace(/(user-message|user-query|conversation-role="user)/g, 'x$1'); });
     assert.deepStrictEqual(await read(p, site), NONE);
     await p.page.evaluate(() => document.querySelector('#talk').replaceChildren());
     assert.deepStrictEqual(await read(p, site), NONE);
@@ -125,7 +125,13 @@ const alone = {
       assert.strictEqual(await p.page.evaluate(() => PromptProReply.chatRange()), null);
     }
   },
-  Gemini: { 'a page that does not say whether the reply is finished is NO_REPLY': noMarker }
+  Gemini: { 'a page that does not say whether the reply is finished is NO_REPLY': noMarker },
+  Grok: {
+    'the Stop button is gone, but words are still appearing': async (p, site) => {
+      await p.page.evaluate(() => [...document.querySelectorAll('[data-response-markdown] li')].at(-1).insertAdjacentHTML('beforeend', '<span data-sd-animate="">!</span>'));
+      assert.deepStrictEqual(await read(p, site), { ok: false, code: 'WRITING' });
+    }
+  }
 };
 
 (async () => {
