@@ -80,12 +80,17 @@
         const blocks = attached ? attached.blocks : PromptProContext.blocksNotInText(getPicker()?.inUse().blocks || [], text);
         return { ok: true, text, blocks: blocks.map(({ title, content }) => ({ title, content })), attached: !!attached, url: here() };
       },
+      // The reply is read here and nowhere else: only a press in the panel sends this
+      PANEL_READ_REPLY: async () => {
+        const reply = PromptProReply.read(adapter.siteId);
+        return reply.ok ? { ...reply, url: here() } : reply;
+      },
       PANEL_WRITE: write
     };
 
     let last = Promise.resolve();
-    chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-      if (!Object.hasOwn(answers, message.type)) return;
+    chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+      if (sender.id !== chrome.runtime.id || !Object.hasOwn(answers, message.type)) return;
       last = last.then(() => answers[message.type](message)).catch(() => ({ ok: false, code: 'REFUSED' })).then(sendResponse);
       return true; // async
     });

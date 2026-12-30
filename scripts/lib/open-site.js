@@ -187,7 +187,7 @@ const connectWorker = (worker) => async (page) => {
     // What the panel does with a tab: __tell(message) answers as chrome.tabs.sendMessage, __connect() as chrome.tabs.connect
     const event = () => { const list = []; return { list, addListener: (l) => list.push(l), removeListener: (l) => list.splice(list.indexOf(l), 1) }; };
     const onMessage = event(); const onConnect = event();
-    window.__tell = (m) => new Promise((resolve) => { if (!onMessage.list.map((l) => l(m, { id: 'ext' }, resolve)).includes(true)) resolve(); });
+    window.__tell = (m, id = 'ext') => new Promise((resolve) => { if (!onMessage.list.map((l) => l(m, { id }, resolve)).includes(true)) resolve(); });
     window.__connect = (name = 'promptpro-panel', hear = () => {}) => {
       const states = []; const onDisconnect = event();
       onConnect.list.forEach((l) => l({ name, postMessage: (m) => { states.push(m); hear(m); }, onDisconnect, onMessage: event(), disconnect() {} }));

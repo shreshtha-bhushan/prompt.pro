@@ -229,10 +229,10 @@ create trigger snippets_moved_rules
 
 **Interfaces:** Consumes `PromptProReply.read`. Message to the tab `PANEL_READ_REPLY`, no payload → `{ ok: true, text, from, url }` or `{ ok: false, code: 'NO_REPLY' | 'WRITING' }`. `url` is origin and path, as in `PANEL_READ`.
 
-- [ ] **Step 1:** Write the tests on all four sites with Task 1's fixtures: the last reply comes back with `url`; both codes pass through; a sender that is not our extension gets nothing; opening the port, typing and a new reply never call `PromptProReply.read` (count the calls: 0 before the message, 1 after it).
-- [ ] **Step 2:** Run it. Expected: FAIL, no answer.
-- [ ] **Step 3:** Add the message beside `PANEL_READ`. Run it again. Expected: pass.
-- [ ] **Step 4:** Commit `feat(content): the panel can read the last reply`.
+- [x] **Step 1:** Write the tests on all four sites with Task 1's fixtures: the last reply comes back with `url`; both codes pass through; a sender that is not our extension gets nothing; opening the port, typing and a new reply never call `PromptProReply.read` (count the calls: 0 before the message, 1 after it).
+- [x] **Step 2:** Run it. Expected: FAIL, no answer.
+- [x] **Step 3:** Add the message beside `PANEL_READ`. Run it again. Expected: pass.
+- [x] **Step 4:** Commit `feat(content): the panel can read the last reply`.
 
 ### Task 6: Rules in the panel
 

@@ -7,6 +7,7 @@ const assert = require('assert');
 const { boot } = require('./lib/boot-worker');
 const { cloud, session, uuid } = require('./lib/fake-cloud');
 const { sites, launch, openSite, connectWorker } = require('./lib/open-site');
+const { SITES, withChat, REPLY, lines, WRITING, unanswered } = require('./lib/open-chat');
 
 require('../shared/prompt-variables.js');
 const { parse, fill } = globalThis.PromptProVariables;
@@ -111,6 +112,36 @@ const everywhere = {
   }]
 };
 
+/** On every site, with a chat above the box */
+const chats = {
+  'the last reply comes when it is asked for, and is never read before': [{}, async (p) => {
+    await p.page.evaluate(() => { window.__asked = 0; const { read } = PromptProReply; PromptProReply.read = (id) => { window.__asked++; return read(id); }; });
+    const asked = () => p.page.evaluate(() => window.__asked);
+    await p.page.evaluate(() => { window.__port.close(); window.__port = window.__connect(); });
+    await p.more(' And more'); await p.read();
+    await p.page.evaluate(() => { const talk = document.querySelector('#talk'); talk.append(...[...talk.children].slice(-2).map((n) => n.cloneNode(true))); });
+    await p.page.waitForTimeout(600); assert.strictEqual(await asked(), 0);
+    const { text, ...rest } = await p.tell('PANEL_READ_REPLY');
+    assert.deepStrictEqual([lines(text), rest, await asked()], [REPLY, { ok: true, from: 'reply', url: p.url }, 1]);
+    assert(!JSON.stringify(await p.states()).includes('free visit')); // the state of the page says nothing of it
+  }],
+  'selected text comes instead': [{}, async (p) => {
+    await p.page.evaluate(() => getSelection().selectAllChildren([...document.querySelectorAll('#talk ul')].at(-1)));
+    assert.deepStrictEqual(await p.tell('PANEL_READ_REPLY'), { ok: true, text: 'Plan the visit\nDraw the kitchen', from: 'selection', url: p.url });
+  }],
+  'no reply, or half a one, says so': [{}, async (p, site) => {
+    await p.page.evaluate(WRITING[site]);
+    assert.deepStrictEqual(await p.tell('PANEL_READ_REPLY'), { ok: false, code: 'WRITING' });
+    await p.page.evaluate(() => document.querySelectorAll('[data-testid="stop-button"], [aria-label^="Stop"]').forEach((b) => b.remove()));
+    await p.page.evaluate(unanswered);
+    assert.deepStrictEqual(await p.tell('PANEL_READ_REPLY'), { ok: false, code: 'NO_REPLY' });
+  }],
+  'another extension gets no answer': [{}, async (p) => {
+    const answer = await p.page.evaluate(() => Promise.race([window.__tell({ type: 'PANEL_READ_REPLY' }, 'another'), new Promise((r) => { setTimeout(r, 300, 'nothing'); })]));
+    assert(answer === undefined || answer === null || answer === 'nothing', JSON.stringify(answer));
+  }]
+};
+
 const one = {
   'words typed after the last message stay when notes are added and removed': [{}, async (p) => {
     await p.page.keyboard.type(' Quick'); await p.tell('PANEL_ADD_NOTES'); same(await p.text(), `${NOTES}${PROMPT} Quick`);
@@ -183,6 +214,7 @@ const plain = {
   for (const [name, run] of Object.entries(plain).filter(wanted)) { let e; try { run(); } catch (x) { e = x; } say(name, e); }
   const queue = keep([
     ...Object.keys(sites).flatMap((site) => Object.entries(everywhere).map(([name, t]) => [`${site}: ${name}`, site, ...t])),
+    ...SITES.flatMap((site) => Object.entries(chats).map(([name, [options, run]]) => [`${site}: ${name}`, site, { ...options, change: withChat(site) }, run])),
     ...Object.entries(one).map(([name, t]) => [name, 'ChatGPT', ...t])
   ].filter(wanted));
   const browser = await launch();
