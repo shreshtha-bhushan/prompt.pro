@@ -20,6 +20,15 @@ beforeEach(() => {
   Element.prototype.releasePointerCapture = () => {};
   Element.prototype.hasPointerCapture = () => false;
   Element.prototype.scrollIntoView = () => {};
+  // jsdom has no showModal. What browsers do: focus goes to the first field, Escape closes, and focus goes back.
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    const from = document.activeElement as HTMLElement | null;
+    this.open = true;
+    (this.querySelector<HTMLElement>('[autofocus]') ?? this.querySelector<HTMLElement>('input,button'))?.focus();
+    this.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) this.close(); });
+    this.addEventListener('close', () => from?.focus(), { once: true });
+  };
+  HTMLDialogElement.prototype.close = function close() { if (this.open) { this.open = false; this.dispatchEvent(new Event('close')); } };
 });
 
 afterEach(() => {

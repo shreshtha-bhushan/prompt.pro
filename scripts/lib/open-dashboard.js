@@ -27,6 +27,7 @@ function clerkScript(who) {
     mountUserButton(node) { node.innerHTML = '<button aria-label="Open user menu" style="width:28px;height:28px;border-radius:14px">A</button>'; }, unmountUserButton() {},
     __internal_updateProps() {}, __unstable__updateProps() {}, telemetry: undefined
   };
+  Object.defineProperty(clerk, '__internal_lastEmittedResources', { get: () => (clerk.last?.user === clerk.user ? clerk.last : (clerk.last = { client, session: clerk.session, user: clerk.user, organization: null })) });
   window.Clerk = clerk;
 }
 

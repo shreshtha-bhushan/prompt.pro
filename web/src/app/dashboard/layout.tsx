@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { auth } from "@clerk/nextjs/server"
+import { redirect } from "next/navigation"
 import type { ReactNode } from "react"
 import { DashboardSync } from "@/components/dashboard-sync"
 import { Shell } from "@/components/workspace/Shell"
@@ -20,6 +21,7 @@ export const metadata: Metadata = {
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const { userId } = await auth()
+  if (!userId) redirect("/login")
 
   // Not awaited: the window and the page are sent at once, and the numbers follow
   const sidebar = getSidebarData(userId).catch((error) => {
@@ -28,8 +30,8 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   })
 
   return (
-    <Shell sidebar={sidebar}>
-      {userId && <DashboardSync userId={userId} />}
+    <Shell userId={userId} sidebar={sidebar}>
+      <DashboardSync userId={userId} />
       {children}
     </Shell>
   )

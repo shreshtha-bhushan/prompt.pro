@@ -14,7 +14,7 @@ const DATA: SidebarData = {
   name: 'Asha Rao', planTier: 'plus', creditsBalance: 342, monthlyCredits: 500, creditsResetAt: new Date(Date.now() + 12 * 864e5).toISOString(), isAdmin: false, planStatus: 'active',
 };
 const open = async (data: SidebarData | null | Promise<SidebarData | null> = DATA, title = 'History') => {
-  await act(async () => { render(<Shell sidebar={Promise.resolve(data)}><Toolbar title={title} /></Shell>); });
+  await act(async () => { render(<Shell userId="u1" sidebar={Promise.resolve(data)}><Toolbar title={title} /></Shell>); });
 };
 const phone = () => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener() {}, removeEventListener() {} }));
 const current = () => screen.getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent!.replace(/\d+$/, ''));
@@ -57,7 +57,7 @@ it('a hidden sidebar stays hidden in this browser', async () => {
 
 it('the shortcut does not take the focus from someone who is writing', async () => {
   const user = userEvent.setup();
-  await act(async () => { render(<Shell sidebar={Promise.resolve(DATA)}><textarea aria-label="Text" /></Shell>); });
+  await act(async () => { render(<Shell userId="u1" sidebar={Promise.resolve(DATA)}><textarea aria-label="Text" /></Shell>); });
   await user.click(screen.getByLabelText('Text'));
   await user.keyboard('{Control>}\\{/Control}');
   expect(screen.getByLabelText('Text')).toHaveFocus();
@@ -113,7 +113,7 @@ it('on a phone the panel’s bar is there, Context opens the last project, and t
   const bar = screen.getByRole('navigation', { name: 'Sections' });
   expect(within(bar).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/dashboard', '/dashboard/history', '/dashboard/library', '/dashboard/library?project=p2']);
   await user.click(screen.getByRole('button', { name: 'Account' }));
-  expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Studio', 'Analytics', 'Settings', 'Plans and billing', 'Help', 'Sign out']);
+  expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Search', 'Studio', 'Analytics', 'Settings', 'Plans and billing', 'Help', 'Sign out']);
 });
 
 it('a last project that is gone, or of someone else, leads to General', async () => {

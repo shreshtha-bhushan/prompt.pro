@@ -110,10 +110,10 @@ A trial on a copy, on 28 December, showed what this needs. The panel builds from
 
 **Interfaces:** `type Hit = { kind: 'page' | 'project' | 'note' | 'prompt' | 'upgrade' | 'action'; id: string; title: string; hint?: string; href?: string }`; `rankHits(query: string, hits: Hit[]): Hit[]`; `likePattern(query: string): string`, which Task 4 uses too; `findSaved(client, userId, query): Promise<Hit[]>`, at most 5 of each kind.
 
-- [ ] **Step 1:** Write the tests: a title that starts with the query comes before one that contains it; `100%`, `a_b`, `a\b`, `a,b` and `a"b)` are searched as plain characters; an old answer that arrives late is ignored; without a connection pages and actions still work and the box says saved items can't be searched; every query filters by `user_id`.
-- [ ] **Step 2:** Run. Expected: FAIL.
-- [ ] **Step 3:** Build it. Ctrl/⌘ K opens it from anywhere, also while typing. Title and text are asked in separate `ilike` queries and joined in the browser, so that no typed character reaches an `or()` filter. Wait 150 ms after typing before asking the server. `role="combobox"` with `aria-activedescendant`.
-- [ ] **Step 4:** Run. Expected: PASS. Commit `feat(dashboard): search`.
+- [x] **Step 1:** Write the tests: a title that starts with the query comes before one that contains it; `100%`, `a_b`, `a\b`, `a,b` and `a"b)` are searched as plain characters; an old answer that arrives late is ignored; without a connection pages and actions still work and the box says saved items can't be searched; every query filters by `user_id`.
+- [x] **Step 2:** Run. Expected: FAIL.
+- [x] **Step 3:** Build it. Ctrl/⌘ K opens it from anywhere, also while typing. Title and text are asked in separate `ilike` queries and joined in the browser, so that no typed character reaches an `or()` filter. Wait 150 ms after typing before asking the server. `role="combobox"` with `aria-activedescendant`.
+- [x] **Step 4:** Run. Expected: PASS. Commit `feat(dashboard): search`.
 
 ### Task 4: History
 

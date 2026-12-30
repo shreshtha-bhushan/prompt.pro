@@ -11,10 +11,12 @@ import { useSidebarData } from './data';
 import { useShortcut, useSidebar } from './frame';
 import { Go } from './Go';
 import { useNow } from './now';
+import { useSearch } from './Search';
 
 export function Sidebar() {
   const { open, toggle } = useSidebar();
   const shortcut = useShortcut();
+  const search = useSearch();
   return (
     <aside className="side" aria-label="Sidebar" inert={!open}>
       <div className="brand">
@@ -22,6 +24,7 @@ export function Sidebar() {
         <span className="badge"><Suspense><Plan /></Suspense></span>
         <button type="button" className="ib" data-side="hide" aria-label="Hide sidebar" title={`Hide sidebar (${shortcut('\\')})`} onClick={toggle}><Icon name="bar" size={18} /></button>
       </div>
+      <button type="button" className="seek" onClick={search}><Icon name="find" size={16} /><span>Search</span><kbd>{shortcut('K')}</kbd></button>
       <nav aria-label="Main">
         <Pages />
         <div className="sh"><h2>Projects</h2></div>

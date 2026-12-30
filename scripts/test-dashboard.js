@@ -18,6 +18,9 @@ const check = (name, ok, detail = '') => { if (ok) passed++; else failed++; cons
 /** Until it is true, at most 5 seconds */
 const until = async (ask) => { for (let i = 0; i < 50; i++) { if (await ask()) return true; await wait(100); } return false; };
 
+/** The page answers to the mouse and the keyboard, and the numbers beside it are there */
+const ready = async (page) => { await page.locator('.side .cred b').waitFor(); await page.waitForFunction(() => Object.keys(document.querySelector('.seek')).some((k) => k.startsWith('__reactProps'))); };
+
 const parts = {
   /** Every address at every width */
   async pages(d) {
@@ -49,7 +52,7 @@ const parts = {
   async window(d) {
     await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); await sample(d.cloud);
     const page = await d.open('user_1');
-    await page.goto('/dashboard/settings'); await page.locator('.side .cred b').waitFor(); // the server's first answer is slow
+    await page.goto('/dashboard/settings'); await ready(page); // the server's first answer is slow
     // the numbers of the sidebar take 3 seconds; the page must not wait for them
     d.cloud.waiting = (r) => (r.path.endsWith('/projects') ? 3000 : 0);
     const start = Date.now(); await page.goto('/dashboard/settings', { waitUntil: 'commit' });
@@ -57,7 +60,7 @@ const parts = {
     check('the page is there before the numbers of the sidebar', first < 1500 && !(await page.locator('.side .cred b').count()), `${first} ms`);
     await page.waitForFunction(() => document.querySelector('.side')?.getBoundingClientRect().width === 240); // the styles are there
     const place = await page.locator('.credbox').boundingBox();
-    await page.locator('.side .cred b').waitFor();
+    await ready(page);
     check('then the numbers come, and nothing moves', JSON.stringify(await page.locator('.credbox').boundingBox()) === JSON.stringify(place), [place, await page.locator('.credbox').boundingBox()]);
     d.cloud.waiting = () => 0;
     check('prompts are counted without the notes', (await page.getByRole('link', { name: 'Library', exact: false }).first().innerText()).includes('6'));
@@ -70,18 +73,43 @@ const parts = {
     await page.reload(); await wait(1000); check('it stays hidden after a reload', (await page.locator('.main').boundingBox()).x < 1);
     await page.keyboard.press('Control+\\'); await wait(400); check('and comes back', (await page.locator('.main').boundingBox()).x > 200);
     d.cloud.failing = (r) => (/snippets|projects|optimization_logs/.test(r.path) ? 500 : 0);
-    await page.goto('/dashboard/settings'); await page.locator('.side .cred b').waitFor();
+    await page.goto('/dashboard/settings'); await ready(page);
     check('counts that could not be read are left out, not 0', !(await page.locator('.side nav').innerText()).match(/\d/)); d.cloud.failing = () => 0;
     check('no errors in the window', !page.errors.filter((e) => !/500/.test(e)).length, page.errors[0]);
     for (const [address, name] of [['/', 'the landing page'], ['/upgrade', 'the upgrade page']]) {
       const look = () => page.evaluate(() => [...document.querySelectorAll('body, body :is(h1,h2,p,a,button,section,header,footer)')].slice(0, 150).map((e) => { const s = getComputedStyle(e); return [e.tagName, s.fontFamily, s.fontSize, s.color, s.backgroundColor, s.padding, s.borderRadius, s.display].join('|'); }));
       await page.goto(address); await wait(1200); const direct = await look();
-      await page.goto('/dashboard/settings'); await page.locator('.side .cred b').waitFor();
+      await page.goto('/dashboard/settings'); await ready(page);
       await page.evaluate((to) => window.next.router.push(to), address); await page.waitForURL((u) => u.pathname === address); await wait(1500);
       const after = await look(); const differ = direct.findIndex((s, i) => s !== after[i]);
       check(`${name} looks the same when it is reached from the dashboard`, differ < 0, [direct[differ], after[differ]]);
     }
     await page.end();
+  },
+
+  /** Search, with the keyboard only */
+  async search(d) {
+    await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); await sample(d.cloud);
+    const page = await d.open('user_1'); await page.goto('/dashboard/settings'); await ready(page);
+    const focused = () => page.evaluate(() => document.activeElement.getAttribute('role') || document.activeElement.tagName);
+    await page.keyboard.press('Control+k'); await page.locator('.spot input').waitFor();
+    check('Ctrl K opens it with the focus in the field', await focused() === 'combobox');
+    await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); check('Tab never reaches the page beneath', !['A', 'BUTTON'].includes(await focused())); await page.locator('.spot input').focus();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/search-empty.png` });
+    await page.keyboard.type('menu'); check('saved things are found', await until(() => page.locator('.spot [role=option]').count().then((n) => n >= 3)), await page.locator('.spot [role=option]').allInnerTexts());
+    if (process.env.SHOTS) { await wait(400); await page.screenshot({ path: `${process.env.SHOTS}/search-menu.png` }); }
+    await page.keyboard.press('Control+a'); await page.keyboard.type('plans'); await page.keyboard.press('Enter'); await page.waitForURL(/billing/);
+    check('Enter opens the page', !(await page.locator('.spot input').count()));
+    await page.keyboard.press('Control+k'); await page.keyboard.type('brand voice'); await until(async () => (await page.locator('.spot [role=option]').first().innerText().catch(() => '')).startsWith('Brand voice'));
+    await page.keyboard.press('Enter'); await page.waitForURL(/library\?project=.+&id=/); check('a note opens in its project', true);
+    await page.keyboard.press('Control+k'); await page.keyboard.press('Escape'); await wait(300); check('Escape closes it', !(await page.locator('.spot input').count()));
+    d.cloud.failing = (r) => (/ilike/.test(r.search) ? 500 : 0);
+    await page.keyboard.press('Control+k'); await page.keyboard.type('help'); await page.getByText('Saved items can’t be searched right now').waitFor(); check('without an answer the pages are still found', (await page.locator('.spot [role=option]').first().innerText()).includes('Help'), await page.locator('.spot').innerText()); d.cloud.failing = () => 0;
+    await page.mouse.click(20, 400); await wait(300); check('a click beside it closes it', !(await page.locator('.spot input').count()));
+    check('no errors', !page.errors.filter((e) => !/500/.test(e)).length, page.errors[0]);
+    await page.end();
+    const phone = await d.open('user_1', { size: [390, 844], hasTouch: true, isMobile: true }); await phone.goto('/dashboard/history'); await wait(500);
+    await phone.end();
   },
 };
 

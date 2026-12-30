@@ -43,6 +43,28 @@ a{color:inherit;text-decoration:none}
 .me svg{color:var(--mute)}
 .face{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:rgb(var(--light)/.14);font-size:11.5px;font-weight:600}
 
+.seek{display:flex;align-items:center;gap:8px;height:34px;margin:2px 8px 10px;padding:0 10px;border-radius:17px;background:rgb(var(--light)/.07);color:var(--soft);transition:background .15s}
+.seek span{flex:1}
+.seek kbd{font:500 12px/16px var(--sans);color:var(--soft)}
+
+/* search over everything. A real dialog: the browser keeps the rest out of reach and gives the focus back */
+.spot{position:fixed;inset:min(16%,130px) 0 auto;margin:0 auto;padding:0;border:0;width:min(640px,calc(100% - 24px));max-width:none;max-height:min(520px,72%);flex-direction:column;border-radius:28px;color:var(--ink);background:var(--glass-sheet);backdrop-filter:blur(36px) saturate(180%);box-shadow:inset 0 0 0 1px var(--line),inset 0 1px 0 var(--lit),0 30px 80px rgb(var(--dark)/.8);overflow:hidden;transition:opacity .16s,transform .2s var(--out)}
+.spot[open]{display:flex}
+.spot::backdrop{background:rgb(var(--dark)/.55);transition:opacity .2s}
+@starting-style{.spot[open]{opacity:0;transform:scale(.97)}.spot[open]::backdrop{opacity:0}}
+.spot label{display:flex;align-items:center;gap:12px;height:60px;padding:0 20px;flex:none;color:var(--soft)}
+.spot input{flex:1;border:0;outline:0;background:none;font-size:20px;letter-spacing:-.01em;color:var(--ink)}
+.spot input::placeholder{color:var(--mute)}
+.res{overflow:auto;padding:0 8px 8px;scrollbar-width:none;overscroll-behavior:contain}
+.res h3{margin:10px 12px 4px;font-size:13px;line-height:18px;font-weight:500;color:var(--soft)}
+.res [role=option]{display:flex;align-items:center;gap:12px;min-height:40px;padding:4px 12px;border-radius:20px;cursor:pointer}
+.res [role=option] svg{color:var(--soft)}
+.res [aria-selected=true]{background:rgb(var(--light)/.12)}
+.res b{flex:1;font-size:14px;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.res small{font-size:13px;color:var(--soft);white-space:nowrap}
+.spot>p{padding:0 20px 18px;color:var(--soft)}
+.spot>p:empty{display:none}
+
 /* the page */
 .main{position:relative;min-width:0;min-height:0;outline:0;container:main/inline-size}
 .view{position:absolute;inset:0;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:rgb(var(--light)/.15) transparent;animation:view .18s var(--out)}
@@ -78,7 +100,7 @@ a{color:inherit;text-decoration:none}
 .menu button{min-height:36px;font-size:14px;padding:5px 12px;border-radius:13px}
 .toast{bottom:24px}
 
-@media(hover:hover){.side nav a:not([aria-current]):hover,.me:hover,.cred:hover{background:var(--hover)}.ib:hover{background:rgb(var(--light)/.1);color:var(--ink)}}
+@media(hover:hover){.side nav a:not([aria-current]):hover,.me:hover,.cred:hover{background:var(--hover)}.seek:hover{background:rgb(var(--light)/.12)}.ib:hover{background:rgb(var(--light)/.1);color:var(--ink)}}
 @media(pointer:coarse){&{--h:40px}.side nav a{height:44px}.menu button{min-height:44px}.sm{min-height:40px}}
 
 /* too narrow for a third pane, though the browser has not measured yet */
@@ -95,6 +117,6 @@ a{color:inherit;text-decoration:none}
 .toast{bottom:84px}}
 @media(min-width:1500px){&{--list:360px;--insp:320px}}
 @media(max-width:1239px){&{--list:288px;--side:220px}}
-@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){.side,.gl{backdrop-filter:none;background:var(--solid)}}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){.side,.gl,.spot{backdrop-filter:none;background:var(--solid)}}
 }
 @keyframes view{from{opacity:0}}

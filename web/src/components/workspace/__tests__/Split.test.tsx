@@ -26,7 +26,7 @@ function Page({ onBack = () => {} }) {
     <Split open onBack={onBack} list={<p>the list</p>} item={<p>the item</p>} inspector={<Inspector label="What the AI gets" {...inspector} onToggle={inspector.toggle}><p>notes</p></Inspector>} />
   </>;
 }
-const open = async (page = <Page />) => { await act(async () => { render(<Shell sidebar={Promise.resolve(null)}>{page}</Shell>); }); };
+const open = async (page = <Page />) => { await act(async () => { render(<Shell userId="u1" sidebar={Promise.resolve(null)}>{page}</Shell>); }); };
 
 it('with room for it, the inspector is a pane that can be closed', async () => {
   const user = userEvent.setup();

@@ -1,7 +1,6 @@
 'use client';
-import { useAuth } from '@clerk/nextjs';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { readLastProject } from '@/lib/dashboard/last-project';
 import { PLACES, isHere, projectHref } from '@/lib/dashboard/places';
 import type { SidebarData } from '@/lib/sidebar-data';
@@ -11,19 +10,21 @@ import { NavBar, type Tab } from '@/ui/NavBar';
 import { SurfacesProvider } from '@/ui/surfaces';
 import { ToastProvider } from '@/ui/Toast';
 import { SidebarDataProvider, useSidebarData } from './data';
+import { DbProvider, useDb } from './db';
 import { PANE_PX, Room, usePhone, useSidebar } from './frame';
+import { Search, SearchOpen, isSearchKey } from './Search';
 import { Sidebar } from './Sidebar';
 
 /** The dashboard's window. It stays while its pages change, and waits for no numbers. */
-export function Shell({ sidebar, children }: { sidebar: Promise<SidebarData | null>; children: ReactNode }) {
+export function Shell({ userId, sidebar, children }: { userId: string; sidebar: Promise<SidebarData | null>; children: ReactNode }) {
   const phone = usePhone();
   useEffect(() => followKeyboard(), []);
   return (
     <div className="pp win">
       <MenuProvider><ToastProvider>
-        <SidebarDataProvider first={sidebar}>
+        <DbProvider userId={userId}><SidebarDataProvider first={sidebar}>
           <SurfacesProvider sheets={phone ? 'bottom' : 'center'}><Frame phone={phone}>{children}</Frame></SurfacesProvider>
-        </SidebarDataProvider>
+        </SidebarDataProvider></DbProvider>
       </ToastProvider></MenuProvider>
     </div>
   );
@@ -36,6 +37,9 @@ function Frame({ phone, children }: { phone: boolean; children: ReactNode }) {
   const main = useRef<HTMLElement>(null);
   const [pane, setPane] = useState(true);
   const room = useMemo(() => ({ pane, phone }), [pane, phone]);
+  const [searching, setSearching] = useState(false);
+  const search = useCallback(() => setSearching(true), []);
+  const stopSearch = useCallback(() => setSearching(false), []);
 
   useEffect(() => {
     const watch = new ResizeObserver((all) => setPane(all.at(-1)!.contentRect.width >= PANE_PX));
@@ -45,6 +49,7 @@ function Frame({ phone, children }: { phone: boolean; children: ReactNode }) {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (isSearchKey(e)) { e.preventDefault(); return setSearching((on) => !on); }
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key !== '\\' && e.code !== 'Backslash')) return;
       e.preventDefault();
       if (!phone) toggle();
@@ -62,19 +67,20 @@ function Frame({ phone, children }: { phone: boolean; children: ReactNode }) {
   }, [open]);
 
   return (
-    <Room value={room}>
+    <Room value={room}><SearchOpen value={search}>
       <a className="skip" href="#main">Skip to the page</a>
       <div className={`frame${open ? '' : ' wide'}`}>
         {!phone && <Sidebar />}
         <main ref={main} id="main" className="main" tabIndex={-1}>{children}</main>
         {phone && <Suspense fallback={<Tabs />}><TabsWithProject /></Suspense>}
       </div>
-    </Room>
+      {searching && <Search onClose={stopSearch} />}
+    </SearchOpen></Room>
   );
 }
 
 function TabsWithProject() {
-  const { userId } = useAuth();
+  const { userId } = useDb();
   const projects = useSidebarData()?.projects;
   const last = readLastProject(userId);
   return <Tabs project={projects?.some((p) => p.id === last) ? last : null} />;
