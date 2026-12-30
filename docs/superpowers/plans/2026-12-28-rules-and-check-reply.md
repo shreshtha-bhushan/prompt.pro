@@ -335,10 +335,11 @@ type Saved = { ok: true } | { ok: false; code: string; message: string };
 - [x] **Step 5:** Commit `test: rules and check reply, end to end`.
 - [ ] **Step 6: with the user, in their own Chrome.** On all four sites: rules in a message, Check on a real reply, Check on selected text, a fix. Take 10 real replies per site. **It fails if a kept rule is reported as broken in even one of them.**
   - 2026-12-30, in the user's Chrome: the real reader and checker, run in the pages on 38 real replies to invented messages, each result compared with a reading by hand. Claude 10, Gemini 10, ChatGPT 10, Grok 8 (its free limit was reached; the loud reply and the fix are missing there).
-  - A kept rule was reported as broken once: Claude wrote "visita gratuita" for “free visit” in a Spanish reply. Fixed. The results with the first code were the only ones on real pages; the fixes were tried in the tests, not on the pages.
+  - A kept rule was reported as broken once: Claude wrote "visita gratuita" for “free visit” in a Spanish reply. Fixed. The fixes were tried in the tests. On real pages, the fixed code only read three earlier Grok replies again, as selected text: all right, but none of them has one of the four faults.
   - Also found and fixed: Grok's last word comes some milliseconds after its signs are gone (seen in 4 of 8 replies); ChatGPT says "complete" up to 10 seconds before the first words; ChatGPT shows its ::: lines in a temporary chat.
   - Selected text was right on all four. The fix was asked for by hand, with the panel's exact words, on three sites: every broken rule was kept afterwards.
   - Not done: the panel's own buttons on real pages. They need the migration on the live database. Code was in the reply on three sites only: Grok wrote none.
+  - 2026-12-30, 21:26: the loud message was sent to Grok a second time, and its free limit was still on. Nothing more was sent. The panel's reader rightly found no reply there. Grok stays at 8 of 10.
 - [x] **Step 7:** One independent review of the whole branch.
 
 ## Releasing
