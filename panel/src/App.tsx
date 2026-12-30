@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChatProvider } from './lib/chat';
-import { ask } from './lib/chrome';
 import { GoProvider, useWays } from './lib/go';
 import { followKeyboard } from './lib/motion';
 import { planName } from './lib/plans';
@@ -53,7 +52,6 @@ function ForAccount() {
   useEffect(() => {
     if (!id) return;
     void syncAccount().then((ok) => { if (ok && guests) setAdded(guests); setGuests(''); });
-    void ask('REFRESH_ENTITLEMENT');
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps -- what the guest had when the account came
   return (
     <div className="pp" key={`${start}.${done}`}>

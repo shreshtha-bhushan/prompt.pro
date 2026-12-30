@@ -1834,6 +1834,13 @@ function refreshEntitlement(userId) {
   });
 }
 
+// People pay on another site, which sends them back to a page of ours. The panel may be open all that time.
+chrome.tabs.onUpdated.addListener(async (_tabId, info, tab) => {
+  if (info.status !== 'complete' || !isAllowedApiBase(tab.url)) return;
+  const { authSession } = await chrome.storage.local.get(['authSession']);
+  if (authSession?.token) refreshEntitlement(authSession.user?.id);
+});
+
 importScripts('account-sync.js', 'upgrades.js', 'sign-in.js');
 
 // ═══════════════════════════════════════════════════════════════
