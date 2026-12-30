@@ -4,6 +4,7 @@ set -euo pipefail
 [[ "$(git remote get-url origin)" =~ ^(git@github.com:|https://github.com/)shreshtha-bhushan/prompt\.pro(\.git)?$ ]] || exit 1
 git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
 while read -r sha name; do
+  name=${name%$'\r'} # Git for Windows may check the list out with CRLF
   ref="refs/heads/$name"
   [[ "$name" != main && "$(git rev-parse --verify "refs/remotes/origin/$name" 2>/dev/null || true)" == "$sha" ]] || continue
   git merge-base --is-ancestor "$sha" origin/main || continue
