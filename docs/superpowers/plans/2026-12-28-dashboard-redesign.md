@@ -169,7 +169,7 @@ A trial on a copy, on 28 December, showed what this needs. The panel builds from
 - `useStudio(userId)`: state outside the page, so that it outlives a change of page: `{ text, projectId, strategy, tone, noFluff, lowToken, run: Run | null, start(), retry(), leave() }`. `Run = { requestId: string; sent: UpgradeBody; state: 'running' | 'asking' | 'done' | 'failed' | 'unknown'; result?: string; logged?: boolean }`. Text, settings and `run` are kept in `sessionStorage` per account.
 - `putDraft(userId, text: string, projectId: string | null): void`, `takeDraft(userId): { text, projectId } | null`, which clears it.
 
-- [ ] **Step 1:** Write the tests:
+- [x] **Step 1:** Write the tests:
   - The button says "Upgrade 5 credits" for Expert and Elaborate on Plus. On Free both are marked as needing Plus before the press, by `canUseMode`.
   - The request carries `contextBlocks` cut to what `fits()` allows, `site: "Dashboard (Manual)"`, no `mode`, and its own id in the header `x-request-id`.
   - `failureText` repeats the server's own sentence about credits. When no answer came: "We don't know yet whether this finished", never "no credits used".
@@ -180,9 +180,9 @@ A trial on a copy, on 28 December, showed what this needs. The panel builds from
   - A failed save to History says so beside the result, with **Save again**, which adds one row, not two. The result stays.
   - After a result Copy is white; after any change Upgrade is white again.
   - Signing in as someone else shows none of it.
-- [ ] **Step 2:** Run. Expected: FAIL.
-- [ ] **Step 3:** Build it. The star fills the result pane while waiting. Ctrl/⌘ Enter upgrades. "Save to Library" stores `type: "snippet"`, not `"general"` as today: the extension's sync leaves `"general"` out, so such prompts never reach the panel. Tones and strategies come from `ui/lib`; Studio adds Expert.
-- [ ] **Step 4:** Run. Expected: PASS. Then make one real Quick upgrade with a test account on a local server and compare the balance before and after with the button. Commit `feat(dashboard): studio`.
+- [x] **Step 2:** Run. Expected: FAIL.
+- [x] **Step 3:** Build it. The star fills the result pane while waiting. Ctrl/⌘ Enter upgrades. "Save to Library" stores `type: "snippet"`, not `"general"` as today: the extension's sync leaves `"general"` out, so such prompts never reach the panel. Tones and strategies come from `ui/lib`; Studio adds Expert.
+- [x] **Step 4:** Run. Expected: PASS. Then make one real Quick upgrade with a test account on a local server and compare the balance before and after with the button. Commit `feat(dashboard): studio`.
 
 The mode slider arrives with Task 11. Without that approval, Studio shows the true price of each strategy and no slider.
 

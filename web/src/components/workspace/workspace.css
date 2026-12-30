@@ -145,6 +145,37 @@ a{color:inherit;text-decoration:none}
 .gets{max-height:40vh;overflow:auto;font-size:13px;line-height:20px}
 .fits .hd svg{stroke-width:3}
 
+/* Studio: the prompt and its result, side by side or one below the other */
+.st1,.st2{flex:1 1 0;display:flex;flex-direction:column;padding-bottom:0}
+.ph{display:flex;align-items:center;gap:8px;min-height:32px;margin:6px 0 4px}
+.ph h2{margin-right:auto;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.ph small{font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+.ph small.warn{color:var(--warn-text)}
+.studio .write{flex:1;min-height:160px;margin:0;padding:8px 0;border-radius:0;background:none;box-shadow:none;field-sizing:fixed}
+.pf{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 -20px;padding:14px 20px 16px;background:linear-gradient(transparent,var(--canvas) 30%)}
+.pf.end{margin-top:auto}
+.pf>button{flex:none}
+.pf .cta small,.pf .ghost small{font-size:13px;font-weight:500;opacity:.72}
+.pf .why{flex:1;min-width:180px;margin:0}
+.pf kbd{margin-left:auto;font:500 12px/16px var(--sans);color:var(--soft)}
+.pf .tell{flex:1 0 100%;margin:0;background:var(--solid)}
+.pf .sum{flex:1 0 100%;min-height:28px;text-align:left;font-size:13px}
+.pf button:disabled{opacity:.45}
+.st2{isolation:isolate}
+.st2.busy{overflow:hidden}
+/* wide enough for its height: the edge of the star's picture stays outside */
+.st2 .heat{inset:0 auto 0 50%;width:max(100%,72dvh);transform:translateX(-50%)}
+.st2 .heat>div{background-size:cover}
+.st2 .say{position:relative;margin:auto 0 40px;font-size:22px;line-height:28px;font-weight:700;letter-spacing:-.02em}
+.st2 .fact{display:block;margin-top:4px;font-size:14px;line-height:20px;font-weight:400;letter-spacing:0;color:var(--soft)}
+.st2 .seg{flex:none}
+.st2 .paper{margin:0;padding:14px 0 16px;border-radius:0;background:none}
+.st2 .paper+.why{margin:0 0 16px}
+.st2 .mid{flex:1;min-height:0;text-align:center}
+.st2 .none h3{font-size:17px;line-height:24px;font-weight:650}
+.st2 .none .ghost{display:inline-flex;margin-top:14px}
+.insp .seg.tall button{font-size:13px}
+
 /* sizes for a mouse */
 .cta,.ghost{min-height:40px;font-size:14px;border-radius:20px}
 .sm{min-height:32px;padding:0 13px;border-radius:16px;font-size:13.5px}
@@ -157,6 +188,9 @@ a{color:inherit;text-decoration:none}
 
 /* too narrow for a third pane, though the browser has not measured yet */
 @container main (max-width:843px){.pn.insp{display:none}}
+/* one below the other */
+@container main (max-width:760px){.home,.chs{grid-template-columns:minmax(0,1fr)}.cmp{margin-left:0}.home>div+div>.lab:first-child{margin-top:28px}}
+@container main (max-width:643px){.studio{flex-direction:column;overflow:hidden auto}.studio>.pn{flex:none;overflow:visible}.studio .write{flex:none;min-height:180px;field-sizing:content}.studio>.st2{min-height:420px;padding-top:12px}.pn+.st2{box-shadow:inset 0 1px 0 var(--line)}.studio .st1 .pf{position:static}}
 /* list and item take turns */
 @container main (max-width:643px){.pn.list{flex:1}.split:not(.open)>.item,.split.open>.list{display:none}.split.open>.item{box-shadow:none}.view:has(.split.open) .turn{display:grid}.view:has(.split.open) .tt small,.view:has(.split:not(.open)) [data-own]{display:none}.split:not(.open) .lr.sel{background:none}.split:not(.open) .lr.sel::before{opacity:1}}
 @media(max-width:767px){
@@ -167,6 +201,8 @@ a{color:inherit;text-decoration:none}
 .tool{padding:0 8px 0 16px}.tt{flex-direction:column;align-items:flex-start;gap:0;min-width:0}.tt h1{max-width:100%;line-height:21px}.tt small{font-size:12px;line-height:15px}.view:has(.split.open) .tool{padding-left:8px}
 .pn{padding-left:16px;padding-right:16px;padding-bottom:100px}.pn.list{padding:60px 8px 100px}.pn.item{padding-bottom:0}.foot{margin:auto -16px 0;padding:24px 16px 86px}.page{padding:64px 16px 100px}
 .cta,.ghost{min-height:48px;font-size:15px;border-radius:24px}.sm{min-height:40px;padding:0 14px;border-radius:20px;font-size:14px}.menu button{min-height:44px;font-size:15px}
+.studio .st1{padding-bottom:8px}.studio>.st2{padding-bottom:88px}.pf{margin:0 -16px;padding-left:16px;padding-right:16px}.studio .pf{position:static}.studio .pf .cta{flex:1}.pf kbd{display:none}
+.hi{padding:28px 0 16px}.comp textarea{font-size:16px}.cap{height:44px;border-radius:22px}.cap small{display:none}.sky{height:260px}.sky .heat.dashboard>:is(div,.live){transform:scale(.79)}.page.home{padding-bottom:96px}
 .toast{bottom:84px}}
 @media(min-width:1500px){&{--list:360px;--insp:320px}}
 @media(max-width:1239px){&{--list:288px;--side:220px}}

@@ -5,16 +5,16 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useRefreshNumbers, useSidebarData } from "@/components/workspace/data"
 import { useDb } from "@/components/workspace/db"
 import { Go } from "@/components/workspace/Go"
-import { Empty, FindBar, focusRow, ListRow, listShows, Older, useListKeys } from "@/components/workspace/List"
+import { Empty, FindBar, focusRow, ListRow, listShows, Older, Score, useListKeys } from "@/components/workspace/List"
 import { useNow } from "@/components/workspace/now"
 import { Split } from "@/components/workspace/Split"
+import { useSaveToLibrary } from "@/components/workspace/useSaveToLibrary"
 import { Tool, Toolbar, Tools } from "@/components/workspace/Toolbar"
 import { Bones } from "@/components/workspace/Waiting"
 import { setAddress } from "@/lib/dashboard/address"
 import { putDraft } from "@/lib/dashboard/draft"
 import { readLastProject } from "@/lib/dashboard/last-project"
 import { clearUpgrades, dayRange, deleteUpgrade, mergeRows, nextPage, oneUpgrade, PAGE_ROWS, renew, SITES, siteName, strategyName, type Page, type Upgrade } from "@/lib/dashboard/rows"
-import { savePrompt, unsavePrompt } from "@/lib/dashboard/save-prompt"
 import { useSettled } from "@/lib/dashboard/settled"
 import { headline, suggestTitle, withoutDirective } from "@/lib/dashboard/titles"
 import { useUndoDelete } from "@/lib/dashboard/undo"
@@ -196,7 +196,7 @@ export function HistoryClient({ firstRows }: { firstRows: FirstRows }) {
             {group.rows.map((r) => (
               <ListRow key={r.id} id={r.id} href={`/dashboard/history?id=${r.id}`} title={nameOf(r)} here={r.id === chosen}
                 note={[siteName(r.site), sort === "new" && daysBetween(r.created_at, now) === 1 ? timeOf(r.created_at) : ago(r.created_at, now)].filter(Boolean).join(" · ")}
-                end={hasScore(r) && <span className="score" role="img" aria-label={`Score ${r.score_before} before, ${r.score_after} after`}>{r.score_before}<Icon name="next" size={11} /><b>{r.score_after}</b></span>}
+                end={<Score before={r.score_before} after={r.score_after} />}
                 onOpen={() => open(r.id)} onMenu={(from, at, keys) => menu(from, actions(r), { label: "Actions", at, keys })} />
             ))}
           </section>
@@ -257,30 +257,18 @@ function useOpened(id: string | null, rows: Upgrade[], list: Listed | null, hidd
 type Acts = ReturnType<typeof useActs>
 /** What can be done with an upgrade, from its page and from its menu */
 function useActs() {
-  const { db, userId } = useDb()
+  const { userId } = useDb()
   const router = useRouter()
   const toast = useToast()
-  const refresh = useRefreshNumbers()
+  const save = useSaveToLibrary()
   const [saved, setSaved] = useState<ReadonlySet<string>>(new Set())
   return {
     saved,
     async copy(text: string) {
       if (await copyText(text)) toast("Copied"); else toast("Couldn’t copy. Open it and select the text.", undefined, "bad")
     },
-    async save(row: Upgrade) {
-      const answer = await savePrompt(db, userId, suggestTitle(nameOf(row)), row.upgraded_prompt ?? "").catch(() => ({ state: "failed" as const }))
-      if (answer.state === "failed") { toast("Couldn’t save it. Check your connection and try again.", undefined, "bad"); return false }
-      const mark = (on: boolean) => setSaved((old) => { const next = new Set(old); if (on) next.add(row.id); else next.delete(row.id); return next })
-      mark(true)
-      if (answer.state === "there") toast("Already in your Library")
-      else toast("Saved to Library", async () => {
-        if (!(await unsavePrompt(db, userId, answer.id).catch(() => false))) return toast("Couldn’t undo it. It is still in your Library.", undefined, "bad")
-        mark(false)
-        refresh()
-      })
-      refresh()
-      return true
-    },
+    save: (row: Upgrade) => save(suggestTitle(nameOf(row)), row.upgraded_prompt ?? "", (on) =>
+      setSaved((old) => { const next = new Set(old); if (on) next.add(row.id); else next.delete(row.id); return next })),
     studio(row: Upgrade) {
       putDraft(userId, originalOf(row) || (row.upgraded_prompt ?? ""), readLastProject(userId))
       router.push("/dashboard/optimization")

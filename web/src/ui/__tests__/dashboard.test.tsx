@@ -59,3 +59,11 @@ it('on a page that is not in the bar, nothing is chosen there and the pill is aw
   expect(container.querySelector('.nav > i')).toHaveAttribute('hidden');
   expect(container.querySelector('.tb.on')).toBeNull();
 });
+
+it('on a page that is not in the bar, no icon is painted black', () => {
+  const links = { home: '/a', history: '/b', library: '/c', context: '/d' };
+  const { container, rerender } = render(<NavBar tab={null} links={links} />);
+  expect(container.querySelector('.dk')).toBeNull();
+  rerender(<NavBar tab="home" links={links} />);
+  expect(container.querySelector('.dk')).not.toBeNull();
+});

@@ -23,6 +23,10 @@ export function ListRow({ id, href, title, note, end, here, onOpen, onMenu, chil
   );
 }
 
+/** Before and after. Nothing without both. */
+export const Score = ({ before, after }: { before: number | null; after: number | null }) => before === null || after === null ? null
+  : <span className="score" role="img" aria-label={`Score ${before} before, ${after} after`}>{before}<Icon name="next" size={11} /><b>{after}</b></span>;
+
 export const FindBar = ({ ref, children, ...find }: { label: string; value: string; onChange: (value: string) => void; ref?: Ref<HTMLInputElement>; children?: ReactNode }) => <div className="lh"><Find ref={ref} {...find} />{children}</div>;
 
 export const Empty = ({ icon, title, children, action }: { icon: IconName; title: string; children: ReactNode; action?: ReactNode }) => (

@@ -27,8 +27,8 @@ export function NavBar({ tab, onTab, links }: Props) {
             tabIndex={key === tab ? 0 : -1} className={`tb${key === tab ? ' on' : ''}`} onClick={() => onTab?.(key)}>{face(key, name)}</button>
       ))}
       <i hidden={tab === null} />
-      {/* The same icons in black, seen only where the pill is */}
-      <div className="dk" aria-hidden="true">{ALL.map(([key, name]) => <div key={key} className={`tb${key === tab ? ' on' : ''}`}>{face(key, name)}</div>)}</div>
+      {/* The same icons in black, seen only where the pill is. Without a pill they are not there. */}
+      {tab && <div className="dk" aria-hidden="true">{ALL.map(([key, name]) => <div key={key} className={`tb${key === tab ? ' on' : ''}`}>{face(key, name)}</div>)}</div>}
     </nav>
   );
 }

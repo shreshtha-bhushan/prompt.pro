@@ -23,7 +23,8 @@ it("uses seven UTC buckets through today and separates prior-period credits acro
   assert.equal(report.modeCounts.quick, 0);
 });
 
-import { mapStrategyToMode, CREDIT_COSTS, PLAN_CONFIG } from "../plans.ts";
+import { modeFor as mapStrategyToMode } from "../dashboard/costs.ts";
+import { CREDIT_COSTS, PLAN_CONFIG } from "../plans.ts";
 it("keeps explicit modes, legacy defaults and plan prices consistent", () => {
   assert.equal(mapStrategyToMode("elaborate"), "advanced");
   assert.equal(mapStrategyToMode("elaborate", "quick"), "quick");

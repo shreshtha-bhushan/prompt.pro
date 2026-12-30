@@ -163,6 +163,34 @@ const parts = {
     await phone.locator('.pn.list [data-row]').first().tap(); await phone.locator('.ed').waitFor(); await phone.getByRole('textbox', { name: 'Note' }).fill('Closed on Mondays.'); await wait(300); await shot(phone, 'phone-edit'); check('and the editor fills it', !(await phone.locator('.pn.list').isVisible()) && await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await phone.end();
   },
 
+  /** Studio: the price on the button is what leaves the balance, and nothing is paid twice */
+  async studio(d) {
+    await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); await sample(d.cloud);
+    const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/studio-${name}.png` });
+    const page = await d.open('user_1'); await page.goto('/dashboard/optimization'); await ready(page); const text = page.getByRole('textbox', { name: 'Your prompt' }); const result = page.getByRole('region', { name: 'Result' });
+    const up = page.getByRole('button', { name: /^Upgrad/ }); const balance = () => d.cloud.balance('user_1'); const rows = async () => Number((await d.cloud.db.query("select count(*) as n from optimization_logs where site = 'Dashboard (Manual)' and created_at > now() - interval '10 minutes'")).rows[0].n);
+    const price = async () => Number((await up.innerText()).match(/\d+/)[0]); await wait(400); await shot(page, 'empty');
+    let slow = 2500; const said = d.cloud.model; d.cloud.waiting = (r) => (r.host === 'openrouter.ai' ? slow : 0);
+    await page.getByRole('button', { name: /^Project:/ }).click(); await page.getByRole('menuitemradio', { name: 'PromptPro' }).click();
+    await text.fill('write a post about our summer menu'); let before = await balance(); let cost = await price(); await page.keyboard.press('Control+Enter'); await result.getByText('Upgrading your prompt').waitFor(); await wait(1600); await shot(page, 'busy');
+    await page.keyboard.press('Control+Enter'); await result.getByRole('button', { name: 'Copy' }).waitFor(); check('a Quick upgrade costs what the button said', cost === 1 && before - (await balance()) === cost, [before, await balance()]); check('it is in History once', await until(async () => (await rows()) === 1), await rows());
+    const sent = d.cloud.requests.filter((r) => r.host === 'openrouter.ai').at(-1); check('the model got the project\'s notes, not the others', JSON.stringify(sent.body).includes('Never use exclamation marks') && !JSON.stringify(sent.body).includes('Tuesday to Sunday')); await wait(500); await shot(page, 'done');
+    check('the sidebar shows the new balance', await until(async () => (await page.locator('.side .cred').innerText()).includes(String(await balance()))));
+    await page.getByRole('radio', { name: /^Expert/ }).click(); before = await balance(); cost = await price(); await up.click(); await result.getByText('Upgrading your prompt').waitFor(); await page.locator('.side nav a', { hasText: 'History' }).click(); await page.waitForURL(/history/);
+    await wait(3500); await page.getByRole('link', { name: 'Studio', exact: true }).click(); await result.getByRole('button', { name: 'Copy' }).waitFor(); check('Expert costs 5, and the run went on behind another page', cost === 5 && before - (await balance()) === 5, [before, await balance()]);
+    // the page is reloaded while it runs
+    await text.fill('another text'); before = await balance(); await up.click(); await wait(1200); await page.reload(); await result.getByRole('button', { name: 'Copy' }).waitFor(); check('a reload finds the same upgrade, paid once', before - (await balance()) === 5 && await until(async () => (await rows()) === 3), [before, await balance(), await rows()]);
+    // it fails: the credits come back, and the server says so
+    slow = 0; d.cloud.model = () => 400; await page.getByRole('radio', { name: /^Enhance/ }).click(); await text.fill('this one fails'); before = await balance(); await up.click(); await result.getByRole('alert').waitFor(); await wait(300); await shot(page, 'failed'); check('a failure says what the server said about credits', /refunded|returned/.test(await result.innerText()) && (await balance()) === before, await result.innerText());
+    d.cloud.model = said; await page.getByRole('button', { name: 'Try again' }).click(); await result.getByRole('button', { name: 'Copy' }).waitFor(); check('Try again works, for the price of one', before - (await balance()) === 1);
+    await page.goto('/dashboard/history'); await page.getByRole('button', { name: 'Open in Studio' }).click(); await page.waitForURL(/optimization/); check('History hands its text over', await until(async () => (await text.inputValue()).length > 5 && (await text.inputValue()) === 'this one fails'), await text.inputValue());
+    check('no errors', !page.errors.filter((e) => !/status of (400|502|503|500)/.test(e)).length && !page.outside.length, [page.errors, page.outside]); await page.end();
+    // Free, and a phone
+    await d.cloud.addUser('user_2', { first: 'Ben', last: 'Lee', plan: 'free', credits: 12 }); const free = await d.open('user_2'); await free.goto('/dashboard/optimization'); await ready(free); await free.getByRole('textbox', { name: 'Your prompt' }).fill('hello'); await free.getByRole('radio', { name: /^Expert/ }).click(); await wait(300); await shot(free, 'free'); check('Free sees that Expert needs Plus', await free.getByText('Expert needs Plus.').isVisible() && await free.getByRole('button', { name: /^Upgrade/ }).isDisabled()); await free.end();
+    const phone = await d.open('user_1', { size: [390, 844], hasTouch: true, isMobile: true }); await phone.goto('/dashboard/optimization'); await phone.getByRole('textbox', { name: 'Your prompt' }).fill('hello from a phone'); await wait(700); await shot(phone, 'phone'); await phone.getByRole('button', { name: /^Upgrade/ }).tap(); await phone.getByRole('button', { name: 'Copy' }).waitFor(); await wait(900); await shot(phone, 'phone-done');
+    await phone.getByRole('button', { name: 'Settings for this upgrade' }).tap(); await phone.getByRole('dialog').getByRole('radio', { name: /^Concise/ }).tap(); await wait(500); await shot(phone, 'phone-settings'); check('on a phone the settings are a sheet', true); await phone.end();
+  },
+
   /** Search, with the keyboard only */
   async search(d) {
     await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); await sample(d.cloud);
