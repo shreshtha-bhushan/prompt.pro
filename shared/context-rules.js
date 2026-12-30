@@ -6,10 +6,13 @@
 (() => {
   const withoutSpaces = (text) => String(text || '').replace(/\s+/g, '');
 
-  /** The blocks of the current project, or of General when no project is chosen. */
+  const isRules = (block) => block.kind === 'rules';
+
+  /** The blocks of the current project, its rules first, or of General when no project is chosen. General has no rules. */
   function visibleBlocks(blocks, currentProjectId) {
     const list = Array.isArray(blocks) ? blocks : [];
-    return list.filter((b) => (b.projectId || null) === (currentProjectId || null));
+    const own = list.filter((b) => (b.projectId || null) === (currentProjectId || null));
+    return [...(currentProjectId ? own.filter(isRules) : []), ...own.filter((b) => !isRules(b))];
   }
 
   function blocksInUse(blocks, currentProjectId) {

@@ -31,6 +31,13 @@ const tests = {
     assert(!titles(visibleBlocks(all, 'acme')).includes('Newsletter playbook'));
     assert.deepStrictEqual(titles(visibleBlocks(all, null)), ['Newsletter playbook', 'About me']);
   },
+  'rules come first, and only those of the project'() {
+    const rules = { ...block('Rules', 'acme'), kind: 'rules' };
+    const theirs = { ...block('Beta rules', 'beta'), kind: 'rules' };
+    assert.deepStrictEqual(titles(blocksInUse([...all, theirs, rules], 'acme')), ['Rules', 'Brand voice', 'Decisions so far']);
+    assert.deepStrictEqual(titles(visibleBlocks([theirs, ...all, rules], 'acme')), ['Rules', 'Brand voice', 'Decisions so far']);
+    assert.deepStrictEqual(titles(visibleBlocks([...all, theirs, rules, { ...block('Stray', null), kind: 'rules' }], null)), ['Newsletter playbook', 'About me']);
+  },
   'blocks from an older version have no projectId and count as General'() {
     assert.deepStrictEqual(titles(blocksInUse([{ title: 'Old', content: 'x', active: true }], null)), ['Old']);
     assert.deepStrictEqual(blocksInUse(undefined, null), []);
