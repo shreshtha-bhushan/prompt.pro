@@ -6,7 +6,10 @@ import type { Block } from './chrome';
 
 interface ContextRules {
   visibleBlocks: (blocks: Block[], projectId: string | null) => Block[];
+  /** As an AI gets them: text of a web page has a line above it that says it is a quote */
   blocksInUse: (blocks: Block[], projectId: string | null) => Block[];
+  asGiven: (block: Block) => Block;
+  hostOf: (url: string | null | undefined) => string | null;
   formatAttachment: (projectName: string | null, blocks: Pick<Block, 'title' | 'content'>[]) => string;
 }
 type Kind = 'contextBlocks' | 'savedPrompts';
@@ -18,7 +21,7 @@ interface SaveRules {
 export interface Blank { placeholder: string; name: string; defaultValue: string }
 interface Variables { parse: (text: string) => Blank[]; fill: (text: string, values: Record<string, string>) => string }
 const all = globalThis as unknown as { PromptProVariables: Variables; PromptProContext: ContextRules; PromptProSaveRules: SaveRules };
-export const { visibleBlocks, blocksInUse, formatAttachment } = all.PromptProContext;
+export const { visibleBlocks, blocksInUse, asGiven, hostOf, formatAttachment } = all.PromptProContext;
 export const { parse: blanksIn, fill: fillBlanks } = all.PromptProVariables;
 export const { suggestTitle, limitOf, isLimitReached } = all.PromptProSaveRules;
 

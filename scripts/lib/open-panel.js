@@ -7,7 +7,7 @@ const assert = require('assert'); const fs = require('fs'); const path = require
 const { boot, jwt, tick, PROD } = require('./boot-worker');
 const { cloud, session } = require('./fake-cloud');
 const { makeServer } = require('./fake-upgrades');
-const { openSite, connectWorker } = require('./open-site');
+const { sites, openSite, connectWorker } = require('./open-site');
 
 const DIST = path.join(__dirname, '../../panel/dist');
 const HOME = 'https://ext.test/panel/dist/';
@@ -46,7 +46,7 @@ function browserInPage(windowId) {
   const { onChanged, onFocusChanged, ...tabs } = on;
   window.chrome = {
     runtime: { id: 'ext', getManifest: () => ({ version: '1' }), getURL: (p) => `/${p}`, sendMessage: (m) => window.__send(m) },
-    storage: { local: { get: (k) => window.__storage('get', k), set: (v) => window.__storage('set', v), remove: (k) => window.__storage('remove', k) }, onChanged },
+    storage: { local: { get: (k) => window.__storage('get', k), set: (v) => window.__storage('set', v), remove: (k) => window.__storage('remove', k) }, session: { get: (k) => window.__session('get', k), remove: (k) => window.__session('remove', k) }, onChanged },
     windows: { getCurrent: async () => ({ id: windowId }), update: ask('focus'), onFocusChanged },
     tabs: {
       ...tabs, query: ask('query'), get: ask('get'), create: ask('create'), update: ask('update'), reload: ask('reload'), sendMessage: ask('sendMessage'),
@@ -63,9 +63,10 @@ function browserInPage(windowId) {
 
 /**
  * One computer: an account, a server, the service worker, windows with chats, and a panel in each window that wants one.
+ * With `newChats`, a chat that the panel opens gets a real page: its options are those of openSite, `then(tab)` runs when it is there.
  * `account` is what the server has: { projects, blocks, history, library }. `store` is what is on the device already.
  */
-async function openWorld(browser, { who = 'user_1', tier = 'plus', account = {}, others = {}, store = {}, balance = { user_1: 100, user_2: 50 }, hook = null, before = null } = {}) {
+async function openWorld(browser, { who = 'user_1', tier = 'plus', account = {}, others = {}, store = {}, balance = { user_1: 100, user_2: 50 }, hook = null, before = null, newChats = null } = {}) {
   const accounts = cloud({ user_1: { projects: [], blocks: [], ...account }, ...others });
   accounts.hook = hook;
   const server = makeServer({ extension: (call) => accounts.server(call), plan: { tier, isAdmin: false, monthlyCredits: 500, creditsResetAt: new Date(Date.now() + 12 * 864e5).toISOString(), allowedModes: MODES[tier], limits: LIMITS[tier] } });
@@ -121,7 +122,13 @@ async function openWorld(browser, { who = 'user_1', tier = 'plus', account = {},
   const does = (panel) => ({
     query: async ({ active: a, windowId } = {}) => tabs.filter((t) => (windowId === undefined || t.windowId === windowId) && (!a || t.active)).map(plain),
     get: async (id) => (find(id) ? plain(find(id)) : gone()),
-    create: async ({ url }) => plain(await addTab({ id: 500 + tabs.length, url, windowId: panel.windowId })),
+    create: async ({ url }) => {
+      const tab = await addTab({ id: 500 + tabs.length, url, windowId: panel.windowId });
+      const site = newChats && Object.keys(sites).find((name) => new URL(sites[name][0]).host === new URL(url).host);
+      // As in Chrome: the tab is there at once, its page comes later
+      if (site) openSite(browser, site, { ...newChats, url, connect: connectChat }).then(async (ui) => { closing.push(ui.close); tab.ui = ui; await newChats.then?.(tab); await emit('onUpdated', tab.id, { status: 'complete' }, plain(tab)); }).catch((e) => problems.push(e.message));
+      return plain(tab);
+    },
     update: async (id) => { await show(id); return plain(find(id)); },
     reload: async (id) => { panel.reloaded.push(id); },
     focus: async (id) => { panel.focused.push(id); },
@@ -135,12 +142,13 @@ async function openWorld(browser, { who = 'user_1', tier = 'plus', account = {},
     disconnect: async (id) => { const p = ports.get(id); ports.delete(id); await p?.tab.ui.page.evaluate((i) => { window.__open?.[i]?.close(); }, id).catch(() => {}); }
   });
 
+  const connectChat = async (page) => {
+    await connectWorker(hub)(page);
+    await page.exposeFunction('__heard', (id, m) => { ports.get(id)?.panel.evaluate(([i, message]) => window.__port(i, message), [id, m]).catch(() => {}); });
+  };
   /** Opens a site in a tab, with `text` in its message box. */
   async function openChat(site = 'ChatGPT', { text = '', windowId = 1, ...options } = {}) {
-    const ui = await openSite(browser, site, { ...options, connect: async (page) => {
-      await connectWorker(hub)(page);
-      await page.exposeFunction('__heard', (id, m) => { ports.get(id)?.panel.evaluate(([i, message]) => window.__port(i, message), [id, m]).catch(() => {}); });
-    } });
+    const ui = await openSite(browser, site, { ...options, connect: connectChat });
     closing.push(ui.close);
     if (text) await ui.type(text);
     const tab = await addTab({ url: await ui.page.evaluate(() => location.href), windowId, ui });
@@ -165,9 +173,10 @@ async function openWorld(browser, { who = 'user_1', tier = 'plus', account = {},
     const orders = does(panel);
     await page.exposeFunction('__send', (m) => { if (asleep) restart(); return worker.send(m.type, m.payload, OWN_PAGE); });
     await page.exposeFunction('__storage', (op, arg) => worker.local[op](arg));
+    await page.exposeFunction('__session', (op, arg) => worker.session[op](arg));
     await page.exposeFunction('__browser', (op, args) => orders[op](...args));
     await page.addInitScript(browserInPage, windowId);
-    listeners.push(panel.hear = (changes) => { page.evaluate((c) => window.__emit('onChanged', c, 'local'), JSON.parse(JSON.stringify(changes))).catch(() => {}); });
+    listeners.push(panel.hear = (changes, area = 'local') => { page.evaluate(([c, a]) => window.__emit('onChanged', c, a), [JSON.parse(JSON.stringify(changes)), area]).catch(() => {}); });
     worker.onStorage(panel.hear);
     panels.push(panel);
     await page.goto(`${HOME}index.html`, { timeout: 20000 });

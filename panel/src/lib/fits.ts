@@ -1,13 +1,14 @@
-/** How much of each note an upgrade reads. The same limits as CONTEXT_MAX_* in background/service-worker.js. */
-export const LIMITS = { notes: 10, each: 4000, all: 12000 };
+import '../../../shared/find-notes.js';
+import type { Block } from './chrome';
 
-export interface Fit { title: string; used: number; size: number }
-
-export function fits(blocks: { title: string; content: string }[]): Fit[] {
-  let room = LIMITS.all;
-  return blocks.map(({ title, content }, i) => {
-    const used = i < LIMITS.notes ? Math.min(content.length, LIMITS.each, room) : 0;
-    room -= used;
-    return { title, used, size: content.length };
-  });
+/** `kept` of `of` paragraphs are read, where the note is too long for all of it */
+export interface Fit { title: string; content: string; used: number; size: number; kept?: number; of?: number }
+export interface Found { note: Block; hits: string[] }
+interface Find {
+  rank: (query: string, notes: Block[], most?: number) => Found[];
+  excerpt: (text: string, hits: string[], size?: number) => [text: string, isMatch: boolean][];
+  fit: (query: string, blocks: { title: string; content: string }[]) => Fit[];
+  LIMITS: { notes: number; each: number; all: number };
 }
+/** The service worker cuts the notes of an upgrade with the same `fit` */
+export const { rank, excerpt, fit: fits, LIMITS } = (globalThis as unknown as { PromptProFind: Find }).PromptProFind;

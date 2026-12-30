@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChatProvider } from './lib/chat';
+import { useClip } from './lib/clip';
 import { GoProvider, useWays } from './lib/go';
 import { followKeyboard } from './lib/motion';
 import { planName } from './lib/plans';
+import { isLimitReached, limitOf } from './lib/shared';
 import { SignInProvider, useSignIn } from './lib/signIn';
 import { sound } from './lib/sound';
 import { StoreProvider, useStore } from './lib/store';
@@ -10,11 +12,12 @@ import { Context } from './screens/Context';
 import { History } from './screens/History';
 import { Home } from './screens/Home';
 import { Library } from './screens/Library';
-import { syncAccount } from './screens/parts';
+import { LimitSheet, syncAccount } from './screens/parts';
 import { Plans } from './screens/Plans';
 import { Profile } from './screens/Profile';
 import { useRefused } from './lib/remove';
 import { useUpgrades } from './screens/Upgrade';
+import { WebSheet } from './screens/WebSheet';
 import { Icon, Mark } from './ui/icons';
 import { MenuProvider } from './ui/Menu';
 import { NavBar, TABS, type Tab } from './ui/NavBar';
@@ -73,7 +76,7 @@ function Added({ what }: { what: string }) {
 
 /** `under`: the welcome or a sign-in lies over it. */
 function Tabs({ under }: { under: boolean }) {
-  const { project } = useStore();
+  const { project, loading, plan, blocks } = useStore();
   const [tab, setTab] = useState<Tab>('home');
   /** A tab is made when it is first opened, and keeps its place after that. */
   const [seen, setSeen] = useState<Tab[]>(['home']);
@@ -86,6 +89,13 @@ function Tabs({ under }: { under: boolean }) {
   const upgrade = useUpgrades();
   const signIn = useSignIn();
   useRefused();
+  // Text sent from a page. Someone may be typing in a drawer: that one waits below, and comes back.
+  useClip(!under && !loading, (clip) => {
+    const below = sheet.isOpen;
+    const show = below ? sheet.push : sheet.open;
+    if (isLimitReached(plan.limits, 'contextBlocks', blocks.length)) return show(`All ${limitOf(plan.limits, 'contextBlocks')} notes are used`, <LimitSheet kind="contextBlocks" />);
+    show('Save to project', <WebSheet key={clip.id} clip={clip} onSaved={below ? sheet.back : sheet.close} />);
+  });
   const go = (next: Tab) => { setTab(next); setDay(null); setSeen((all) => (all.includes(next) ? all : [...all, next])); };
   useWays({
     tab: go, day: (d) => { go('history'); setDay(d); }, upgrade, signIn: signIn.start,

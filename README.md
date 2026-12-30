@@ -49,7 +49,10 @@ Click the PromptPro icon in your toolbar. The panel opens beside the chat and st
 *   **Home:** See your message, add the notes of a project, choose a strategy, an AI mode and a tone, and upgrade. You read the new version before it replaces yours, and you can undo it.
 *   **History:** Your upgrades, to open, copy or put back into a chat.
 *   **Library:** Prompts you saved, with blanks to fill in.
-*   **Context:** Notes about your clients and projects, kept apart by project.
+*   **Context:** Notes about your clients and projects, kept apart by project. A project can also have rules, such as “No more than 60 words”. Press **Check the last reply** to see which ones a reply breaks. The check runs on your device, without AI.
+*   **Continue in another AI:** In a project's “⋯” menu. Takes the next step, the rules, the notes that are on and the last reply to a new chat in ChatGPT, Claude, Gemini or Grok. You choose what goes along, and you send it.
+*   **Find notes:** In a project with 8 notes or more, press **Find notes for this message** to see which ones share words with it. It works on your device, without AI, and you choose which to turn on.
+*   **Save from any website:** Select text, right-click and choose **Save to PromptPro**. The panel shows it before anything is saved. When such a note is on, the AI gets it as a quote, with the name of the site.
 
 ---
 

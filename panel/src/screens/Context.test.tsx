@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import '../../../shared/context-rules.js';
 import { App } from '../App';
 import { chatPage, fakeChrome, signedIn } from '../test/chrome';
+import { noteWorker } from '../test/notes';
 
 const NOTES = [
   { id: 'n1', title: 'React stack', content: 'Next.js and TypeScript.', projectId: 'p1', active: true },
@@ -208,5 +209,82 @@ describe('The account', () => {
     await act(async () => {});
     expect(c.asked('SYNC_ACCOUNT')).toHaveLength(2);
     vi.restoreAllMocks();
+  });
+});
+
+describe('Copy to project', () => {
+  const FROM = [{ id: 'n1', title: 'Voice', content: 'Warm.', projectId: 'p1', active: true, kind: null, source: { site: 'claude', url: 'https://claude.ai/chat/1' } }];
+  async function copy(options: { store?: object; answers?: object; blocks?: object[] } = {}) {
+    const worker = noteWorker();
+    const at = await open({ store: store(options.blocks ?? FROM, options.store), answers: { ...worker.answers, ...options.answers } });
+    worker.on(at.c);
+    await at.user.click(screen.getByRole('button', { name: 'Edit Voice' }));
+    const button = screen.queryByRole('button', { name: 'Copy to project' });
+    return { ...at, button, pick: async (name: string) => { await at.user.click(button!); await at.user.click(screen.getByRole('menuitem', { name })); } };
+  }
+
+  it('offers every other place, and makes a copy that is off', async () => {
+    const { c, user, button, pick } = await copy();
+    await user.click(button!);
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Harbor Studio', 'General']);
+    await user.keyboard('{Escape}');
+    await pick('Harbor Studio');
+    expect(await screen.findByText('Copied to Harbor Studio')).toBeInTheDocument();
+    const [sent] = c.asked('CONTEXT_SAVE_BLOCK');
+    expect(sent).toEqual({ id: expect.any(String), title: 'Voice', content: 'Warm.', projectId: 'p2', source: FROM[0].source, active: false, forAccount: 'user_a' });
+    expect(sent.id).not.toBe('n1');
+    expect(c.data.promptDb.contextBlocks[0]).toEqual(FROM[0]);
+  });
+
+  it('is not there for a new note, or when there is no other place', async () => {
+    const { user } = await open();
+    await user.click(screen.getByRole('button', { name: 'New note' }));
+    expect(screen.queryByRole('button', { name: 'Copy to project' })).toBeNull();
+    document.body.replaceChildren();
+    const { button } = await copy({ store: { projects: [], currentProjectId: null }, blocks: [{ ...FROM[0], projectId: null }] });
+    expect(button).toBeNull();
+  });
+
+  it('Undo deletes the copy only, and says so when it could not', async () => {
+    const one = await copy();
+    await one.pick('General');
+    await one.user.click(await screen.findByRole('button', { name: 'Undo' }));
+    const [sent] = one.c.asked('CONTEXT_SAVE_BLOCK');
+    expect(one.c.asked('CONTEXT_DELETE_BLOCK')).toEqual([{ id: sent.id }]);
+    await waitFor(() => expect(one.c.data.promptDb.contextBlocks.map((b: any) => b.id)).toEqual(['n1']));
+    document.body.replaceChildren();
+    const two = await copy({ answers: { CONTEXT_DELETE_BLOCK: { ok: false, code: 'OFFLINE' } } });
+    await two.pick('Harbor Studio');
+    await two.user.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText("Couldn't undo. Delete the copy in Harbor Studio.")).toBeInTheDocument();
+  });
+
+  it('is off while there are unsaved words', async () => {
+    const { user, button } = await copy();
+    await user.type(screen.getByLabelText('Note'), '!');
+    expect(button).toBeDisabled();
+    await user.type(screen.getByLabelText('Note'), '{Backspace}');
+    expect(button).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Project PromptPro' }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'General' }));
+    expect(button).toBeDisabled();
+  });
+
+  it('at the limit of the plan nothing is copied', async () => {
+    const five = [FROM[0], ...Array.from({ length: 4 }, (_, i) => ({ ...FROM[0], id: `x${i}`, title: `T${i}` }))];
+    const { c, pick } = await copy({ blocks: five, store: { entitlementSnapshot: { ...signedIn().entitlementSnapshot, tier: 'free', limits: { contextBlocks: 5 } } } });
+    await pick('General');
+    expect(screen.getByRole('dialog', { name: 'All 5 notes are used' })).toBeInTheDocument();
+    expect(c.asked('CONTEXT_SAVE_BLOCK')).toEqual([]);
+  });
+
+  it.each([
+    ['PROJECT_GONE', 'That project no longer exists. Choose another.'],
+    ['ACCOUNT_CHANGED', "You've switched accounts."]
+  ])('%s: says so, and copies nothing', async (code, message) => {
+    const { c, pick } = await copy({ answers: { CONTEXT_SAVE_BLOCK: { ok: false, code, message } } });
+    await pick('Harbor Studio');
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(c.data.promptDb.contextBlocks).toHaveLength(1);
   });
 });

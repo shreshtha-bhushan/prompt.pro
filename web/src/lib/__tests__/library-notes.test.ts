@@ -52,6 +52,8 @@ describe("library notes", () => {
     assert.deepEqual(sourceLabel({ ...note, source_site: "claude", source_url: null }), { text: "From Claude, 26 Dec", href: null });
     assert.equal(sourceLabel({ ...note, source_site: "gemini" })?.text, "From Gemini, 26 Dec");
     assert.equal(sourceLabel({ ...note, source_site: "grok" })?.text, "From Grok, 26 Dec");
+    assert.deepEqual(sourceLabel({ ...note, source_site: "web", source_url: "https://www.example.com/pricing" }), { text: "From example.com, 26 Dec", href: "https://www.example.com/pricing" });
+    assert.deepEqual(sourceLabel({ ...note, source_site: "web", source_url: null }), { text: "From a web page, 26 Dec", href: null });
     assert.equal(sourceLabel(note), null);
     assert.equal(sourceLabel({ ...note, source_site: "perplexity" }), null);
   });
