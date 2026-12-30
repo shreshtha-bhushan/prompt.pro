@@ -9,7 +9,7 @@ const QUIET_MS = 1000;
 const ACTIVITY = ['pointermove', 'pointerdown', 'keydown', 'wheel'];
 
 interface Props {
-  place: 'home' | 'upgrade' | 'welcome';
+  place: 'home' | 'dashboard' | 'upgrade' | 'welcome';
   gone?: boolean;
   /** The screen it belongs to can be used. The star comes after that. */
   ready?: boolean;

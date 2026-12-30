@@ -176,6 +176,34 @@ a{color:inherit;text-decoration:none}
 .st2 .none .ghost{display:inline-flex;margin-top:14px}
 .insp .seg.tall button{font-size:13px}
 
+/* Home. The star stands behind the greeting and scrolls away with it */
+.sky{position:absolute;inset:0 0 auto;height:330px;z-index:0;overflow:hidden;pointer-events:none}
+.sky .heat{z-index:0}
+.sky .heat.dashboard>:is(div,.live){inset:0 0 auto auto;width:760px;height:330px;transform-origin:100% 0;mask-image:linear-gradient(to right,transparent 14%,var(--black) 66%);background:url(/star-dashboard.webp) 0 0/100% 100% no-repeat}
+.sky .heat.dashboard>.live{background:none}
+.sky .heat::after{background:linear-gradient(to right,var(--canvas) 10%,rgb(var(--canvas-rgb)/.4) 60%,rgb(var(--canvas-rgb)/.15)),linear-gradient(to bottom,rgb(var(--canvas-rgb)/.45),rgb(var(--canvas-rgb)/.05) 30%,rgb(var(--canvas-rgb)/.3) 62%,var(--canvas))}
+.home{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) 312px;gap:0 24px;align-items:start}
+.hi{grid-column:1/-1;padding:52px 0 20px}
+.hi h1{font-size:28px;line-height:32px;font-weight:700;letter-spacing:-.02em}
+.hi p{margin-top:6px;color:rgb(var(--light)/.84)}
+.home>div>.lab:first-child{margin-top:0}
+.home .cal-gap{height:236px}
+.home .row{text-align:left}
+.lab.with{display:flex;align-items:baseline;justify-content:space-between;padding-right:4px}
+.lab .link{font-size:13px;font-weight:500}
+.comp{border-radius:20px;background:color-mix(in srgb,var(--surface) 90%,transparent);backdrop-filter:blur(24px);padding:4px}
+.comp:focus-within{box-shadow:0 0 0 2px var(--ink)}
+.comp textarea{display:block;width:100%;height:112px;padding:12px 12px 4px;border:0;outline:0;resize:none;background:none;font-size:15px;line-height:23px;scrollbar-width:thin;scrollbar-color:rgb(var(--light)/.15) transparent}
+.comp textarea::placeholder{color:var(--mute)}
+.comp .why{margin:4px 12px 0}
+.cb{display:flex;align-items:center;gap:8px;padding:8px}
+.cb .cta{margin-left:auto;flex:none}
+.cb .cta:disabled{opacity:.45}
+.cap{display:flex;align-items:center;gap:7px;min-width:0;height:var(--h);padding:0 12px;border-radius:18px;background:rgb(var(--light)/.08);font-weight:500;transition:background .15s}
+.cap span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cap small{font-size:13px;color:var(--soft);white-space:nowrap}
+.cap svg{flex:none;color:var(--soft)}
+
 /* sizes for a mouse */
 .cta,.ghost{min-height:40px;font-size:14px;border-radius:20px}
 .sm{min-height:32px;padding:0 13px;border-radius:16px;font-size:13.5px}

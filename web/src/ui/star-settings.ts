@@ -1,8 +1,9 @@
 import { ShaderFitOptions, getShaderColorFromString } from '@paper-design/shaders';
 
-/** The star of the dashboard, web/src/components/home/WorkspaceHero.tsx, placed for the panel. */
+/** The star of the dashboard, web/src/components/home/WorkspaceHero.tsx, placed for the panel, and for Home in the dashboard. */
 export const STARS = {
   home: { scale: 2.1, x: 0.24, y: 0.02, frame: 3500, speed: 0.25 },
+  dashboard: { scale: 2.1, x: 0.2, y: 0.05, frame: 3500, speed: 0.25 },
   welcome: { scale: 1.5, x: 0.12, y: -0.02, frame: 3500, speed: 0.25 },
   upgrade: { scale: 1.5, x: 0.12, y: -0.02, frame: 2000, speed: 1.5 }
 };

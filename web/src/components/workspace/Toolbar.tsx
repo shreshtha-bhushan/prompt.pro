@@ -5,7 +5,8 @@ import { AccountMenu, Face } from './AccountMenu';
 import { useRoom, useShortcut, useSidebar } from './frame';
 
 interface Props {
-  title: string;
+  /** Without one the page has its own heading */
+  title?: string;
   count?: ReactNode;
   /** Buttons at the right. Put related ones into one `Tools`. */
   actions?: ReactNode;
@@ -22,7 +23,7 @@ export function Toolbar({ title, count, actions, back }: Props) {
     <header className="tool">
       {!open && !phone && <div className="gl"><button type="button" className="ib" data-side="show" aria-label="Show sidebar" title={`Show sidebar (${shortcut('\\')})`} onClick={toggle}><Icon name="bar" size={18} /></button></div>}
       {back && <button type="button" className="rd bare turn" aria-label="Back to the list" onClick={back}><Icon name="back" /></button>}
-      <div className="tt"><h1>{title}</h1>{count && <small>{count}</small>}</div>
+      <div className="tt">{title && <h1>{title}</h1>}{count && <small>{count}</small>}</div>
       {actions}
       {phone && <AccountMenu rest trigger={<button type="button" className="rd bare" aria-label="Account"><Face /></button>} />}
     </header>

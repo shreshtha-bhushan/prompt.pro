@@ -16,13 +16,15 @@ interface Props {
   /** Midnight of the pressed day here, and how many upgrades it has */
   onDay: (day: number, upgrades: number) => void;
   now?: number;
+  /** The counted number, when `times` may be only the newest of them */
+  total?: number;
 }
 
 const write = (t: number, how: Intl.DateTimeFormatOptions) => new Date(t).toLocaleDateString('en-GB', how);
 const nameOf = (t: number, n: number, long: 'long' | 'short' = 'long') => `${write(t, { weekday: long })} ${write(t, { day: 'numeric', month: long })}, ${count(n, 'upgrade')}`;
 
 /** The upgrades of the last 13 weeks, a square for each day, weeks from left to right. */
-export function Activity({ times, days, onDay, now = Date.now() }: Props) {
+export function Activity({ times, days, onDay, now = Date.now(), total: counted }: Props) {
   const [said, setSaid] = useState('');
   const [at, setAt] = useState<number | null>(null);
   const today = new Date(now);
@@ -72,11 +74,11 @@ export function Activity({ times, days, onDay, now = Date.now() }: Props) {
   return <>
     <h2 className="lab">Activity</h2>
     <section className="grp cal" aria-label="Activity">
-      <p className="hd"><b>{total.toLocaleString('en')}{times.length >= MOST && '+'}</b> {total === 1 ? 'upgrade' : 'upgrades'} in {short ? `${days} days` : `${WEEKS} weeks`}</p>
+      <p className="hd"><b>{(counted ?? total).toLocaleString('en')}{counted === undefined && times.length >= MOST && '+'}</b> {total === 1 ? 'upgrade' : 'upgrades'} in {short ? `${days} days` : `${WEEKS} weeks`}</p>
       <div className="mo" aria-hidden="true">{months.map(({ col, name }) => <span key={col} style={{ gridColumn: col + 1 }}>{name}</span>)}</div>
       <div className="gd" role="group" aria-label="Upgrades by day. Arrow keys move between days." onKeyDown={move}>{cells}</div>
       <p className="ft">
-        <span>{said || (short ? `Your plan keeps ${days} days` : 'Press a day to open it')}</span>
+        <span>{said || (short ? `Your plan keeps ${days} days` : 'Press a day')}</span>
         <span className="wd" aria-hidden="true">Less</span>{LEVELS.map((a) => <i key={a} style={{ '--a': a } as CSSProperties} />)}<span className="wd" aria-hidden="true">More</span>
       </p>
     </section>

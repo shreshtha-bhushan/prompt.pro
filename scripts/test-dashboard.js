@@ -191,6 +191,25 @@ const parts = {
     await phone.getByRole('button', { name: 'Settings for this upgrade' }).tap(); await phone.getByRole('dialog').getByRole('radio', { name: /^Concise/ }).tap(); await wait(500); await shot(phone, 'phone-settings'); check('on a phone the settings are a sheet', true); await phone.end();
   },
 
+  /** Home: a text goes to Studio and nothing is paid for it */
+  async home(d) {
+    await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); await sample(d.cloud); await d.cloud.addUser('user_2', { first: 'Ben', last: 'Lee', plan: 'free', credits: 50 });
+    const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/home-${name}.png` }); const main = (page) => page.getByRole('main');
+    const page = await d.open('user_1'); await page.goto('/dashboard'); await ready(page); const before = await d.cloud.balance('user_1'); await main(page).getByRole('link', { name: 'All', exact: true }).waitFor();
+    check('greets by name', /^Good (morning|afternoon|evening), Asha\.$/.test(await page.locator('h1').innerText()), await page.locator('h1').innerText()); check('six upgrades', (await main(page).locator('a[href*="history?id="]').count()) === 6);
+    const sky = () => page.locator('.sky .heat>div').evaluateAll((all) => all.map((e) => { const b = e.getBoundingClientRect(), m = document.querySelector('.sky').getBoundingClientRect(); return [b.width, b.height, b.top - m.top, m.right - b.right].join(); }).join(' '));
+    check('the whole star stands at the top right, still and moving at the same place', (await sky()) === '760,330,0,0 760,330,0,0', await sky());
+    await wait(6500); check('the star moves once the page is quiet', (await page.locator('.sky canvas').count()) === 1); await shot(page, 'star');
+    await main(page).getByRole('textbox').fill('write a post about our summer menu'); await main(page).getByRole('button', { name: /^Project:/ }).click(); await page.getByRole('menuitemradio', { name: 'PromptPro' }).click(); await shot(page, 'text'); d.cloud.requests.length = 0;
+    await main(page).getByRole('button', { name: 'Open in Studio' }).click(); await page.waitForURL(/optimization/); const text = page.getByRole('textbox', { name: 'Your prompt' }); check('Studio has the text and the project', await until(async () => (await text.inputValue()) === 'write a post about our summer menu') && await until(() => page.getByRole('button', { name: 'Project: PromptPro. Change project' }).isVisible()));
+    await wait(500); check('nothing was upgraded or paid', !d.cloud.requests.some((r) => r.host === 'openrouter.ai') && (await d.cloud.balance('user_1')) === before);
+    await page.goBack(); await page.locator('.cal [data-day]').last().click(); await page.waitForURL(/history\?day=\d{4}-\d\d-\d\d/); await page.locator('.pn.list .lr').first().waitFor(); check('a day opens in History', (await page.locator('.pn.list .lr').count()) > 0);
+    check('no errors', !page.errors.length && !page.outside.length, [page.errors, page.outside]); await page.end();
+    // many upgrades: the number is counted
+    await d.cloud.db.query("insert into optimization_logs (user_id, site, original_prompt, upgraded_prompt, created_at) select 'user_1', 'claude', 'm', 'b', now() - n * interval '1 hour' from generate_series(1, 1500) n"); const many = await d.open('user_1'); await many.goto('/dashboard'); check('1,500 more upgrades are all in the sentence', await until(async () => /^1,5\d\d\s+upgrades in 13 weeks/.test(await many.locator('.cal .hd').innerText().catch(() => ''))), await many.locator('.cal .hd').innerText().catch(() => 'none')); await many.end();
+    const first = await d.open('user_2'); await first.goto('/dashboard'); await first.getByText('Add the extension').waitFor(); await wait(400); await shot(first, 'first'); check('a first visit has no zeros', !/\b0\b/.test(await main(first).innerText())); await first.end();
+  },
+
   /** Search, with the keyboard only */
   async search(d) {
     await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); await sample(d.cloud);

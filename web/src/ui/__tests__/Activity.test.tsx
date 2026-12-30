@@ -55,11 +55,11 @@ describe('Activity', () => {
   it('says which day is under the pointer', async () => {
     const user = userEvent.setup();
     show([at(12, 1)]);
-    expect(screen.getByText('Press a day to open it')).toBeInTheDocument();
+    expect(screen.getByText('Press a day')).toBeInTheDocument();
     await user.hover(screen.getByRole('button'));
     expect(screen.getByText('Tue 1 Dec, 1 upgrade')).toBeInTheDocument();
     await user.unhover(screen.getByRole('button'));
-    expect(screen.getByText('Press a day to open it')).toBeInTheDocument();
+    expect(screen.getByText('Press a day')).toBeInTheDocument();
   });
 
   it('on Plus, whose 90 days are 13 weeks but for one day, says so in weeks', () => {

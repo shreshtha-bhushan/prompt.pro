@@ -192,10 +192,10 @@ The mode slider arrives with Task 11. Without that approval, Studio shows the tr
 
 **Interfaces:** Consumes `Activity`, `Star`, `useNow`, `greeting` from `ui/lib/format`, `notesInUse`, `putDraft`.
 
-- [ ] **Step 1:** Write the tests: "Open in Studio" sends no request and carries text and project; a text of 10,001 characters is not cut, and the button says why it waits; with 1,200 upgrades in 13 weeks the calendar's sentence says 1,200, from a count, though only 1,000 times are loaded; a first visit shows the composer and one line on the extension, and no zeros; pressing a day opens `/dashboard/history?day=…`; no name gives a greeting without a name; the server's HTML contains no greeting and no date.
-- [ ] **Step 2:** Run. Expected: FAIL.
-- [ ] **Step 3:** Build it. Remove weather, streak, time saved and suggested actions. The star is a still picture first and starts moving after the page is ready. It stops when hidden, scrolled away or with reduced motion.
-- [ ] **Step 4:** Run. Expected: PASS. Commit `feat(dashboard): home`.
+- [x] **Step 1:** Write the tests: "Open in Studio" sends no request and carries text and project; a text of 10,001 characters is not cut, and the button says why it waits; with 1,200 upgrades in 13 weeks the calendar's sentence says 1,200, from a count, though only 1,000 times are loaded; a first visit shows the composer and one line on the extension, and no zeros; pressing a day opens `/dashboard/history?day=…`; no name gives a greeting without a name; the server's HTML contains no greeting and no date.
+- [x] **Step 2:** Run. Expected: FAIL.
+- [x] **Step 3:** Build it. Remove weather, streak, time saved and suggested actions. The star is a still picture first and starts moving after the page is ready. It stops when hidden, scrolled away or with reduced motion.
+- [x] **Step 4:** Run. Expected: PASS. Commit `feat(dashboard): home`.
 
 ### Task 8: Analytics
 
