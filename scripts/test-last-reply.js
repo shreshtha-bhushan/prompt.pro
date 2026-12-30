@@ -92,10 +92,26 @@ const noMarker = async (p, site) => {
 const BOX = '<div data-testid="chatgpt-writing-block"><header><button aria-label="Save as Page"><span>Untitled</span></button></header><div contenteditable="true" role="textbox"><p>Dear customer, your kitchen is ready.</p><ul><li><p>Bring the plan</p></li></ul></div></div>';
 const addBox = (p) => p.page.evaluate((html) => { [...document.querySelectorAll('[data-dil-response]')].at(-1).insertAdjacentHTML('beforeend', html); }, BOX);
 
+/** Gemini writes the numbers of a list as text, and puts paragraphs in the cells of a table */
+const cell = (tag, ...texts) => `<${tag}><div>${texts.map((t) => `<p><span>${t}</span></p>`).join('')}</div></${tag}>`;
+const step = (number, html) => `<li style="display:grid"><div data-hide-from-message-actions="" style="display:flex"><span>${number}.</span></div><div style="display:flex"><div><p><span>${html}</span></p></div></div></li>`;
+const LIST_AND_TABLE = `<ol style="display:grid">${step(1, '<b>Size:</b> Measure the room.')}${step(2, 'Choose the oven.')}</ol>
+<table><thead><tr>${cell('th', 'Zone')}${cell('th', 'Main use')}</tr></thead>
+<tbody><tr>${cell('td', 'Prep area')}${cell('td', 'Next to the sink', 'Keep it clear')}</tr><tr>${cell('td', 'Stove')}${cell('td', 'Pans')}</tr></tbody></table>`;
+
 /** What only one site does */
 const alone = {
   ChatGPT: {
     'a page that does not say whether the reply is finished is NO_REPLY': noMarker,
+    'it says "complete", but words are still appearing': async (p, site) => {
+      await p.page.evaluate(() => [...document.querySelectorAll('[data-response-body] p')].at(-1).setAttribute('data-d-streaming-reveal', ''));
+      assert.deepStrictEqual(await read(p, site), { ok: false, code: 'WRITING' });
+    },
+    'the language above a block of code is not text': async (p, site) => {
+      await p.page.evaluate((html) => [...document.querySelectorAll('[data-response-body]')].at(-1).insertAdjacentHTML('beforeend', html),
+        '<div data-code-block=""><div contenteditable="false"><div>Python</div><div role="group"><button>Copy</button></div></div><div><pre><code><span>print(1)</span>\n<span>print(2)</span></code></pre></div></div>');
+      assert.deepStrictEqual(lines((await read(p, site)).text), [...REPLY, 'print(1)', 'print(2)']);
+    },
     'scrolled up, with the last turn out of the page, the reply before it is not taken for the last': async (p, site) => {
       await p.page.evaluate(() => { document.querySelector('#talk').lastElementChild.remove(); document.querySelector('[data-list]').setAttribute('data-virtualized-turns-below', ''); });
       assert.deepStrictEqual(await read(p, site), { ok: false, code: 'NOT_AT_END' });
@@ -125,7 +141,21 @@ const alone = {
       assert.strictEqual(await p.page.evaluate(() => PromptProReply.chatRange()), null);
     }
   },
-  Gemini: { 'a page that does not say whether the reply is finished is NO_REPLY': noMarker },
+  Gemini: {
+    'a page that does not say whether the reply is finished is NO_REPLY': noMarker,
+    'it says "settled", but words are still appearing': async (p, site) => {
+      for (const where of ['[data-test-id="model-response"]', '[data-model-response-turn-id]']) {
+        await p.page.evaluate((s) => [...document.querySelectorAll(s)].at(-1).setAttribute('aria-busy', 'true'), where);
+        assert.deepStrictEqual(await read(p, site), { ok: false, code: 'WRITING' }, where);
+        await p.page.evaluate((s) => [...document.querySelectorAll(s)].at(-1).setAttribute('aria-busy', 'false'), where);
+        assert.strictEqual((await read(p, site)).from, 'reply', where);
+      }
+    },
+    'the numbers of a list are left out, and a row of a table is one line': async (p, site) => {
+      await p.page.evaluate((html) => [...document.querySelectorAll('[data-model-response-turn-id]')].at(-1).insertAdjacentHTML('beforeend', html), LIST_AND_TABLE);
+      assert.deepStrictEqual(lines((await read(p, site)).text).slice(REPLY.length), ['Size: Measure the room.', 'Choose the oven.', 'Zone Main use', 'Prep area Next to the sink Keep it clear', 'Stove Pans']);
+    }
+  },
   Grok: {
     'the Stop button is gone, but words are still appearing': async (p, site) => {
       await p.page.evaluate(() => [...document.querySelectorAll('[data-response-markdown] li')].at(-1).insertAdjacentHTML('beforeend', '<span data-sd-animate="">!</span>'));
