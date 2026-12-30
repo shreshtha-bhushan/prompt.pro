@@ -1,0 +1,100 @@
+/**
+ * The whole dashboard in real Chrome: a production build of the website, signed in to a stand-in for the services.
+ * Nothing leaves this computer and no real account is used.
+ *
+ *   node scripts/test-dashboard.js                 every part, one after the other
+ *   node scripts/test-dashboard.js window          one part; several can run at the same time
+ *   SKIP_BUILD=1 ...                               uses the build in web/.next
+ *   SHOTS=folder node scripts/test-dashboard.js pages     also saves a picture of each page at each width
+ */
+const { build, openDashboard, wait } = require('./lib/open-dashboard');
+const { sample } = require('./lib/dashboard-sample');
+const finish = require('./lib/finish');
+
+const PAGES = { home: '/dashboard', studio: '/dashboard/optimization', history: '/dashboard/history', library: '/dashboard/library', project: '/dashboard/library?project=general', analytics: '/dashboard/analytics', plans: '/dashboard/billing', settings: '/dashboard/settings', help: '/dashboard/help' };
+const SIZES = { 390: 844, 768: 1024, 1024: 768, 1280: 800, 1440: 900 };
+let passed = 0; let failed = 0;
+const check = (name, ok, detail = '') => { if (ok) passed++; else failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || !detail ? '' : `: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`}`); };
+/** Until it is true, at most 5 seconds */
+const until = async (ask) => { for (let i = 0; i < 50; i++) { if (await ask()) return true; await wait(100); } return false; };
+
+const parts = {
+  /** Every address at every width */
+  async pages(d) {
+    await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); await sample(d.cloud);
+    const only = process.env.ONLY?.split(','); const widths = (process.env.WIDTHS?.split(',') ?? Object.keys(SIZES)).map(Number);
+    await Promise.all(widths.map(async (width) => {
+      const page = await d.open('user_1', { size: [width, SIZES[width]], hasTouch: width < 768 });
+      for (const [name, address] of Object.entries(PAGES)) {
+        if (only && !only.includes(name)) continue;
+        page.errors.length = 0; page.outside.length = 0;
+        await page.goto(address, { waitUntil: 'load' }); await wait(700);
+        const found = await page.evaluate(() => {
+          const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+          const out = [...document.querySelectorAll('.main *')].filter((e) => { const r = e.getBoundingClientRect(); return seen(e) && r.width && r.right > innerWidth + 1 && !e.closest('[data-swipes],pre,.scrolls') && getComputedStyle(e).position !== 'fixed'; });
+          return {
+            wide: document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.view,.pn,.page')].some((e) => e.scrollWidth > e.clientWidth + 1), out: out.slice(0, 2).map((e) => `${e.tagName}.${e.className}`),
+            h1: [...document.querySelectorAll('h1')].filter(seen).map((e) => e.textContent), nameless: [...document.querySelectorAll('button,a[href],input,textarea,select')].filter((e) => seen(e) && !(e.getAttribute('aria-label') || e.getAttribute('aria-labelledby') || e.labels?.length || e.textContent.trim() || e.title)).map((e) => e.outerHTML.slice(0, 120)),
+          };
+        });
+        const wrong = [found.wide && `scrolls sideways ${found.out}`, found.h1.length !== 1 && `h1: ${found.h1.join(', ') || 'none'}`, found.nameless.length && `no name: ${found.nameless[0]}`, page.errors.length && `console: ${page.errors[0].slice(0, 300)}`, page.outside.length && `asked ${page.outside[0]}`].filter(Boolean);
+        check(`${name} at ${width}`, !wrong.length, wrong.join(' · '));
+        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${width}.png` });
+      }
+      await page.end();
+    }));
+  },
+
+  /** The window around the pages */
+  async window(d) {
+    await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); await sample(d.cloud);
+    const page = await d.open('user_1');
+    await page.goto('/dashboard/settings'); await page.locator('.side .cred b').waitFor(); // the server's first answer is slow
+    // the numbers of the sidebar take 3 seconds; the page must not wait for them
+    d.cloud.waiting = (r) => (r.path.endsWith('/projects') ? 3000 : 0);
+    const start = Date.now(); await page.goto('/dashboard/settings', { waitUntil: 'commit' });
+    await page.getByRole('heading', { level: 1, name: 'Settings' }).waitFor(); const first = Date.now() - start;
+    check('the page is there before the numbers of the sidebar', first < 1500 && !(await page.locator('.side .cred b').count()), `${first} ms`);
+    await page.waitForFunction(() => document.querySelector('.side')?.getBoundingClientRect().width === 240); // the styles are there
+    const place = await page.locator('.credbox').boundingBox();
+    await page.locator('.side .cred b').waitFor();
+    check('then the numbers come, and nothing moves', JSON.stringify(await page.locator('.credbox').boundingBox()) === JSON.stringify(place), [place, await page.locator('.credbox').boundingBox()]);
+    d.cloud.waiting = () => 0;
+    check('prompts are counted without the notes', (await page.getByRole('link', { name: 'Library', exact: false }).first().innerText()).includes('6'));
+    const shell = await page.locator('.side').elementHandle();
+    await page.getByRole('link', { name: 'PromptPro' }).click(); await page.waitForURL(/project=/);
+    check('the window stays while pages change', await shell.evaluate((e) => e.isConnected));
+    check('one link is current', (await page.locator('.side [aria-current=page]').allInnerTexts()).join().startsWith('PromptPro'));
+    await page.keyboard.press('Control+\\'); await wait(400);
+    check('Ctrl \\ hides the sidebar, and the page takes its room', (await page.locator('.main').boundingBox()).x < 1);
+    await page.reload(); await wait(1000); check('it stays hidden after a reload', (await page.locator('.main').boundingBox()).x < 1);
+    await page.keyboard.press('Control+\\'); await wait(400); check('and comes back', (await page.locator('.main').boundingBox()).x > 200);
+    d.cloud.failing = (r) => (/snippets|projects|optimization_logs/.test(r.path) ? 500 : 0);
+    await page.goto('/dashboard/settings'); await page.locator('.side .cred b').waitFor();
+    check('counts that could not be read are left out, not 0', !(await page.locator('.side nav').innerText()).match(/\d/)); d.cloud.failing = () => 0;
+    check('no errors in the window', !page.errors.filter((e) => !/500/.test(e)).length, page.errors[0]);
+    for (const [address, name] of [['/', 'the landing page'], ['/upgrade', 'the upgrade page']]) {
+      const look = () => page.evaluate(() => [...document.querySelectorAll('body, body :is(h1,h2,p,a,button,section,header,footer)')].slice(0, 150).map((e) => { const s = getComputedStyle(e); return [e.tagName, s.fontFamily, s.fontSize, s.color, s.backgroundColor, s.padding, s.borderRadius, s.display].join('|'); }));
+      await page.goto(address); await wait(1200); const direct = await look();
+      await page.goto('/dashboard/settings'); await page.locator('.side .cred b').waitFor();
+      await page.evaluate((to) => window.next.router.push(to), address); await page.waitForURL((u) => u.pathname === address); await wait(1500);
+      const after = await look(); const differ = direct.findIndex((s, i) => s !== after[i]);
+      check(`${name} looks the same when it is reached from the dashboard`, differ < 0, [direct[differ], after[differ]]);
+    }
+    await page.end();
+  },
+};
+
+(async () => {
+  const asked = process.argv.slice(2); const names = asked.length ? asked : Object.keys(parts);
+  for (const name of names) if (!parts[name]) throw new Error(`No part "${name}". There are: ${Object.keys(parts).join(', ')}`);
+  build();
+  let last;
+  for (const name of names) {
+    last = await openDashboard(last ? { browser: last.browser } : {});
+    try { await parts[name](last); } catch (e) { check(`${name} ran to its end`, false, e.message.slice(0, 700)); }
+    await last.close();
+  }
+  console.log(`\n${passed} passed, ${failed} failed`);
+  await finish(last.browser, failed);
+})().catch((e) => { console.error(e); process.exit(1); });

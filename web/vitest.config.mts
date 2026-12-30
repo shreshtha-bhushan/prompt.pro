@@ -2,7 +2,9 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 /** The tests of parts and hooks. Plain files are tested with `node --test`, see package.json. */
+const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const stub = './src/components/workspace/test';
 export default defineConfig({
-  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  resolve: { alias: { 'next/navigation': at(`${stub}/next-navigation.ts`), 'next/link': at(`${stub}/next-link.tsx`), '@clerk/nextjs': at(`${stub}/clerk.ts`), '@': at('./src') } },
   test: { environment: 'jsdom', pool: 'vmThreads', setupFiles: ['src/ui/test/setup.ts'], include: ['src/**/*.test.tsx'], restoreMocks: true },
 });

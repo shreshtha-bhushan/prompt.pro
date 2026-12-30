@@ -1,0 +1,100 @@
+/* What the big window adds to ui.css. Rules and sizes: design-guidelines.md, part 2. Widths of panes are the pane's own, not the window's. */
+.win{
+position:fixed;inset:0;height:100dvh;--side:240px;--list:320px;--insp:300px;--h:36px;
+color:var(--ink);font:400 14px/20px var(--sans);-webkit-font-smoothing:antialiased;
+a{color:inherit;text-decoration:none}
+::selection{background:rgb(var(--light)/.25)}
+.skip{position:absolute;z-index:20;left:16px;top:12px;padding:8px 14px;border-radius:18px;background:var(--ink);color:var(--on-light);transform:translateY(-64px)}
+.skip:focus{transform:none}
+.frame{position:absolute;inset:0;display:grid;grid-template-columns:calc(var(--side) + 16px) minmax(0,1fr);transition:grid-template-columns .28s var(--drawer)}
+.frame.wide{grid-template-columns:0 minmax(0,1fr)}
+
+/* sidebar: a pane of glass with room around it */
+.side{position:relative;z-index:5;width:var(--side);margin:8px 0 8px 8px;min-height:0;display:flex;flex-direction:column;border-radius:20px;background:var(--glass-nav);backdrop-filter:blur(28px) saturate(180%);box-shadow:inset 0 0 0 1px var(--line),inset 0 1px 0 var(--line),0 12px 36px rgb(var(--dark)/.45);transition:transform .28s var(--drawer),visibility 0s}
+.wide>.side{transform:translateX(calc(-100% - 16px));visibility:hidden;transition:transform .22s var(--drawer),visibility 0s .22s}
+.brand{display:flex;align-items:center;gap:9px;height:48px;padding:0 6px 0 16px;font-size:15px;font-weight:700;letter-spacing:-.02em}
+.brand .mark{fill:currentColor;stroke:none}
+.badge{display:flex;margin-right:auto}
+.ib{display:grid;place-items:center;flex:none;width:var(--h);height:var(--h);border-radius:50%;color:var(--soft);transition:background .15s,color .15s,transform .14s var(--out)}
+.ib:active{transform:scale(.94)}
+.side nav{flex:1;overflow:hidden auto;scrollbar-width:none;padding:2px 8px 8px;min-height:0}
+.side nav a{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:12px;font-weight:500;color:rgb(var(--light)/.84);transition:background .15s}
+.side nav a svg{color:var(--soft)}
+.side nav a>span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side nav a small{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.side nav a[aria-current]{background:rgb(var(--light)/.12);color:var(--ink)}
+.side nav a[aria-current] svg{color:var(--ink)}
+.side nav a[aria-current] small{color:var(--fill-mid)}
+.sh{display:flex;align-items:center;height:32px;margin:12px 0 2px;padding:0 0 0 10px;color:var(--soft)}
+.sh h2{font-size:13px;font-weight:600}
+.sh .ib{margin-left:auto;width:32px;height:32px}
+.below{padding:0 8px 8px}
+.credbox{min-height:44px}
+.cred{display:block;padding:10px 10px 12px;border-radius:12px;transition:background .15s}
+.cred .line{display:flex;justify-content:space-between;gap:8px;font-size:13px;line-height:18px;color:var(--soft);white-space:nowrap}
+.cred .line>span{overflow:hidden;text-overflow:ellipsis}
+.cred b{color:var(--ink);font-weight:550}
+.cred .meter{display:block;margin-top:8px}
+.cred .bone{height:14px;margin:2px 60px 0 0}
+.cred .bone+.bone{width:100%;height:4px;margin:10px 0 0}
+.warn{color:var(--warn-text)}
+.me{display:flex;align-items:center;gap:10px;width:100%;height:48px;padding:0 10px 0 8px;border-radius:12px;transition:background .15s}
+.me b{flex:1;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.me svg{color:var(--mute)}
+.face{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:rgb(var(--light)/.14);font-size:11.5px;font-weight:600}
+
+/* the page */
+.main{position:relative;min-width:0;min-height:0;outline:0;container:main/inline-size}
+.view{position:absolute;inset:0;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:rgb(var(--light)/.15) transparent;animation:view .18s var(--out)}
+
+/* toolbar: it floats, and what scrolls beneath it fades out */
+.tool{position:absolute;inset:0 0 auto;z-index:4;display:flex;align-items:center;gap:8px;height:56px;padding:0 16px 0 20px;pointer-events:none}
+.tool>*{pointer-events:auto}
+.tool::before{content:"";position:absolute;inset:0 0 -12px;z-index:-1;pointer-events:none;background:linear-gradient(var(--canvas) 40%,rgb(var(--canvas-rgb)/.85) 66%,rgb(var(--canvas-rgb)/0))}
+.tt{flex:1;display:flex;align-items:baseline;gap:8px;overflow:hidden;white-space:nowrap}
+.tt h1{font-size:17px;line-height:24px;font-weight:650;letter-spacing:-.015em;overflow:hidden;text-overflow:ellipsis}
+.tt small{font-size:13px;color:var(--soft)}
+.gl{display:flex;flex:none;border-radius:20px;background:color-mix(in srgb,var(--raised) 80%,transparent);backdrop-filter:blur(20px) saturate(170%);box-shadow:inset 0 0 0 1px var(--line),inset 0 1px 0 var(--line)}
+.gl .ib{color:var(--ink)}
+.gl .ib[aria-pressed=true]{background:var(--lit)}
+.turn{display:none}
+
+/* panes */
+.split{position:absolute;inset:0;display:flex}
+.pn{position:relative;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:rgb(var(--light)/.15) transparent;padding:56px 20px 24px;min-width:0;overscroll-behavior:contain}
+.pn+.pn{box-shadow:inset 1px 0 0 var(--line)}
+.pn.list{flex:0 0 var(--list);padding:60px 10px 16px}
+.pn.item{flex:1;display:flex;flex-direction:column;padding-bottom:0}
+.pn.insp{flex:0 0 var(--insp);padding:60px 16px 20px}
+.page{max-width:1104px;margin:0 auto;padding:64px 32px 40px}
+.page.slim{max-width:760px}
+.mid{min-height:100%;display:grid;place-content:center}
+.lr{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:8px 12px;border-radius:14px;transition:background .12s}
+
+/* sizes for a mouse */
+.cta,.ghost{min-height:40px;font-size:14px;border-radius:20px}
+.sm{min-height:32px;padding:0 13px;border-radius:16px;font-size:13.5px}
+.menu{border-radius:18px}
+.menu button{min-height:36px;font-size:14px;padding:5px 12px;border-radius:13px}
+.toast{bottom:24px}
+
+@media(hover:hover){.side nav a:not([aria-current]):hover,.me:hover,.cred:hover{background:var(--hover)}.ib:hover{background:rgb(var(--light)/.1);color:var(--ink)}}
+@media(pointer:coarse){&{--h:40px}.side nav a{height:44px}.menu button{min-height:44px}.sm{min-height:40px}}
+
+/* too narrow for a third pane, though the browser has not measured yet */
+@container main (max-width:843px){.pn.insp{display:none}}
+/* list and item take turns */
+@container main (max-width:643px){.pn.list{flex:1}.split:not(.open)>.item,.split.open>.list{display:none}.split.open>.item{box-shadow:none}.view:has(.split.open) .turn{display:grid}.view:has(.split.open) .tt small{display:none}}
+@media(max-width:767px){
+.pn.list{flex:1}.split:not(.open)>.item,.split.open>.list{display:none}.split.open>.item{box-shadow:none}.view:has(.split.open) .turn{display:grid}.view:has(.split.open) .tt small{display:none}
+/* a phone is the side panel again */
+&{--h:40px}.frame,.frame.wide{grid-template-columns:minmax(0,1fr)}.side{display:none}
+.tool{padding:0 8px 0 16px}.view:has(.split.open) .tool{padding-left:8px}
+.pn{padding-left:16px;padding-right:16px;padding-bottom:100px}.pn.list{padding:60px 8px 100px}.pn.item{padding-bottom:0}.page{padding:64px 16px 100px}
+.cta,.ghost{min-height:48px;font-size:15px;border-radius:24px}.sm{min-height:40px;padding:0 14px;border-radius:20px;font-size:14px}.menu button{min-height:44px;font-size:15px}
+.toast{bottom:84px}}
+@media(min-width:1500px){&{--list:360px;--insp:320px}}
+@media(max-width:1239px){&{--list:288px;--side:220px}}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){.side,.gl{backdrop-filter:none;background:var(--solid)}}
+}
+@keyframes view{from{opacity:0}}

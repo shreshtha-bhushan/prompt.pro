@@ -83,7 +83,7 @@ function group(text, join, bind) {
 async function startCloud({ port = 0 } = {}) {
   const db = await openDb();
   const cloud = {
-    db, users: new Map(), requests: [],
+    db, users: new Map(), requests: [], mostRows: MOST_ROWS,
     /** Tests change these: what fails, as (request) => status, and how long an answer takes, as (request) => ms */
     failing: () => 0, waiting: () => 0,
     /** What the AI answers, or a number for an error. It gets the request's body. */
@@ -115,7 +115,7 @@ async function startCloud({ port = 0 } = {}) {
       const inner = rows[0]?.v; const value = inner && typeof inner === 'object' && 'r' in inner ? inner.r : inner;
       return { status: 200, body: value === undefined ? null : value };
     }
-    const where = []; let order = ''; let columns = '*'; let limit = MOST_ROWS; let offset = 0;
+    const where = []; let order = ''; let columns = '*'; let limit = cloud.mostRows; let offset = 0;
     for (const [key, value] of url.searchParams) {
       if (key === 'select') columns = value === '*' || !value ? '*' : value.split(',').map(name).join(', ');
       else if (key === 'order') order = ` order by ${value.split(',').map((o) => { const [c, ...how] = o.split('.'); return `${name(c)}${how.includes('desc') ? ' desc' : ''}${how.includes('nullslast') ? ' nulls last' : how.includes('nullsfirst') ? ' nulls first' : ''}`; }).join(', ')}`;
