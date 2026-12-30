@@ -339,7 +339,7 @@ type Saved = { ok: true } | { ok: false; code: string; message: string };
   - Also found and fixed: Grok's last word comes some milliseconds after its signs are gone (seen in 4 of 8 replies); ChatGPT says "complete" up to 10 seconds before the first words; ChatGPT shows its ::: lines in a temporary chat.
   - Selected text was right on all four. The fix was asked for by hand, with the panel's exact words, on three sites: every broken rule was kept afterwards.
   - Not done: the panel's own buttons on real pages. They need the migration on the live database. Code was in the reply on three sites only: Grok wrote none.
-  - 2026-12-30, 21:26: the loud message was sent to Grok a second time, and its free limit was still on. Nothing more was sent. The panel's reader rightly found no reply there. Grok stays at 8 of 10.
+  - 2026-12-30, 21:26: the loud message was sent to Grok a second time, and its free limit was still on. Nothing more was sent. The panel's reader rightly found no reply there. The user accepted 8 of 10 for Grok; nothing more is sent there. Step 6 stays open only for the panel's own buttons on real pages.
 - [x] **Step 7:** One independent review of the whole branch.
 
 ## Releasing
