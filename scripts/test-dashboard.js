@@ -210,6 +210,28 @@ const parts = {
     const first = await d.open('user_2'); await first.goto('/dashboard'); await first.getByText('Add the extension').waitFor(); await wait(400); await shot(first, 'first'); check('a first visit has no zeros', !/\b0\b/.test(await main(first).innerText())); await first.end();
   },
 
+  /** Analytics: the user's own days, another range without the server, and what Free may see */
+  async analytics(d) {
+    await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); await sample(d.cloud); await d.cloud.addUser('user_2', { first: 'Ben', last: 'Lee', plan: 'free', credits: 50 });
+    const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/analytics-${name}.png`, fullPage: true }); const main = (page) => page.getByRole('main');
+    const page = await d.open('user_1'); await page.goto('/dashboard/analytics?view=trends'); await ready(page); await main(page).locator('.kpi b').first().waitFor();
+    check('the old address of trends opens with Compare on', (await main(page).getByRole('switch').getAttribute('aria-checked')) === 'true'); await shot(page, 'compare');
+    const upgrades = async () => Number((await main(page).locator('.kpi b .sr').first().innerText()).replace(/\D/g, '')); check('all 24 upgrades of the sample', (await upgrades()) === 24, String(await upgrades()));
+    const bars = () => main(page).locator('.ch').first().locator('.h'); const sum = async () => (await bars().evaluateAll((all) => all.map((e) => Number(/: ([\d,]+) upgrade/.exec(e.getAttribute('aria-label'))[1].replace(/,/g, ''))))).reduce((a, b) => a + b, 0);
+    d.cloud.requests.length = 0; let asked = 0; page.on('request', (r) => { if (/analytics/.test(r.url())) asked++; });
+    for (const [name, n] of [['7 days', 7], ['30 days', 30], ['90 days', 13], ['1 year', null]]) { await main(page).getByRole('radio', { name }).click(); check(`${name}: the bars add up`, (await sum()) === (await upgrades()) && (n === null || (await bars().count()) === n), `${await sum()} ${await upgrades()} ${await bars().count()}`); }
+    check('another range asks no server', asked === 0); check('one year has no comparison and says for how long upgrades are kept', await main(page).getByRole('switch').isDisabled() && await main(page).getByText('Upgrades are kept for 180 days.').isVisible());
+    await main(page).getByRole('radio', { name: '30 days' }).click(); await bars().last().hover(); check('a bar tells its number', /upgrade/.test(await main(page).locator('.tip').innerText())); await shot(page, 'tip');
+    await bars().last().focus(); await page.keyboard.press('ArrowLeft'); check('arrow keys move between the bars', await bars().nth(28).evaluate((e) => e === document.activeElement));
+    await main(page).locator('.ch').first().getByRole('button', { name: 'Table' }).click(); check('the table has a row for each day', (await main(page).locator('.tbl tbody tr').count()) === 30); await shot(page, 'table');
+    const own = await d.open('user_1', { timezoneId: 'Asia/Kolkata' }); await own.goto('/dashboard/analytics'); await own.locator('.kpi b .sr').first().waitFor(); check('the same upgrades in India', (await own.locator('.kpi b .sr').first().innerText()) === '24');
+    const free = await d.open('user_2'); await free.goto('/dashboard/analytics'); check('nothing to count is no table of zeros', await until(() => main(free).getByText('Nothing to count yet').isVisible())); await shot(free, 'free-empty');
+    await d.cloud.db.query(`insert into optimization_logs (user_id, site, strategy, original_prompt, upgraded_prompt, score_before, score_after, created_at) values ('user_2','claude','enhance','a','b',11,99,now())`).catch((e) => check('sample for Free', false, e.message));
+    const [answer] = await Promise.all([free.waitForResponse((r) => /dashboard\/analytics/.test(r.url()) && r.request().resourceType() === 'document'), free.reload()]); await until(() => main(free).getByText(/Included in Plus and Ultra/).isVisible());
+    check('Free: the scores never leave the server', !/"after\W+99|before\W+11/.test(await answer.text()) && await main(free).getByText(/Included in Plus and Ultra/).isVisible()); await shot(free, 'free');
+    const phone = await d.open('user_1', { viewport: { width: 390, height: 844 } }); await phone.goto('/dashboard/analytics'); await phone.locator('.kpi b').first().waitFor(); await wait(400); await shot(phone, 'phone');
+  },
+
   /** Search, with the keyboard only */
   async search(d) {
     await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); await sample(d.cloud);

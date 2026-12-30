@@ -1,28 +1,19 @@
-/** The analytics page's figures for an account that has no profile row yet, or whose row can't be read. */
+/** What the server sends to the analytics page. */
 import { beforeEach, it } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
-type Row = { plan_tier: string; credits_balance: number };
-const world = globalThis as unknown as { analytics: { row: Row | null; created: Row | null; asked: string[] } };
+interface World { plan: Record<string, unknown> | null; rpc: () => Promise<unknown>; asked: unknown[][] }
+const world = globalThis as unknown as { analytics: World };
 
-const files: Record<string, string> = { "@/lib/plans": "../plans.ts", "./usage": "../usage.ts" };
+const none = "export const";
+const files: Record<string, string> = { "@/lib/plans": "../plans.ts", "@/lib/dashboard/facts": "../dashboard/facts.ts" };
 const stubs: Record<string, string> = {
-  "@/lib/current-user": "export const getCurrentUser = async () => ({ id: 'user_a' });",
-  "@/lib/roles": "export const getRole = () => 'user';",
-  "@/lib/entitlement": `export const ensureProfile = async (id) => {
-    globalThis.analytics.asked.push(id);
-    return globalThis.analytics.row ?? globalThis.analytics.created;
-  };`,
-  "@/lib/supabase/admin": `const empty = { today: '2026-12-30', activity: [], sites: [], charges: [] };
-    const { analytics } = globalThis;
-    const single = async () => ({ data: analytics.row, error: analytics.row ? null : { code: 'PGRST116' } });
-    export const getAdminClient = () => ({
-      from: () => ({ select: () => ({ eq: () => ({ single }) }) }),
-      rpc: async () => ({ data: empty, error: null }),
-    });`,
+  "@/lib/entitlement": `${none} getEntitlement = async () => globalThis.analytics.plan;`,
+  "@/lib/supabase/admin": `${none} getAdminClient = () => ({ rpc: (...args) => { globalThis.analytics.asked.push(args); return globalThis.analytics.rpc(); } });`,
+  "@/lib/supabase/server": `const step = { select: (columns) => { globalThis.analytics.asked.push(['columns', columns]); return step; }, eq: () => step, gte: () => step, order: () => step, range: async (from) => ({ data: from ? [] : [{ created_at: '2026-12-29T10:00:00Z', site: 'claude', strategy: 'enhance', score_before: 40, score_after: 80 }], error: null }) };
+    ${none} createClient = async () => ({ from: () => step });`,
 };
-world.analytics = { row: null, created: null, asked: [] };
 registerHooks({
   resolve(specifier, context, next) {
     if (files[specifier]) return next(new URL(files[specifier], import.meta.url).href, context);
@@ -32,15 +23,28 @@ registerHooks({
 });
 const { getAnalytics } = await import("../analytics.ts");
 
-beforeEach(() => Object.assign(world.analytics, { row: null, created: null, asked: [] }));
+const charges = [{ day: "2026-12-29", mode: "quick", credits: 1, runs: 1 }];
+beforeEach(() => { world.analytics = { plan: { tier: "plus", isAdmin: false, found: true, ultraEndedAt: null }, rpc: async () => ({ data: { charges }, error: null }), asked: [] }; });
 
-it("shows a new user, whose profile this visit creates, an empty page and not an error", async () => {
-  world.analytics.created = { plan_tier: "free", credits_balance: 50 };
-  const page = await getAnalytics("user_a", "30d");
-  assert.deepEqual([page.tier, page.credits.creditsRemaining, page.totalLogsCount], ["free", 50, 0]);
-  assert.deepEqual(world.analytics.asked, ["user_a"]);
+it("sends facts and the charges of the ledger, for this account only", async () => {
+  const data = await getAnalytics("user_a");
+  assert.deepEqual([data.facts.length, data.charges, data.tier, data.kept], [1, charges, "plus", 180]);
+  assert.deepEqual(world.analytics.asked.find((a) => a[0] === "usage_summary"), ["usage_summary", { account_id: "user_a", window_days: 365 }]);
 });
-
+it("a ledger that can't be read is null, never an empty one", async () => {
+  world.analytics.rpc = async () => ({ data: null, error: { message: "x" } });
+  assert.equal((await getAnalytics("user_a")).charges, null);
+  world.analytics.rpc = async () => { throw new Error("x"); };
+  assert.equal((await getAnalytics("user_a")).charges, null);
+});
+it("on Free no score is read; an admin gets them", async () => {
+  world.analytics.plan = { tier: "free", isAdmin: false, found: true };
+  assert.equal((await getAnalytics("user_a")).facts[0].before, undefined);
+  assert.ok(!JSON.stringify(world.analytics.asked).includes("score"));
+  world.analytics.plan = { tier: "free", isAdmin: true, found: true };
+  assert.equal((await getAnalytics("user_a")).facts[0].before, 40);
+});
 it("fails, and does not show a Free account, when the profile can't be read", async () => {
-  await assert.rejects(getAnalytics("user_a", "30d"), /Analytics unavailable/);
+  world.analytics.plan = { tier: "free", isAdmin: false, found: false };
+  await assert.rejects(getAnalytics("user_a"), /Analytics unavailable/);
 });

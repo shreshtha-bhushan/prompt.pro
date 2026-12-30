@@ -206,7 +206,7 @@ The mode slider arrives with Task 11. Without that approval, Studio shows the tr
 - `buckets(range: '7d' | '30d' | '90d' | '1y', now: number): { from: number; to: number; label: string }[]`: whole local days, by day, day, week, month.
 - `summary(facts, charges: Charge[] | null, range, now): { upgrades, credits, estimated: boolean, modes, score, activeDays, days, series, previous: … | null }`. `credits` and `modes` come from the charges of Task 13. With `null`, credits are `upgradeCost` per upgrade with `estimated: true`, and `modes` is `null`.
 
-- [ ] **Step 1:** Write the tests:
+- [x] **Step 1:** Write the tests:
   - With the clock set to India, an upgrade at 23:30 on the 5th counts on the 5th in the chart, the calendar and the active days.
   - Every upgrade falls into exactly one bucket, and the buckets add up to the figure above them, for all four ranges and across a clock change.
   - 2,300 rows behind a client that returns at most 1,000 give 2,300 facts, with the newest among them. More than 10,000 says "the newest 10,000".
@@ -217,9 +217,9 @@ The mode slider arrives with Task 11. Without that approval, Studio shows the tr
   - `?view=trends` opens with Compare on.
   - A chart's table has the same numbers as its bars. Arrow keys move between bars.
   - Free sees "Included in Plus and Ultra", and the scores are not in the answer.
-- [ ] **Step 2:** Run. Expected: FAIL.
-- [ ] **Step 3:** Build `Chart` as plain SVG from the prototype. Credits are labelled "estimated" only when they are. Drop the insights and the projection. `getAnalytics` goes; nothing else uses it.
-- [ ] **Step 4:** Run. Expected: PASS. Commit `feat(dashboard): analytics`.
+- [x] **Step 2:** Run. Expected: FAIL.
+- [x] **Step 3:** Build `Chart` as plain SVG from the prototype. Credits are labelled "estimated" only when they are. Drop the insights and the projection. `getAnalytics` goes; nothing else uses it.
+- [x] **Step 4:** Run. Expected: PASS. Commit `feat(dashboard): analytics`.
 
 ### Task 9: Plans and billing, Settings, Help
 
