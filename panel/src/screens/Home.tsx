@@ -8,7 +8,7 @@ import { useOnline, useSoon } from '../lib/hooks';
 import { MODES, MODE_KEYS } from '../lib/modes';
 import { PLANS, planWith } from '../lib/plans';
 import { choicesFor, saveSettings, STRATEGIES, TONES } from '../lib/settings';
-import { blocksInUse } from '../lib/shared';
+import { blocksInUse, tally } from '../lib/shared';
 import { backLabel, useSignIn } from '../lib/signIn';
 import { useStore } from '../lib/store';
 import { useWrite } from '../lib/write';
@@ -139,12 +139,13 @@ function Message({ text, cost, mode, onUpgrade }: { text: string; cost: ReturnTy
   const sheet = useSheet();
   const notes = useNotes();
   const place = project?.name ?? 'General';
-  const n = blocksInUse(blocks, project?.id ?? null).length;
+  const { notes: some, rules, words } = tally(blocksInUse(blocks, project?.id ?? null));
+  const n = some + rules;
   const box = page?.hasBox !== false;
   const [does, says, icon, size]: [() => void, string, IconName, number] =
     page?.notes === 'added' || (page?.notes === 'update' && !n) ? [notes.remove, 'Remove notes from your message', 'ok', 18]
       : page?.notes === 'update' ? [notes.add, 'Update the notes in your message', 'again', 17]
-        : n ? [notes.add, `Add ${count(n, 'note')} to your message`, 'plus', 18]
+        : n ? [notes.add, `Add ${words} to your message`, 'plus', 18]
           : [() => go.tab('context'), 'Choose notes', 'next', 16];
   const back = resets(plan.creditsResetAt) ? `More on ${shortDate(plan.creditsResetAt!)}. ` : '';
   return (
@@ -158,7 +159,7 @@ function Message({ text, cost, mode, onUpgrade }: { text: string; cost: ReturnTy
         <button type="button" aria-haspopup="dialog" aria-label={`Project: ${place}. Change project`} onClick={() => sheet.open('Projects', <ProjectSheet />)}>
           <Icon name="context" size={17} /><span>{place}</span><Icon name="updown" size={14} />
         </button>
-        <small>{n ? count(n, 'note') : 'No notes on'}</small>
+        <small>{words || 'No notes on'}</small>
         <button type="button" className={page?.notes === 'added' ? 'in' : undefined} aria-label={says} title={says} disabled={!box && n > 0} onClick={does}><Icon name={icon} size={size} /></button>
       </div>
       {cost.kind !== 'none' ? (
