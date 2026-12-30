@@ -70,8 +70,8 @@ const vercelJson = fs.readFileSync('web/vercel.json', 'utf8').replace(/\r\n/g, '
 const migrationSql = fs.readFileSync('supabase/migrations/20261104_history_retention_180d.sql', 'utf8').replace(/\r\n/g, '\n');
 
 check(
-  'prune-logs route: exists and enforces 180-day retention threshold',
-  pruneRoute.includes('const daysThreshold = 180;')
+  'prune-logs route: deletes only through the database function, which knows who is on Ultra',
+  pruneRoute.includes('days_threshold: HISTORY_KEPT_DAYS') && !pruneRoute.includes('.delete(')
 );
 
 check(
@@ -97,10 +97,10 @@ check(
 // ─── 3. Risk R-3: Serverless Execution Budget & Timeout Bounds ──
 console.log('\n--- 3. Risk R-3: Serverless Timeout Budget & Retry Bounds ---');
 
-const upgradeRoute = fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8').replace(/\r\n/g, '\n');
+const upgradeRoute = (fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8') + fs.readFileSync('web/src/lib/upgrade-request.ts', 'utf8')).replace(/\r\n/g, '\n');
 // The route hands the model run to run-upgrade.ts
 const runUpgrade = fs.readFileSync('web/src/lib/run-upgrade.ts', 'utf8');
-const optimizeRoute = fs.readFileSync('web/src/app/api/optimize/route.ts', 'utf8').replace(/\r\n/g, '\n');
+const optimizeRoute = (fs.readFileSync('web/src/app/api/optimize/route.ts', 'utf8') + fs.readFileSync('web/src/lib/upgrade-request.ts', 'utf8')).replace(/\r\n/g, '\n');
 
 check(
   'upgrade route: exports maxDuration = 30',

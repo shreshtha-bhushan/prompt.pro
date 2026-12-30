@@ -1,12 +1,12 @@
 /**
- * PromptPro — 180-Day Log Retention Prune Endpoint
+ * PromptPro — History Clean-up Endpoint
  * POST /api/admin/prune-logs
  * GET  /api/admin/prune-logs (for Vercel Cron invocation)
  *
  * Security & Compliance:
  *   1. Protected by CRON_SECRET header OR Clerk Admin RBAC
- *   2. Enforces strict 180-day data retention policy
- *   3. Calls PostgreSQL cleanup_old_optimization_logs() RPC with fallback to direct deletion
+ *   2. Calls PostgreSQL cleanup_old_optimization_logs(): 180 days, 365 on Ultra and for 30 days after it
+ *   3. Deletes nothing when that call fails
  *   4. Zero user data leakage
  */
 
@@ -14,6 +14,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { getAdminClient } from "@/lib/supabase/admin";
+import { HISTORY_KEPT_DAYS } from "@/lib/plans";
 import { getRole } from "@/lib/roles";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
 
@@ -60,45 +61,27 @@ async function handlePrune(request: NextRequest) {
     );
   }
 
-  const daysThreshold = 180;
-  const cutoff = new Date(Date.now() - daysThreshold * 24 * 60 * 60 * 1000).toISOString();
   const supabase = getAdminClient();
+  const { data: prunedCount, error } = await supabase.rpc("cleanup_old_optimization_logs", {
+    days_threshold: HISTORY_KEPT_DAYS,
+  });
 
-  let prunedCount = 0;
-
-  // 1. Attempt stored procedure RPC first
-  const { data: rpcCount, error: rpcError } = await supabase.rpc(
-    "cleanup_old_optimization_logs",
-    { days_threshold: daysThreshold }
-  );
-
-  if (!rpcError && typeof rpcCount === "number") {
-    prunedCount = rpcCount;
-  } else {
-    // 2. Fallback to direct time-window range deletion via service_role client
-    const { count, error: deleteError } = await supabase
-      .from("optimization_logs")
-      .delete({ count: "exact" })
-      .lt("created_at", cutoff);
-
-    if (deleteError) {
-      console.error("[prune-logs] Direct deletion failed:", deleteError);
-      return NextResponse.json(
-        { error: "db_error", message: "Failed to prune optimization logs", code: "DB_ERROR" },
-        { status: 500, headers: corsHeaders }
-      );
-    }
-    prunedCount = count ?? 0;
+  // No fallback that deletes by date: only the database function knows whose upgrades stay longer
+  if (error || typeof prunedCount !== "number") {
+    console.error("[prune-logs] Clean-up failed:", error);
+    return NextResponse.json(
+      { error: "db_error", message: "Failed to prune optimization logs", code: "DB_ERROR" },
+      { status: 500, headers: corsHeaders }
+    );
   }
 
-  console.log(`[prune-logs] Successfully pruned ${prunedCount} records older than ${cutoff} (180 days)`);
+  console.log(`[prune-logs] Deleted ${prunedCount} upgrades`);
 
   return NextResponse.json(
     {
       success: true,
       prunedCount,
-      retentionDays: daysThreshold,
-      cutoffDate: cutoff,
+      retentionDays: HISTORY_KEPT_DAYS,
       executedAt: new Date().toISOString(),
     },
     { status: 200, headers: corsHeaders }

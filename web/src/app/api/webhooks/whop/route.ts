@@ -15,7 +15,7 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase/admin";
-import { posthogServer, shutdownPosthog } from "@/lib/posthog-server";
+import { posthogServer, flushPosthog } from "@/lib/posthog-server";
 import { rateLimit } from "@/lib/ratelimit";
 import { ensureProfile } from "@/lib/entitlement";
 import { applyWhopEvent, endSubscription } from "@/lib/whop-apply";
@@ -173,11 +173,11 @@ export async function POST(request: NextRequest) {
     }
   } catch (err) {
     console.error(`[Whop Webhook] ${eventType} not applied, asking for a retry:`, err);
-    await shutdownPosthog();
+    await flushPosthog();
     return new Response("Temporary failure", { status: 500 });
   }
 
-  await shutdownPosthog();
+  await flushPosthog();
 
   return new Response("OK", { status: 200 });
 }

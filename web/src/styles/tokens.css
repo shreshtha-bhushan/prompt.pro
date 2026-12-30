@@ -1,3 +1,4 @@
+@import './foundations.css';
 :root {
   /* ── LAYER SYSTEM ─────────────────────────────────────── */
   --layer-0:        #050505;
@@ -79,13 +80,6 @@
   --space-16: 64px;
 
   /* ── RADIUS ───────────────────────────────────────────── */
-  --radius-xs:   6px;
-  --radius-sm:   8px;
-  --radius-md:  12px;
-  --radius-lg:  16px;
-  --radius-xl:  20px;
-  --radius-2xl: 24px;
-  --radius-pill: 999px;
 
   /* ── SHADOWS (no colored tints) ──────────────────────── */
   --shadow-card:     0 1px 1px rgba(0,0,0,0.5), 0 4px 16px rgba(0,0,0,0.4);
@@ -109,16 +103,8 @@
   --accent-glow:    rgba(50, 215, 75, 0.18);
 
   /* ── UNIFIED MOTION TOKENS ─────────────────────────────── */
-  --duration-fast:   160ms;
-  --duration-normal: 200ms;
-  --ease-standard:   cubic-bezier(0.2, 0.8, 0.2, 1);
 
   /* ── USAGE METER TOKENS ─────────────────────────────────── */
-  --meter-track: rgba(255, 255, 255, 0.08);
-  --meter-fill: rgba(200, 200, 210, 0.85);
-  --meter-fill-low: #f59e0b;
-  --meter-height: 4px;
-  --meter-radius: 2px;
 
   /* ── AUTH SCOPED DESIGN TOKENS (Pure White / Silver Monochrome) ── */
   --zinc-950:             #09090b;                             /* page base */

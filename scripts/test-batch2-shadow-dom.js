@@ -161,8 +161,8 @@ check('main.js: slash menu outside-click check inspects composedPath()', () => {
 // ── 6. Privacy Policy Disclosures ─────────────────────────────
 console.log('\n--- 6. Privacy Policy Disclosures ---');
 
-check('privacy/page.tsx: contains rolling 180-day retention policy disclosure', () => {
-  assert(privacyContent.includes('180 days'), 'privacy policy must disclose 180-day retention');
+check('privacy/page.tsx: names all three retention periods', () => {
+  for (const period of ['180 days', '365 days', '30 days']) assert(privacyContent.includes(period), `privacy policy must disclose ${period}`);
 });
 
 check('privacy/page.tsx: contains zero placeholder strings', () => {

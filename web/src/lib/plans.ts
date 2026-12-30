@@ -52,9 +52,9 @@ export const PLAN_CONFIG = {
     collections: 3,
     description: "Essential AI prompt optimization with 50 monthly credits.",
     modes: {
-      quick: { enabled: true, credits: 1, label: "Quick", emoji: "⚡", description: "Fast AI prompt optimization" },
-      advanced: { enabled: false, credits: 5, requiredTier: "plus" as const, label: "Advanced", emoji: "🚀", description: "Deep contextual reasoning" },
-      max: { enabled: false, credits: 10, requiredTier: "max" as const, label: "Max", emoji: "👑", description: "Frontier model optimization" },
+      quick: { enabled: true, credits: CREDIT_COSTS.quick, label: "Quick", emoji: "⚡", description: "Fast AI prompt optimization" },
+      advanced: { enabled: false, credits: CREDIT_COSTS.advanced, requiredTier: "plus" as const, label: "Advanced", emoji: "🚀", description: "Deep contextual reasoning" },
+      max: { enabled: false, credits: CREDIT_COSTS.max, requiredTier: "max" as const, label: "Max", emoji: "👑", description: "Frontier model optimization" },
     },
     features: [
       "50 optimization credits / month",
@@ -78,9 +78,9 @@ export const PLAN_CONFIG = {
     collections: "unlimited" as const,
     description: "High-speed LLM upgrades & intelligence tools for power users.",
     modes: {
-      quick: { enabled: true, credits: 1, label: "Quick", emoji: "⚡", description: "Fast AI prompt optimization" },
-      advanced: { enabled: true, credits: 5, label: "Advanced", emoji: "🚀", description: "Deep contextual reasoning" },
-      max: { enabled: false, credits: 10, requiredTier: "max" as const, label: "Max", emoji: "👑", description: "Frontier model optimization" },
+      quick: { enabled: true, credits: CREDIT_COSTS.quick, label: "Quick", emoji: "⚡", description: "Fast AI prompt optimization" },
+      advanced: { enabled: true, credits: CREDIT_COSTS.advanced, label: "Advanced", emoji: "🚀", description: "Deep contextual reasoning" },
+      max: { enabled: false, credits: CREDIT_COSTS.max, requiredTier: "max" as const, label: "Max", emoji: "👑", description: "Frontier model optimization" },
     },
     features: [
       "500 optimization credits / month",
@@ -104,9 +104,9 @@ export const PLAN_CONFIG = {
     collections: "unlimited" as const,
     description: "Premium frontier AI optimization with autonomous multi-pass reasoning.",
     modes: {
-      quick: { enabled: true, credits: 1, label: "Quick", emoji: "⚡", description: "Fast AI prompt optimization" },
-      advanced: { enabled: true, credits: 5, label: "Advanced", emoji: "🚀", description: "Deep contextual reasoning" },
-      max: { enabled: true, credits: 10, label: "Max", emoji: "👑", description: "Frontier model optimization" },
+      quick: { enabled: true, credits: CREDIT_COSTS.quick, label: "Quick", emoji: "⚡", description: "Fast AI prompt optimization" },
+      advanced: { enabled: true, credits: CREDIT_COSTS.advanced, label: "Advanced", emoji: "🚀", description: "Deep contextual reasoning" },
+      max: { enabled: true, credits: CREDIT_COSTS.max, label: "Max", emoji: "👑", description: "Frontier model optimization" },
     },
     features: [
       "2,000 optimization credits / month",
@@ -178,3 +178,36 @@ export const MONTHLY_CREDITS: Record<PlanTier, number> = {
   plus: 500,
   max: 2000,
 };
+
+/**
+ * How long upgrades are kept before the nightly clean-up deletes them. The clean-up
+ * itself is cleanup_old_optimization_logs() in supabase/migrations: change both together.
+ */
+export const HISTORY_KEPT_DAYS = 180;
+const ULTRA_HISTORY_KEPT_DAYS = PLAN_CONFIG.max.historyDays;
+const ULTRA_GRACE_DAYS = 30;
+
+/** Until when someone who left Ultra keeps the upgrades older than 180 days. Null when that doesn't apply. */
+export function olderHistoryUntil(
+  tier: string,
+  ultraEndedAt: string | Date | null | undefined,
+  now: Date
+): Date | null {
+  if (tier === "max" || !ultraEndedAt) return null;
+  const until = new Date(new Date(ultraEndedAt).getTime() + ULTRA_GRACE_DAYS * 24 * 60 * 60 * 1000);
+  return until > now ? until : null;
+}
+
+/** The number of days of upgrades this account has. */
+export function historyKeptDays(tier: string, ultraEndedAt: string | Date | null | undefined, now: Date): number {
+  return tier === "max" || olderHistoryUntil(tier, ultraEndedAt, now) ? ULTRA_HISTORY_KEPT_DAYS : HISTORY_KEPT_DAYS;
+}
+
+export function mapStrategyToMode(strategy?: string, requestedMode?: OptimizationMode): OptimizationMode {
+  if (requestedMode && ["quick", "advanced", "max"].includes(requestedMode)) {
+    return requestedMode;
+  }
+  if (strategy === "max") return "max";
+  if (strategy === "cot" || strategy === "role" || strategy === "elaborate") return "advanced";
+  return "quick";
+}

@@ -34,7 +34,7 @@ assert(ratelimitContent.includes('autocomplete: { max: 60'), 'FAIL: autocomplete
 console.log('✓ Check 3: ratelimit.ts includes autocomplete configuration (60 req / 60s).');
 
 // 4. Verify /api/upgrade/route.ts
-const upgradeContent = fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8');
+const upgradeContent = (fs.readFileSync('web/src/app/api/upgrade/route.ts', 'utf8') + fs.readFileSync('web/src/lib/upgrade-request.ts', 'utf8'));
 assert(!upgradeContent.includes('function resolveAuthenticatedUserId'), 'FAIL: upgrade route still has local unverified auth function');
 assert(upgradeContent.includes('resolveAuthUserId'), 'FAIL: upgrade route does not use resolveAuthUserId');
 assert(!upgradeContent.includes('x-promptpro-user-id'), 'FAIL: upgrade route still contains x-promptpro-user-id');
@@ -43,7 +43,7 @@ assert(upgradeContent.includes('status: 503'), 'FAIL: upgrade route does not fai
 console.log('✓ Check 4: /api/upgrade is hardened with central auth and fail-closed DB error handling.');
 
 // 5. Verify /api/optimize/route.ts
-const optimizeContent = fs.readFileSync('web/src/app/api/optimize/route.ts', 'utf8');
+const optimizeContent = (fs.readFileSync('web/src/app/api/optimize/route.ts', 'utf8') + fs.readFileSync('web/src/lib/upgrade-request.ts', 'utf8'));
 assert(!optimizeContent.includes('function resolveAuthenticatedUserId'), 'FAIL: optimize route still has local unverified auth function');
 assert(optimizeContent.includes('resolveAuthUserId'), 'FAIL: optimize route does not use resolveAuthUserId');
 assert(!optimizeContent.includes('x-promptpro-user-id'), 'FAIL: optimize route still contains x-promptpro-user-id');
@@ -62,6 +62,8 @@ assert(fs.existsSync('supabase/migrations/20261104_history_retention_180d.sql'),
 const migrationContent = fs.readFileSync('supabase/migrations/20261104_history_retention_180d.sql', 'utf8');
 assert(migrationContent.includes('cleanup_old_optimization_logs'), 'FAIL: retention migration missing function');
 assert(migrationContent.includes('180'), 'FAIL: retention migration missing 180 day threshold');
-console.log('✓ Check 7: 180-day retention migration file exists and is valid.');
+const byPlan = fs.readFileSync('supabase/migrations/20261228081753_history_retention_by_plan.sql', 'utf8');
+assert(byPlan.includes('cleanup_old_optimization_logs') && byPlan.includes('365 days') && byPlan.includes('30 days'), 'FAIL: Ultra must keep 365 days, and 30 days after it ends');
+console.log('✓ Check 7: retention migrations exist: 180 days, 365 on Ultra.');
 
 console.log('\nALL 7 BATCH 0 CHECKS PASSED SUCCESSFULLY!\n');
