@@ -72,7 +72,7 @@ export function CheckButton() {
 }
 
 /** Closes the drawer when another chat comes in front. Another project closes it with the page. */
-function While({ children }: { children: ReactNode }) {
+export function While({ children }: { children: ReactNode }) {
   const { tabId, url } = useChat();
   const sheet = useSheet();
   const first = useRef({ tabId, url: bare(url) });

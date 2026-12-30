@@ -77,6 +77,14 @@ const tests = {
     await w.websiteSignsOut(); await w.website('user_2');
     const tab = await opened(); await tab.ui.page.waitForTimeout(4000); eq(await tab.ui.text(), '');
   }],
+  'find notes: turned on, and an upgrade reads the paragraphs that suit the message': [{ ...home, account: { projects: [ACME, BETA], blocks: [...Array.from({ length: 8 }, (_, i) => note(30 + i, `Filler ${i}`, 'Nothing in common', ACME.id)), note(50, 'Handbook', `${'Terrace '.repeat(300)}\n\n${'Garden '.repeat(300)}\n\nA refund ${'takes '.repeat(300)}`, ACME.id)] } }, async (w) => {
+    await w.openChat('ChatGPT', { text: 'Explain the refund' }); const p = await w.openPanel(); await synced(w);
+    for (const b of w.store.promptDb.contextBlocks) await w.worker.send('CONTEXT_SET_ACTIVE', { id: b.id, active: false });
+    await p.tab('Context'); await p.press('Find notes for this message'); await p.page.getByRole('checkbox', { name: /Handbook/ }).click(); await p.press('Turn on 1 note'); await p.toast('1 note turned on');
+    await p.tab('Home'); await p.page.locator('.msgc .cta', { hasText: 'Upgrade' }).click(); await until(() => assert(w.worker.calls.some((c) => c.url.endsWith('/api/upgrade'))));
+    const { contextBlocks: [read], ...body } = JSON.parse(JSON.stringify(w.worker.calls.find((c) => c.url.endsWith('/api/upgrade')).body)); eq(body.contextBlocks, undefined);
+    assert(read.content.includes('A refund') && read.content.startsWith('Garden') && !read.content.includes('Terrace')); assert(read.content.length <= 4000);
+  }],
   'the whole way by keyboard, without movement': [{ ...home, newChats: {} }, async (w) => {
     await w.openChat('ChatGPT', { change: withChat('ChatGPT') }); const p = await w.openPanel({ calm: true }); await synced(w);
     const at = () => p.page.evaluate(() => { const e = document.activeElement; return (e.getAttribute('aria-label') || e.innerText || '').trim(); });

@@ -105,7 +105,7 @@ async function startUpgrade(payload) {
   const { settings = {} } = await chrome.storage.local.get(['settings']);
   const mode = Object.hasOwn(UPGRADE_COSTS, payload.mode) ? payload.mode : 'quick';
   const basic = !!payload.basic || settings.openrouterEnabled === false;
-  const used = fitContextBlocks(blocks).blocks;
+  const used = fitContextBlocks(blocks, text).blocks;
   const strategy = payload.strategy || 'enhance';
   const tone = payload.tone || null;
   const body = {

@@ -15,6 +15,7 @@ import { Ticker } from '../ui/Ticker';
 import { SwipeRow } from '../ui/SwipeRow';
 import { Switch } from '../ui/Switch';
 import { Continue } from './Continue';
+import { FindNotes } from './FindSheet';
 import { useNotes } from './notes';
 import { NoteSheet } from './NoteSheet';
 import { Bones, Empty, LimitSheet, syncAccount, Tell } from './parts';
@@ -53,6 +54,7 @@ export function Context() {
       ) : <>
         <Where own={own} />
         {rules}
+        <FindNotes notes={notes} />
         {notes.length > 0 && <div className="grp">{notes.map((note) => <Note key={note.id} note={note} />)}</div>}
       </>}
     </>}
@@ -74,7 +76,7 @@ function Where({ own }: { own: Block[] }) {
         : page?.notes === 'added' ? [`In your ${name} message`, 'Remove', notes.remove]
           : page?.notes === 'update' ? ['Your message has older notes', 'Update', notes.add]
             : n ? ['Not in your message yet', 'Add', notes.add] : ['Turn on a note to add it'];
-  const read = fits(used);
+  const read = fits(page?.text ?? '', used);
   const cut = tooLong(read);
   return <>
     <div className="grp stat">
@@ -91,7 +93,7 @@ function Where({ own }: { own: Block[] }) {
 function tooLong(read: Fit[]) {
   const cut = read.filter((f) => f.used < f.size);
   if (!cut.length) return '';
-  const what = cut.every((f) => !f.used) ? 'none of the text' : `the first ${LIMITS.each.toLocaleString('en')} characters`;
+  const what = cut.every((f) => !f.used) ? 'none of the text' : cut.every((f) => f.kept) ? 'the paragraphs that fit your message' : cut.some((f) => f.kept) ? 'a part of the text' : `the first ${LIMITS.each.toLocaleString('en')} characters`;
   return `${count(cut.length, 'note')} ${cut.length === 1 ? 'is' : 'are'} too long for an upgrade, so it uses ${what}.`;
 }
 
@@ -150,7 +152,7 @@ function Reads({ read }: { read: Fit[] }) {
           <li key={i}>
             <i style={{ opacity: SHADES[i % 4] }} aria-hidden="true" />
             <span>{f.title}</span>
-            <small>{!f.used ? 'Left out, ' : f.used < f.size ? `First ${number(f.used)} of ` : ''}{number(f.size)}</small>
+            <small>{f.used && f.kept ? `${f.kept} of ${count(f.of!, 'paragraph')}` : <>{!f.used ? 'Left out, ' : f.used < f.size ? `First ${number(f.used)} of ` : ''}{number(f.size)}</>}</small>
           </li>
         ))}
       </ul>
