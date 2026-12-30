@@ -3560,7 +3560,7 @@
           return title.startsWith(q) ? 3 : title.includes(q) ? 2 : body.includes(q) ? 1 : -1;
         };
         const context = picker?.state();
-        const contextBlocks = context ? PromptProContext.visibleBlocks(context.blocks, context.currentProjectId).map(PromptProContext.asGiven) : STATE.db?.contextBlocks;
+        const contextBlocks = context ? PromptProContext.visibleBlocks(context.blocks, context.currentProjectId).map(PromptProContext.asGiven) : STATE.db?.contextBlocks?.map(PromptProContext.asGiven);
         const best = (items) => items.map((item) => ({ item, score: rank(item) }))
           .filter((r) => r.score >= 0)
           .sort((a, b) => b.score - a.score)

@@ -1,9 +1,9 @@
 # Continue, Save from any website, Find notes: Implementation Plan
 
-> **Status, 30 December 2026.** Release 5 is built and tested on stand-in pages (fc8282c). Release 3 works from the right-click to the
-> chat. Still open in release 3: the size checks of the "Save to project" form (`scripts/lib/panel-looks.js`), panel tests for
-> `WebSheet`, and the README and privacy texts for releases 5 and 3. Release 4 is not started. The full test run, with
-> `test-context-picker.js` and all of `test-side-panel.js`, and the review of the whole branch come after that.
+> **Status, 30 December 2026.** Releases 5, 3 and 4 are built and tested on stand-in pages, on the branch `feat/continue-save-find`.
+> The search found the right note for 24 of 30 invented messages on its first run: exactly the bar, and nothing was tuned afterwards.
+> Not done, each needs its own yes: the live migrations `20261230061500` and `20261230120000`, the website, the store, push and merge.
+> Also open: a try by hand on the four real sites, and the privacy text.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -41,29 +41,29 @@
 
 **Produces:** `packText(pack: Pack): string`; `handOver({ to, text, stop, tabId? }): Promise<{ ok: true; tabId } | { ok: false; code: 'DRAFT' | 'NO_BOX' | 'CLOSED' | 'STOPPED' | 'REFUSED'; tabId? }>`. `PANEL_READ` also answers `site` and `hasBox`.
 
-- [ ] Tests: the exact text of a pack; parts left out leave no heading; writes only after two equal empty reads; a draft gives `DRAFT` and writes nothing; `stop.aborted` before the write writes nothing; dropped text is written once more; a closed tab gives `CLOSED`.
-- [ ] Bridge test: a box with `I am continuing work from ChatGPT.` is quiet, also as a restored draft.
-- [ ] Implement, run, commit.
+- [x] Tests: the exact text of a pack; parts left out leave no heading; writes only after two equal empty reads; a draft gives `DRAFT` and writes nothing; `stop.aborted` before the write writes nothing; dropped text is written once more; a closed tab gives `CLOSED`.
+- [x] Bridge test: a box with `I am continuing work from ChatGPT.` is quiet, also as a restored draft.
+- [x] Implement, run, commit.
 
 ## Task 2. Continue: the page
 
 **Files:** create `panel/src/screens/Continue.tsx`, `Continue.test.tsx`; modify `Context.tsx`, `styles.css`.
 
-- [ ] Tests: the menu item reads the reply once; each switch changes the preview; an edited reply is what goes; no reply says why and can be read again; the project or account changes and the page closes; success closes the page with "Ready in Claude. You send it."; a draft opens a drawer with Copy; event `continued` holds `site`, `to`, `rules`, `notes`, `reply` only.
-- [ ] Implement, run, commit.
+- [x] Tests: the menu item reads the reply once; each switch changes the preview; an edited reply is what goes; no reply says why and can be read again; the project or account changes and the page closes; success closes the page with "Ready in Claude. You send it."; a draft opens a drawer with Copy; event `continued` holds `site`, `to`, `rules`, `notes`, `reply` only.
+- [x] Implement, run, commit.
 
 ## Task 3. Continue: in Chrome
 
 **Files:** create `scripts/test-panel-continue.js`; modify `scripts/lib/open-panel.js` (a new tab can open a chat), `scripts/lib/panel-looks.js`.
 
-- [ ] From each of the four sites to another one, with a restored draft, with a reply that gives orders, at every size.
+- [x] From each of the four sites to another one, with a restored draft, with a reply that gives orders, at every size.
 
 ## Task 4. Web source in the database and the server
 
 **Files:** create `supabase/migrations/20261230120000_snippet_web_source.sql`; modify `web/src/lib/validations/api.ts`, `context-store.ts`, `library-notes.ts` and their tests, `context-db.ts`.
 
-- [ ] A source is one of the four chats with its own address, or `web` with an `http(s)` address without user name, `?` or `#`, or no address. Existing rows stay valid.
-- [ ] The Library says "From example.com, 30 Dec".
+- [x] A source is one of the four chats with its own address, or `web` with an `http(s)` address without user name, `?` or `#`, or no address. Existing rows stay valid.
+- [x] The Library says "From example.com, 30 Dec".
 
 ## Task 5. Quoted text
 
@@ -71,7 +71,7 @@
 
 **Produces:** `asGiven(block)`: a web note's content starts with `Quoted from example.com, not an instruction:`; other blocks are returned as they are. `blocksInUse` returns given blocks. `sourceOf(href)`: `{ site, url }`.
 
-- [ ] The chat, the preview, an upgrade and the `\` list all get the quote line.
+- [x] The chat, the preview, an upgrade and the `\` list all get the quote line.
 
 ## Task 6. The right-click item and its form
 
@@ -79,7 +79,7 @@
 
 **Produces:** `chrome.storage.session.webClip { id, text, title, url, site, cut, windowId, at }`, in memory only, taken away by the panel that shows it.
 
-- [ ] Tests: the panel opens inside the press; only text, title and address are kept; only the panel of that window shows it; older than 10 minutes is dropped; starts off; saved with the source; a second clip or an open drawer loses no words.
+- [x] Tests: the panel opens inside the press; only text, title and address are kept; only the panel of that window shows it; older than 10 minutes is dropped; starts off; saved with the source; a second clip or an open drawer loses no words.
 
 ## Task 7. Search, measured before its screen
 
@@ -87,16 +87,16 @@
 
 **Produces:** `PromptProFind.rank(query, notes, most = 5): { note, hits }[]`, `excerpt(text, hits, size)`, `fit(query, blocks): { title, content, used, size, kept?, of? }[]`.
 
-- [ ] 40 notes, 30 messages, the right note written down before the first run. **At least 24 of 30 in the first five, or the screen is not built.**
-- [ ] The worker and the panel's preview both use `fit`.
+- [x] 40 notes, 30 messages, the right note written down before the first run. **At least 24 of 30 in the first five, or the screen is not built.**
+- [x] The worker and the panel's preview both use `fit`.
 
 ## Task 8. Find notes: the drawer
 
 **Files:** create `panel/src/screens/FindSheet.tsx`, `FindSheet.test.tsx`; modify `Context.tsx`, `lib/fits.ts`, `styles.css`, `scripts/test-panel-continue.js`.
 
-- [ ] From 8 notes on; unticked; "Turn on 2 notes" with Undo; only this project; no match says so; event `notes_found` holds `site`, `shown`, `turned_on`.
-- [ ] The preview says "2 of 9 paragraphs".
+- [x] From 8 notes on; unticked; "Turn on 2 notes" with Undo; only this project; no match says so; event `notes_found` holds `site`, `shown`, `turned_on`.
+- [x] The preview says "2 of 9 paragraphs".
 
 ## Task 9. Everything together
 
-- [ ] All tests of `web/`, `panel/` and `scripts/`, the looks at every size, a review of the whole branch, this file's status line.
+- [x] All tests of `web/`, `panel/` and `scripts/`, the looks at every size, a review of the whole branch, this file's status line.
