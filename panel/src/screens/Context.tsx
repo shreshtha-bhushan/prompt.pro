@@ -4,7 +4,7 @@ import { fits, LIMITS, type Fit } from '../lib/fits';
 import { count } from '../lib/format';
 import { useSoon } from '../lib/hooks';
 import { useDelete } from '../lib/remove';
-import { blocksInUse, formatAttachment, isLimitReached, limitOf, visibleBlocks } from '../lib/shared';
+import { blocksInUse, formatAttachment, hostOf, isLimitReached, limitOf, visibleBlocks } from '../lib/shared';
 import { useStore } from '../lib/store';
 import { Icon } from '../ui/icons';
 import { Menu, useMenu } from '../ui/Menu';
@@ -108,7 +108,7 @@ function Note({ note }: { note: Block }) {
       { key: 'delete', title: 'Delete', icon: 'bin', danger: true, line: true, onPick: gone }
     ], { label: 'Actions', at, keys })}>
       <div className="row note">
-        <button type="button" aria-label={`Edit ${note.title}`} onClick={edit}><span className="tx"><b>{note.title}</b><small>{note.content}</small></span></button>
+        <button type="button" aria-label={`Edit ${note.title}`} onClick={edit}><span className="tx"><b>{note.title}</b><small>{note.source?.site === 'web' && `From ${hostOf(note.source.url) ?? 'a web page'}. `}{note.content}</small></span></button>
         <Switch label={note.title} checked={on} onChange={(active) => { setOn(active); void ask('CONTEXT_SET_ACTIVE', { id: note.id, active }); }} />
       </div>
     </SwipeRow>

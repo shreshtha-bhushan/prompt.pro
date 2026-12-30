@@ -1,5 +1,10 @@
 # Continue, Save from any website, Find notes: Implementation Plan
 
+> **Status, 30 December 2026.** Release 5 is built and tested on stand-in pages (fc8282c). Release 3 works from the right-click to the
+> chat. Still open in release 3: the size checks of the "Save to project" form (`scripts/lib/panel-looks.js`), panel tests for
+> `WebSheet`, and the README and privacy texts for releases 5 and 3. Release 4 is not started. The full test run, with
+> `test-context-picker.js` and all of `test-side-panel.js`, and the review of the whole branch come after that.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** building was asked for on 30 December 2026 ("5 3 4 update the plan and start building"). Not approved by that: merging, pushing, live database changes, deploying, a store upload.

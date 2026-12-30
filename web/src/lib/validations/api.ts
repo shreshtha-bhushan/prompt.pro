@@ -166,15 +166,20 @@ export const syncActionSchema = z.discriminatedUnion("action", [
 export type SyncActionInput = z.infer<typeof syncActionSchema>;
 
 // ── /api/extension/context Schemas ─────────────────────────────
-/** The chat a block was saved from. The pattern matches the database rule for source_url. */
-const sourceSchema = z.object({
-  site: z.enum(["chatgpt", "claude", "gemini", "grok"]),
-  url: z
-    .string()
-    .max(500, "source url cannot exceed 500 characters")
-    .regex(/^https:\/\/(chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com|grok\.com)\/[^?#\s]*$/, "source url must be a chat link")
-    .nullable(),
-});
+const sourceUrl = z.string().max(500, "source url cannot exceed 500 characters");
+/** Where a block was saved from. The patterns match the database rule for source_url. */
+const sourceSchema = z.discriminatedUnion("site", [
+  z.object({
+    site: z.enum(["chatgpt", "claude", "gemini", "grok"]),
+    url: sourceUrl
+      .regex(/^https:\/\/(chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com|grok\.com)\/[^?#\s]*$/, "source url must be a chat link")
+      .nullable(),
+  }),
+  z.object({
+    site: z.literal("web"),
+    url: sourceUrl.regex(/^https?:\/\/[^/?#@\s]+(\/[^?#\s]*)?$/, "source url must be a web address without ? or #").nullable(),
+  }),
+]);
 
 export const contextActionSchema = z.discriminatedUnion("action", [
   z.object({

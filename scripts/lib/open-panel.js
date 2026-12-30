@@ -46,7 +46,7 @@ function browserInPage(windowId) {
   const { onChanged, onFocusChanged, ...tabs } = on;
   window.chrome = {
     runtime: { id: 'ext', getManifest: () => ({ version: '1' }), getURL: (p) => `/${p}`, sendMessage: (m) => window.__send(m) },
-    storage: { local: { get: (k) => window.__storage('get', k), set: (v) => window.__storage('set', v), remove: (k) => window.__storage('remove', k) }, onChanged },
+    storage: { local: { get: (k) => window.__storage('get', k), set: (v) => window.__storage('set', v), remove: (k) => window.__storage('remove', k) }, session: { get: (k) => window.__session('get', k), remove: (k) => window.__session('remove', k) }, onChanged },
     windows: { getCurrent: async () => ({ id: windowId }), update: ask('focus'), onFocusChanged },
     tabs: {
       ...tabs, query: ask('query'), get: ask('get'), create: ask('create'), update: ask('update'), reload: ask('reload'), sendMessage: ask('sendMessage'),
@@ -173,9 +173,10 @@ async function openWorld(browser, { who = 'user_1', tier = 'plus', account = {},
     const orders = does(panel);
     await page.exposeFunction('__send', (m) => { if (asleep) restart(); return worker.send(m.type, m.payload, OWN_PAGE); });
     await page.exposeFunction('__storage', (op, arg) => worker.local[op](arg));
+    await page.exposeFunction('__session', (op, arg) => worker.session[op](arg));
     await page.exposeFunction('__browser', (op, args) => orders[op](...args));
     await page.addInitScript(browserInPage, windowId);
-    listeners.push(panel.hear = (changes) => { page.evaluate((c) => window.__emit('onChanged', c, 'local'), JSON.parse(JSON.stringify(changes))).catch(() => {}); });
+    listeners.push(panel.hear = (changes, area = 'local') => { page.evaluate(([c, a]) => window.__emit('onChanged', c, a), [JSON.parse(JSON.stringify(changes)), area]).catch(() => {}); });
     worker.onStorage(panel.hear);
     panels.push(panel);
     await page.goto(`${HOME}index.html`, { timeout: 20000 });

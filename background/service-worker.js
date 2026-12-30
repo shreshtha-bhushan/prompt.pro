@@ -1857,7 +1857,7 @@ function refreshEntitlement(userId) {
   });
 }
 
-importScripts('account-sync.js', 'upgrades.js', 'sign-in.js');
+importScripts('../shared/save-rules.js', 'account-sync.js', 'upgrades.js', 'sign-in.js', 'web-clip.js');
 
 // ═══════════════════════════════════════════════════════════════
 // MESSAGE HANDLER

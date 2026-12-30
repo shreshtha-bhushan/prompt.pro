@@ -376,7 +376,7 @@
     function ownText(text) {
       const old = attachment(text);
       if (old) return RULES.splitAttached(text, old.text).userText;
-      const saved = state?.blocks || [];
+      const saved = (state?.blocks || []).map(RULES.asGiven);
       return (attached && RULES.hasPartOf(attached.text, text)) || RULES.blocksNotInText(saved, text).length < saved.length ? null : text;
     }
 

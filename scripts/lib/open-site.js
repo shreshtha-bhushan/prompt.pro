@@ -199,7 +199,7 @@ const connectWorker = (worker) => async (page) => {
       storage: { local: { get: call('get'), set: call('set'), remove: call('remove') }, onChanged: { addListener: (l) => listeners.push(l) } },
     };
   });
-  worker.onStorage((changes) => { page.evaluate((c) => window.__changed?.(c), JSON.parse(JSON.stringify(changes))).catch(() => {}); });
+  worker.onStorage((changes, area) => { if (area !== 'session') page.evaluate((c) => window.__changed?.(c), JSON.parse(JSON.stringify(changes))).catch(() => {}); });
 };
 
 module.exports = { sites, launch, openSite, connectWorker };
