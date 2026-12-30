@@ -169,7 +169,12 @@ async function openSite(browser, site, { connect, editor: behaviour = sites[site
       const el = page.locator(selector).first();
       await el.waitFor({ state: 'visible' });
       await page.waitForTimeout(350); // opening animation
-      const b = await el.boundingBox();
+      let b = await el.boundingBox();
+      for (let i = 0, was; i < 40 && JSON.stringify(b) !== was; i++) { // on a busy computer it still moves
+        was = JSON.stringify(b);
+        await page.waitForTimeout(50);
+        b = await el.boundingBox();
+      }
       await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
       await page.waitForTimeout(250);
       return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
