@@ -9,7 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ContextAction } from "./validations/api.ts";
 
 export type Project = { id: string; name: string; createdAt: string };
-export type Source = { site: "chatgpt" | "claude" | "gemini" | "grok"; url: string | null };
+export type Source = { site: "chatgpt" | "claude" | "gemini" | "grok" | "web"; url: string | null };
 export type Block = { id: string; title: string; content: string; projectId: string | null; createdAt: string; source: Source | null; kind: "rules" | null };
 /** `complete` is false when there were more rows than returned: a missing row was then not deleted. */
 export type ContextData = { projects: Project[]; blocks: Block[]; complete: boolean };

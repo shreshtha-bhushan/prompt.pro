@@ -6,9 +6,9 @@ export function AnalyticsSkeleton() {
     <div className="space-y-8 animate-fade-up">
       {/* Header Skeleton */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-white/[0.06]">
-        <div className="space-y-2">
-          <Skeleton className="h-8 w-64 bg-white/[0.06] rounded-xl" />
-          <Skeleton className="h-4 w-96 bg-white/[0.04] rounded-lg" />
+        <div className="space-y-2 min-w-0">
+          <Skeleton className="h-8 w-64 max-w-full bg-white/[0.06] rounded-xl" />
+          <Skeleton className="h-4 w-96 max-w-full bg-white/[0.04] rounded-lg" />
         </div>
         <div className="flex items-center gap-3">
           <Skeleton className="h-9 w-60 bg-white/[0.05] rounded-xl" />
@@ -36,20 +36,20 @@ export function AnalyticsSkeleton() {
       {/* Main Chart Card Skeleton */}
       <div className="p-6 rounded-2xl border border-white/[0.06] bg-[#1A1A1C] space-y-6">
         <div className="flex items-center justify-between">
-          <div className="space-y-2">
-            <Skeleton className="h-5 w-48 bg-white/[0.06] rounded" />
-            <Skeleton className="h-3 w-64 bg-white/[0.04] rounded" />
+          <div className="space-y-2 min-w-0">
+            <Skeleton className="h-5 w-48 max-w-full bg-white/[0.06] rounded" />
+            <Skeleton className="h-3 w-64 max-w-full bg-white/[0.04] rounded" />
           </div>
           <Skeleton className="h-7 w-32 bg-white/[0.05] rounded-lg" />
         </div>
-        <div className="h-64 w-full flex items-end gap-3 pt-6 px-2">
+        <div className="h-64 w-full flex items-end gap-1 md:gap-3 pt-6 px-2">
           {[40, 65, 30, 85, 50, 90, 75, 45, 80, 60, 95, 70].map((height, i) => (
-            <div key={i} className="flex-1 flex flex-col justify-end items-center gap-2">
+            <div key={i} className="min-w-0 flex-1 flex flex-col justify-end items-center gap-2">
               <div
                 style={{ height: `${height}%` }}
                 className="w-full rounded-t-lg bg-white/[0.04] animate-pulse"
               />
-              <Skeleton className="h-2.5 w-6 bg-white/[0.03] rounded" />
+              <Skeleton className="h-2.5 w-6 max-w-full bg-white/[0.03] rounded" />
             </div>
           ))}
         </div>

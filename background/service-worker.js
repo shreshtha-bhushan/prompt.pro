@@ -888,25 +888,13 @@ function upgradeCacheKey(text, mode, strategy, tone, noFluff, lowTokenEnabled, c
   return `${siteId || ''}\0${mode}\0${strategy}\0${tone == null ? '' : String(tone)}\0${noFluff}\0${lowTokenEnabled}\0${ctxKey}\0${text}`;
 }
 
-// The server's limits (web/src/lib/engine/types.ts). It rejects a request above any of them.
-const CONTEXT_MAX_BLOCKS = 10;
-const CONTEXT_MAX_CHARS = 4000;
-const CONTEXT_MAX_TOTAL_CHARS = 12000;
-
-/** Cut context blocks to what the server accepts, and say so when something was lost. */
-function fitContextBlocks(contextBlocks) {
+/** Cut context blocks to what the server accepts, and say so when something was lost. See fit() in shared/find-notes.js */
+function fitContextBlocks(contextBlocks, text) {
   const usable = (Array.isArray(contextBlocks) ? contextBlocks : [])
     .filter((b) => b && typeof b.content === 'string' && b.content.trim().length > 0);
-  const blocks = [];
-  let room = CONTEXT_MAX_TOTAL_CHARS;
-  let shortened = 0;
-  for (const b of usable.slice(0, CONTEXT_MAX_BLOCKS)) {
-    const content = b.content.slice(0, Math.min(CONTEXT_MAX_CHARS, room));
-    if (!content.trim()) continue;
-    if (content.length < b.content.length) shortened += 1;
-    room -= content.length;
-    blocks.push({ title: String(b.title || 'Context').slice(0, 200), content });
-  }
+  const read = PromptProFind.fit(String(text || ''), usable).filter((f) => f.used);
+  const blocks = read.map(({ title, content }) => ({ title: String(title || 'Context').slice(0, 200), content }));
+  const shortened = read.filter((f) => f.used < f.size).length;
   const dropped = usable.length - blocks.length;
   const parts = [];
   if (shortened) parts.push(`${shortened} shortened`);
@@ -1857,7 +1845,14 @@ function refreshEntitlement(userId) {
   });
 }
 
-importScripts('account-sync.js', 'upgrades.js', 'sign-in.js');
+// People pay on another site, which sends them back to a page of ours. The panel may be open all that time.
+chrome.tabs.onUpdated.addListener(async (_tabId, info, tab) => {
+  if (info.status !== 'complete' || !isAllowedApiBase(tab.url)) return;
+  const { authSession } = await chrome.storage.local.get(['authSession']);
+  if (authSession?.token) refreshEntitlement(authSession.user?.id);
+});
+
+importScripts('../shared/find-notes.js', '../shared/save-rules.js', 'account-sync.js', 'upgrades.js', 'sign-in.js', 'web-clip.js');
 
 // ═══════════════════════════════════════════════════════════════
 // MESSAGE HANDLER
@@ -2044,7 +2039,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true;
     }
 
-    const { blocks: safeContextBlocks, notice: contextNotice } = fitContextBlocks(contextBlocks);
+    const { blocks: safeContextBlocks, notice: contextNotice } = fitContextBlocks(contextBlocks, text);
 
     const beforeScore = scorePrompt(text);
     const analysis = analyzePrompt(text);

@@ -5,7 +5,7 @@
  */
 (() => {
   const RULES = globalThis.PromptProContext;
-  const UPGRADE_LIMIT = 12000; // CONTEXT_MAX_TOTAL_CHARS in the service worker
+  const UPGRADE_LIMIT = 12000; // LIMITS.all in shared/find-notes.js
   const NARROW_BOX = 480;
   const EDGE = 12; // between the panel and the message box or the window
   const GHOST = '#promptpro-ghost-text, #promptpro-ghost-overlay'; // autocomplete's grey text
@@ -71,6 +71,8 @@
       };
       set('Start', start);
       set('End', end);
+      // Nothing after `from`: also the empty lines at the end, so that none are left below the new text
+      if (from && to === null && range.collapsed) range.setEnd(input, input.childNodes.length);
     }
     const selection = window.getSelection();
     selection.removeAllRanges();
@@ -245,7 +247,8 @@
     }, true);
   }
 
-  const notes = (n) => (n === 1 ? '1 note' : `${n} notes`);
+  /** "1 note and 2 rules" */
+  const amount = (blocks) => RULES.tally(blocks).words || '0 notes';
 
   /**
    * getInput() returns the message box and getText(input) its text; getBox() is the place of the
@@ -376,7 +379,7 @@
     function ownText(text) {
       const old = attachment(text);
       if (old) return RULES.splitAttached(text, old.text).userText;
-      const saved = state?.blocks || [];
+      const saved = (state?.blocks || []).map(RULES.asGiven);
       return (attached && RULES.hasPartOf(attached.text, text)) || RULES.blocksNotInText(saved, text).length < saved.length ? null : text;
     }
 
@@ -389,12 +392,15 @@
       return { blocks, projectName: blocks.some((b) => b.projectId) ? use.projectName : null };
     }
 
-    /** Swaps the user's text below the attached context. False when the message is not as it was. */
+    /** Swaps the user's text below the attached context, or writes the first text there. False when the message is not as it was. */
     async function replaceUserText(text) {
       const held = attachment();
       const input = getInput();
       if (!held || !input) return false;
-      return (await whileBlocked(() => replacePart(input, flat(held.text).length, null, text))) !== 'refused';
+      const from = flat(held.text).length;
+      // With nothing below the notes, writing starts at the end of their last line. A plain field keeps the empty line after it.
+      const first = text && !isField(input) && flat(plainText(input)).length === from;
+      return (await whileBlocked(() => replacePart(input, from, null, first ? `\n\n${text}` : text))) !== 'refused';
     }
 
     let watching = 0;
@@ -421,16 +427,16 @@
     }
 
     function renderButton() {
-      const count = inUse().blocks.length;
+      const { blocks } = inUse();
       const name = placeName();
       const input = getInput();
       let box = element.parentElement;
       while (box && input && !box.contains(input)) box = box.parentElement;
       const narrow = !!box && !!input && box.getBoundingClientRect().width < NARROW_BOX;
       write(nameEl, { text: narrow ? '' : name });
-      write(button, { title: `PromptPro: ${name}`, 'aria-label': `${name}: PromptPro context, ${notes(count)} on`, 'aria-expanded': String(open) });
+      write(button, { title: `PromptPro: ${name}`, 'aria-label': `${name}: PromptPro context, ${amount(blocks)} on`, 'aria-expanded': String(open) });
       const now = status();
-      const label = now === 'added' ? 'Remove context from message' : now === 'update' ? 'Update context in message' : count ? `Add ${notes(count)} to message` : 'Choose notes to add';
+      const label = now === 'added' ? 'Remove context from message' : now === 'update' ? 'Update context in message' : blocks.length ? `Add ${amount(blocks)} to message` : 'Choose notes to add';
       if (quick.dataset.status !== now) {
         quick.dataset.status = now;
         quick.innerHTML = ICONS[now];
@@ -469,7 +475,7 @@
     function drawProject(row, { id, name }) {
       const [title, line] = row.firstElementChild.children;
       write(title, { text: name });
-      write(line, { text: notes(RULES.visibleBlocks(state.blocks, id).length) });
+      write(line, { text: amount(RULES.visibleBlocks(state.blocks, id)) });
       write(row, { 'aria-current': String(id === (project()?.id || null)) });
     }
 
@@ -496,7 +502,7 @@
       write(els.attach, {
         hidden: !any || (!!old && !ready),
         'aria-disabled': String(!ready),
-        text: ready ? (old ? 'Update message' : `Add ${notes(next.blocks.length)}`) : use.blocks.length ? 'Already in your message' : 'Turn on a note to add it'
+        text: ready ? (old ? 'Update message' : `Add ${amount(next.blocks)}`) : use.blocks.length ? 'Already in your message' : 'Turn on a note to add it'
       });
       write(els.remove, { hidden: !old });
     }

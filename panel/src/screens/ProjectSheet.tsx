@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
 import { ask, type Answer, type Project } from '../lib/chrome';
 import { useChat } from '../lib/chat';
-import { count } from '../lib/format';
 import { useGo } from '../lib/go';
 import { useLater, useSoon } from '../lib/hooks';
-import { visibleBlocks } from '../lib/shared';
+import { tally, visibleBlocks } from '../lib/shared';
 import { useStore } from '../lib/store';
 import { Field, Form } from '../ui/Form';
 import { Icon } from '../ui/icons';
@@ -27,7 +26,7 @@ export function ProjectSheet() {
   </>;
   const all: { id: string | null; name: string }[] = [...projects, { id: null, name: 'General' }];
   return <>
-    <Pick label="Projects" value={now} choices={all.map(({ id, name }) => ({ value: id, label: name, note: count(visibleBlocks(blocks, id).length, 'note') }))} onPick={async (id) => {
+    <Pick label="Projects" value={now} choices={all.map(({ id, name }) => ({ value: id, label: name, note: tally(visibleBlocks(blocks, id)).words || 'No notes' }))} onPick={async (id) => {
       setNow(id);
       const res = await ask<Answer>('CONTEXT_SET_PROJECT', { id, site });
       if (!res.ok) toast(res.message ?? "Couldn't change the project.", undefined, 'bad');
@@ -53,7 +52,7 @@ export function ProjectForm({ project }: { project?: Project }) {
 /** The server deletes a project with its notes at once, so there is a question in place of Undo. */
 export function DeleteProject({ project }: { project: Project }) {
   const { blocks } = useStore();
-  const [notes] = useState(() => visibleBlocks(blocks, project.id).length);
+  const [notes] = useState(() => tally(visibleBlocks(blocks, project.id)).words);
   const sheet = useSheet();
   const toast = useToast();
   const later = useLater();
@@ -64,7 +63,7 @@ export function DeleteProject({ project }: { project: Project }) {
     toast(`${project.name} deleted`);
   });
   return <>
-    <p className="soft">This deletes the project{notes > 0 && ` and its ${count(notes, 'note')}`} from this device and your account. You can’t undo it.</p>
+    <p className="soft">This deletes the project{notes && ` and its ${notes}`} from this device and your account. You can’t undo it.</p>
     <StateButton className="cta wide" state={state === 'bad' ? '' : state} words={{ busy: 'Deleting', ok: 'Deleted' }} onClick={run}>Delete project</StateButton>
     <button type="button" className="ghost wide next" onClick={sheet.close}>Keep project</button>
   </>;

@@ -1,20 +1,3 @@
-/**
- * PromptPro — Server-Side PostHog Client (posthog-node)
- *
- * Used for capturing events that originate outside a browser context:
- *  - Whop webhook: checkout_completed, plan_canceled, plan_downgraded
- *  - Edge functions / monthly credit resets
- *
- * IMPORTANT: Server-side calls bypass the /ingest proxy and hit PostHog
- * directly — the proxy is only meaningful for browser-side requests where
- * ad blockers can intercept the DNS. Server→PostHog traffic is not affected.
- *
- * Usage:
- *   import { posthogServer, shutdownPosthog } from "@/lib/posthog-server";
- *   posthogServer.capture({ distinctId: userId, event: "checkout_completed", properties: { ... } });
- *   await shutdownPosthog(); // call after last capture in serverless handlers
- */
-
 import { PostHog } from "posthog-node";
 
 let _client: PostHog | null = null;
@@ -27,7 +10,7 @@ function getClient(): PostHog {
       return {
         capture: () => {},
         identify: () => {},
-        shutdown: async () => {},
+        flush: async () => {},
       } as unknown as PostHog;
     }
     _client = new PostHog(apiKey, {
@@ -41,23 +24,26 @@ function getClient(): PostHog {
   return _client;
 }
 
-export const posthogServer = new Proxy({} as PostHog, {
-  get(_target, prop) {
-    return (getClient() as any)[prop];
+// Reuse the SDK transport across warm requests. A request must never close
+// another request's client or change the outcome of an accepted payment.
+export const posthogServer = {
+  capture(event: Parameters<PostHog["capture"]>[0]) {
+    try {
+      getClient().capture(event);
+    } catch {
+      console.warn("Telemetry capture failed");
+    }
   },
-});
+};
 
-export function getPostHogClient(): PostHog {
+export function getPostHogClient() {
   return posthogServer;
 }
 
-/**
- * Call this at the end of every serverless handler that uses posthogServer.
- * posthog-node buffers events and sends them asynchronously; shutdown() ensures
- * they are flushed before the Lambda/Edge function exits.
- */
-export async function shutdownPosthog(): Promise<void> {
-  if (_client) {
-    await _client.shutdown();
+export async function flushPosthog() {
+  try {
+    await _client?.flush();
+  } catch {
+    console.warn("Telemetry flush failed");
   }
 }

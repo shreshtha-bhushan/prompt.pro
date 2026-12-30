@@ -12,7 +12,7 @@ PromptPro is operated by **[LEGAL NAME]**, based in **[COUNTRY]** ("PromptPro", 
 - To rewrite a prompt, we send its text to AI providers. Please don't put passwords, health records, or other people's private information in your prompts.
 - You can save context, such as notes about a client, and attach it to a message. When you send that message, the AI site you're using receives the context too.
 - **Autocomplete sends your draft while you type.** It is on by default, and the free AI models it uses may keep that text and train on it. You can turn it off at any time.
-- We delete prompt history after 180 days. You can delete it sooner.
+- We delete prompt history after 180 days, or after 365 days on the Ultra plan. You can delete it sooner.
 
 ## 1. What we collect
 
@@ -36,13 +36,15 @@ PromptPro is operated by **[LEGAL NAME]**, based in **[COUNTRY]** ("PromptPro", 
 
 ## 2. How the Chrome extension works
 
-The extension runs only on ChatGPT, Claude, Gemini, Grok and PromptPro's own site. It doesn't read your browsing on other websites.
+The extension runs only on ChatGPT, Claude, Gemini, Grok and PromptPro's own site. On other websites it does nothing until you choose **Save to PromptPro** there, and then it gets only what is described below.
 
 - **When you upgrade a prompt,** the extension sends us the text in the message box, any context notes you switched on, and your settings. If you aren't signed in, or our AI is unavailable, it can use simple rules on your device to improve the prompt instead.
 - **When you attach context,** the extension writes the project's name and the notes you ticked into the message box of the site you're on (ChatGPT, Claude, Gemini or Grok). Once it's in the message box, that site can read it, and it receives the text when you send the message. Its own privacy policy then applies. You can remove the text before sending.
 - **While you type,** if Autocomplete is on, the extension sends us the draft in the message box to suggest the next few words. We don't save these drafts to your history.
 - **Text you save from a chat:** when you select text and click Save, we store that text, its title and the date. For context notes we also store the name of the AI site and, when the chat has its own address, a link to it. It stays on your device and, when you're signed in, also syncs to your account, until you delete it. We don't collect any other AI replies or past conversations on those sites.
+- **Text you save from any website:** when you select text on any page, right-click and press **Save to PromptPro**, Chrome gives the extension that text, the page's title and its address. The side panel shows them. We store them only if you press **Save**, and of the address we leave out everything after ? or #. If you don't save, the text stays in your browser's memory until the panel shows it or the browser closes. The extension reads nothing else on other websites.
 - **Checking a reply:** when you press **Check the last reply**, the extension reads that one reply, or the text you selected, on your device. We don't send or store it. If you then press **Ask for a fix**, it writes a request into the message box, with the text if you had selected some. The AI site receives it when you send the message. Autocomplete doesn't read the message box while that request is in it.
+- **Continuing in another AI:** when you press **Continue in another AI**, the extension reads the last reply, or the text you selected, on your device and shows you what will go along. When you press **Open in** and the name of the AI, it opens a new chat there and writes that text into the message box. That site can read it from then on. We don't send or store the reply, and nothing is sent to the AI until you send it. Autocomplete doesn't read the message box while that text is in it.
 - **Sign-in:** the extension reads PromptPro's own sign-in cookie, so you don't have to log in twice.
 - **On your device:** the extension stores your settings, sign-in session, history, library, projects and context notes in your browser. When you're signed in, your history, library, projects and context notes also sync to your PromptPro account.
 
@@ -105,7 +107,7 @@ We may also share information if the law requires it, to protect people's safety
 |---|---|---|
 | **Essential** | Keeps you signed in and remembers your settings | Needed for the Service to work |
 | **Web app analytics (PostHog)** | Shows which pages and features people use. May include session recordings. When you're signed in, this is linked to your name, email address and plan. | Off until you press **Accept** in the cookie banner |
-| **Extension analytics (PostHog)** | Records actions such as upgrades, copies, attaching context (which site, how many notes and how long, never their names or text), checking a reply (which site, whether it was the last reply or selected text, and how many rules were kept, broken or left to you, never their text or the reply) and saving text from a chat (which site, whether it was a context note or a prompt, and how long, never its text, title, project or link). When you're signed in, this is linked to your account and email address. | On by default. Switch off **Usage Analytics** in the extension. |
+| **Extension analytics (PostHog)** | Records actions such as upgrades, copies, attaching context (which site, how many notes and how long, never their names or text), checking a reply (which site, whether it was the last reply or selected text, and how many rules were kept, broken or left to you, never their text or the reply), continuing in another AI (from which AI to which, how many rules and notes went along, and whether a reply did, never their text), finding notes for a message (which AI, how many were found and turned on, never their names or your message) and saving text from a chat or a website (which AI, or only that it was a website, whether it was a context note or a prompt, and how long, never its text, title, project or address). When you're signed in, this is linked to your account and email address. | On by default. Switch off **Usage Analytics** in the extension. |
 | **Service events (PostHog)** | Our servers record events such as a completed upgrade or a plan change, linked to your account ID | Part of running the Service. Email us to object. |
 | **Website statistics (Vercel)** | Counts visits to promptpro.one without analytics cookies | Contact us with any concerns |
 
@@ -117,7 +119,7 @@ To change your cookie choice in the web app, clear PromptPro's site data in your
 
 | Data | How long |
 |---|---|
-| Prompt history | Up to 180 days, then deleted automatically. You can delete it sooner. |
+| Prompt history | Up to 180 days, or 365 days on the Ultra plan, then deleted automatically. When an Ultra plan ends, the older history stays for another 30 days. You can delete it sooner. |
 | Library, projects and context notes | Until you delete them or ask us to delete your account |
 | Account, plan and credit records | While your account is open |
 | Billing records | As long as tax, accounting and dispute rules require |

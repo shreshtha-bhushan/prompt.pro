@@ -53,7 +53,7 @@ The spec does not mention these. They are the most likely to go wrong, and each 
 | `shared/context-rules.js` | Rules come first among a project's notes |
 | `content/last-reply.js` (new) | The last reply or the selected text, when asked |
 | `content/panel-bridge.js`, `content/save-selection.js` | One new message; the shared test of a selection |
-| `supabase/migrations/20261230061500_snippet_kind.sql` (new) | The `kind` column |
+| `supabase/migrations/20261230130524_snippet_kind.sql` (new) | The `kind` column |
 | `web/src/lib/context-store.ts`, `web/src/lib/validations/api.ts` | Read and save `kind` |
 | `background/service-worker.js` | Keeps `kind` through save, refresh and late upload |
 | `panel/src/lib/rules.ts` (new) | The panel's typed door to the two shared files, and `useRules()` |

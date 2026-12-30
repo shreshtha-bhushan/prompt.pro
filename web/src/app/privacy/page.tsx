@@ -51,7 +51,13 @@ export default function PrivacyPage() {
               <strong className="text-white/80">Text you save from a chat:</strong> when you select text and click Save, we store that text, its title and the date. For context notes we also store the name of the AI site and, when the chat has its own address, a link to it. It stays on your device and, when you&apos;re signed in, also syncs to your account, until you delete it. We don&apos;t collect any other AI replies or past conversations on those sites.
             </p>
             <p className="text-[14px] text-white/60 leading-relaxed font-sans">
+              <strong className="text-white/80">Text you save from any website:</strong> when you select text on any page, right-click and press Save to PromptPro, Chrome gives the extension that text, the page&apos;s title and its address. The side panel shows them. We store them only if you press Save, and of the address we leave out everything after ? or #. If you don&apos;t save, the text stays in your browser&apos;s memory until the panel shows it or the browser closes. The extension reads nothing else on other websites.
+            </p>
+            <p className="text-[14px] text-white/60 leading-relaxed font-sans">
               <strong className="text-white/80">Checking a reply:</strong> when you press Check the last reply, the extension reads that one reply, or the text you selected, on your device. We don&apos;t send or store it. If you then press Ask for a fix, it writes a request into the message box, with the text if you had selected some. The AI site receives it when you send the message. Autocomplete doesn&apos;t read the message box while that request is in it.
+            </p>
+            <p className="text-[14px] text-white/60 leading-relaxed font-sans">
+              <strong className="text-white/80">Continuing in another AI:</strong> when you press Continue in another AI, the extension reads the last reply, or the text you selected, on your device and shows you what will go along. When you press Open in and the name of the AI, it opens a new chat there and writes that text into the message box. That site can read it from then on. We don&apos;t send or store the reply, and nothing is sent to the AI until you send it. Autocomplete doesn&apos;t read the message box while that text is in it.
             </p>
           </section>
 
@@ -112,7 +118,7 @@ export default function PrivacyPage() {
               5. Data Retention Policy
             </h2>
             <p className="text-[14px] text-white/60 leading-relaxed font-sans">
-              Prompt optimization history and analytical logs are retained for a rolling period of <strong className="text-white/80">180 days</strong>. Records older than 180 days are automatically deleted on an automated database maintenance cycle. Users can manually delete any history item or purge their entire prompt history at any time through their private dashboard.
+              Prompt optimization history and analytical logs are retained for a rolling period of <strong className="text-white/80">180 days</strong>, or <strong className="text-white/80">365 days</strong> on the Ultra plan. When an Ultra plan ends, its older records stay for another 30 days. Older records are deleted automatically by a daily clean-up. Users can manually delete any history item or purge their entire prompt history at any time through their private dashboard.
             </p>
           </section>
 

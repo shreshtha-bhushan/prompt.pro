@@ -202,6 +202,8 @@ describe("context source", () => {
     assert.ok(!ok({ site: "chatgpt", url: "https://chatgpt.com/c/1?q=x" }));
     assert.ok(!ok({ site: "chatgpt", url: `https://chatgpt.com/${"x".repeat(481)}` }));
     assert.ok(!ok({ site: "perplexity", url: null }));
+    for (const url of ["https://example.com/pricing", "http://example.com", "https://medium.com/@asha/post", null]) assert.ok(ok({ site: "web", url }), String(url));
+    for (const url of ["javascript:alert(1)", "https://asha:pw@example.com/", "https://example.com/?token=1", "https://example.com/#a", `https://example.com/${"x".repeat(481)}`, undefined]) assert.ok(!ok({ site: "web", url }), url);
     const parsed = contextActionSchema.parse({ ...block(1, "x"), source }) as { source?: unknown };
     assert.deepEqual(parsed.source, source);
   });

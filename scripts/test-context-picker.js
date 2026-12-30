@@ -558,6 +558,10 @@ const chatgpt = {
     await p.openPanel(); await p.attach(); await p.upgrade();
     assert.strictEqual(await p.page.evaluate(() => window.__x), undefined);
   }],
+  'rules are counted apart from notes': [{ blocks: [B(1, 'Voice', 'Warm.', ACME.id), { ...B(2, 'Rules', '- No emojis\n- Never say "cheap"', ACME.id), kind: 'rules' }] }, async (p) => {
+    assert.strictEqual(await p.label(), 'Acme Co | Add 1 note and 2 rules to message');
+    await p.openPanel(); assert.strictEqual(await p.submit.innerText(), 'Add 1 note and 2 rules');
+  }],
   'a narrow message box shows only the icons': [{ change: (h) => h.replace('id="c"', 'id="c" style="width:380px"') }, async (p) => {
     assert.strictEqual(await p.label(), ' | Add 2 notes to message');
     assert.strictEqual(await p.button.getAttribute('aria-label'), 'Acme Co: PromptPro context, 2 notes on');

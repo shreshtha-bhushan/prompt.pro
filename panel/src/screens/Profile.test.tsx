@@ -76,6 +76,16 @@ describe('Profile', () => {
     expect(row()).toHaveTextContent("Couldn't sync. Check your connection and try again.");
   });
 
+  it('Sync now also asks for the plan, so an upgrade made on the website shows', async () => {
+    const free = { ...signedIn().entitlementSnapshot, tier: 'free', creditsBalance: 50, monthlyCredits: 50 };
+    const { c, page, press } = await open({ store: signedIn({ entitlementSnapshot: free }) });
+    expect(page.getByRole('button', { name: /^Plan/ })).toHaveTextContent('Free');
+    c.answers.REFRESH_ENTITLEMENT = async () => { await c.api.storage.local.set({ entitlementSnapshot: { ...free, tier: 'plus', creditsBalance: 500, monthlyCredits: 500 } }); return { success: true }; };
+    await press(/Sync now/);
+    expect(page.getByRole('button', { name: /^Plan/ })).toHaveTextContent('Plus');
+    expect(page.getByRole('button', { name: /^Credits/ })).toHaveTextContent('500 of 500');
+  });
+
   it('says what is too long for the account', async () => {
     const long = { id: 'h1', owner: 'user_a', text: 'x'.repeat(10001), timestamp: 1 };
     const { page } = await open({ store: signedIn({ promptDb: { history: [long, { ...long, id: 'h2', text: 'short' }], library: [], contextBlocks: [], historyLimit: 50 } }) });

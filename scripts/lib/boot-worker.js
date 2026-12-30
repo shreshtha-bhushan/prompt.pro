@@ -44,7 +44,7 @@ function fakeIndexedDB(data) {
  * To start the worker again as Chrome does, call stop() and boot with the same `store`, `ahead` by the time that passed.
  * `tabs` are the open tabs; what the worker does with them is in `opened`, `moved` and `closed`. `onOpen(tab)` hears of a new one.
  */
-function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, clock = false, ahead = 0, tabs = [], onOpen = () => {} }) {
+function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, clock = false, ahead = 0, tabs = [], onOpen = () => {}, onPanel = () => {} }) {
   let stopped = false;
   const db = new Map(refresh ? [['current', refresh]] : []);
   const calls = []; const opened = []; const events = []; const messageListeners = []; const storageListeners = [];
@@ -88,9 +88,16 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, c
     }
     ahead += Math.max(0, end - now()); await tick(); await tick();
   };
+  const memory = {}; const menus = []; const menuListeners = []; const panelOpened = [];
+  const session = {
+    get: async (key) => structuredClone(key in memory ? { [key]: memory[key] } : {}),
+    set: async (values) => { Object.assign(memory, structuredClone(values)); storageListeners.forEach((l) => l(Object.fromEntries(Object.entries(values).map(([k, newValue]) => [k, { newValue }])), 'session')); },
+    remove: async (key) => { delete memory[key]; }
+  };
   const chrome = {
+    contextMenus: { removeAll: (cb) => { menus.length = 0; cb(); }, create: (item) => menus.push(item), onClicked: event(menuListeners) },
     runtime: { id: 'ext', getManifest: () => ({ version: '1', ...(storeBuild ? { update_url: 'x' } : {}) }), onMessage: event(messageListeners), onInstalled: event(installed), onStartup: event(startupListeners), getURL: (p) => `chrome-extension://ext/${p}` },
-    storage: { local, onChanged: event(storageListeners) },
+    storage: { local, session, onChanged: event(storageListeners) },
     tabs: {
       onUpdated: event(tabUpdated),
       onRemoved: event(tabRemoved),
@@ -99,7 +106,7 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, c
       update: (id, { url }) => { moved.push([id, url]); return Promise.resolve(); },
       remove: (id) => { closed.push(id); return Promise.resolve(); }
     },
-    sidePanel: { setPanelBehavior: async (how) => { Object.assign(panel, how); } },
+    sidePanel: { setPanelBehavior: async (how) => { Object.assign(panel, how); }, open: async (where) => { panelOpened.push(where); onPanel(where); } },
     cookies: { get: (_q, cb) => cb(cookie && { value: cookie }), getAll: (_q, cb) => cb([]) }
   };
   const fetch = async (url, init = {}) => {
@@ -126,7 +133,7 @@ function boot({ store = {}, refresh, cookie = null, server, storeBuild = true, c
     if (messageListeners[0]({ type, payload }, { id: 'ext', ...sender }, resolve) === false) setTimeout(() => resolve(undefined), 0);
   });
   return {
-    send, store, db, calls, opened, moved, closed, events, local, panel, onStorage: (l) => storageListeners.push(l), wait, now,
+    send, store, db, memory, session, menus, panelOpened, rightClick: (info, tab) => menuListeners.forEach((l) => l(info, tab)), calls, opened, moved, closed, events, local, panel, onStorage: (l) => storageListeners.push(l), wait, now,
     stop: () => { stopped = true; storageListeners.length = 0; },
     install: (reason = 'install') => installed.forEach((l) => l({ reason })),
     tabShows: (id, url) => tabUpdated.forEach((l) => l(id, { status: 'complete' }, { id, url })), tabCloses: (id) => tabRemoved.forEach((l) => l(id, {})),

@@ -40,6 +40,21 @@ const check = (p) => p.press('Check the last reply');
 const verdicts = (p) => p.page.locator('.sheet .row').evaluateAll((all) => all.map((row) => [row.querySelector('b').textContent, row.querySelector('[role=img]').getAttribute('aria-label')]));
 const drawer = (p, name) => p.page.getByRole('dialog', { name }).waitFor();
 
+/** The lines of the message box that have words on them, and whether anything stands beside the line under the notes */
+const lines = (chat) => chat.ui.page.evaluate(() => {
+  const box = document.querySelector('#c [contenteditable="true"], #c textarea');
+  return (box.value ?? box.innerText).split('\n').map((line) => line.trim()).filter(Boolean);
+});
+const belowNotes = Object.fromEntries(SITES.map((site) => [`${site}: a fix goes on its own line when there is nothing below the notes`, [{ account: { projects: [ACME], blocks: [rules(41, ACME.id, ...THREE.slice(0, 2))] }, store: { projects: [ACME], currentProjectId: ACME.id } }, async (w) => {
+  const chat = await openChat(w, site, { text: '' }); const p = await w.openPanel(); await synced(w);
+  await p.tab('Context'); await p.sees('2 rules on');
+  await p.press('Add'); await until(async () => eq((await lines(chat)).at(-1), '---'));
+  await toRules(p); await check(p); await p.press('Ask for a fix'); await p.toast('Request added to your message');
+  await until(async () => eq((await lines(chat)).slice(-4, -2), ['---', 'Rewrite your last reply. Keep these rules:']));
+  await p.undo(); await until(async () => eq((await lines(chat)).at(-1), '---'));
+  await chat.untouched();
+}]]));
+
 const everySite = Object.fromEntries(SITES.map((site) => [`${site}: three rules, the notes, a check, a fix and Undo`, [{ account: { projects: [ACME], blocks: [VOICE] }, store: { projects: [ACME], currentProjectId: ACME.id } }, async (w) => {
   const chat = await openChat(w, site, { text: 'Add prices' }); const p = await w.openPanel(); await synced(w);
   await toRules(p);
@@ -65,6 +80,7 @@ const everySite = Object.fromEntries(SITES.map((site) => [`${site}: three rules,
 
 const tests = {
   ...everySite,
+  ...belowNotes,
   'two accounts and two projects with nearly the same rules: each check has its own': [{
     account: { projects: [ACME, BETA], blocks: [rules(3, ACME.id, 'Never say “version”'), rules(4, BETA.id, 'Never say “versions”')] },
     others: { user_2: { projects: [{ ...ACME, id: uuid(200) }], blocks: [rules(5, uuid(200), 'Always say “version”')] } },

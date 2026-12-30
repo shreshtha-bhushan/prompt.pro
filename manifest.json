@@ -5,7 +5,7 @@
   "minimum_chrome_version": "116",
   "description": "Upgrade prompts in ChatGPT, Claude, Gemini and Grok. AI features send your text to PromptPro's servers.",
   "homepage_url": "https://app.promptpro.one/privacy",
-  "permissions": ["storage", "activeTab", "tabs", "cookies", "sidePanel"],
+  "permissions": ["storage", "activeTab", "tabs", "cookies", "sidePanel", "contextMenus"],
   "side_panel": { "default_path": "panel/dist/index.html" },
   "background": {
     "service_worker": "background/service-worker.js"

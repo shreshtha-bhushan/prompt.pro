@@ -22,6 +22,8 @@ export type EntitlementSnapshot = {
   creditsBalance: number;
   creditsResetAt: string | null;
   planStatus: string;
+  /** When the account last left Ultra. Null while on it, or if it never was. */
+  ultraEndedAt: string | null;
   whopCustomerId?: string | null;
   allowedModes: OptimizationMode[];
   limits: (typeof PLAN_LIMITS)[PlanTier];
@@ -57,6 +59,7 @@ export async function getEntitlement(): Promise<EntitlementSnapshot | null> {
     creditsBalance: isAdmin ? 999999 : (data?.credits_balance ?? 50),
     creditsResetAt: data?.credits_reset_at ?? null,
     planStatus: data?.plan_status ?? "none",
+    ultraEndedAt: data?.ultra_ended_at ?? null,
     whopCustomerId: data?.whop_customer_id ?? null,
     allowedModes: (isAdmin ? ["quick", "advanced", "max"] : limits.allowedModes) as OptimizationMode[],
     limits,
@@ -68,7 +71,7 @@ async function readProfile(userId: string) {
   // Service-role client — bypasses RLS, safe for server-only use
   const { data } = await getAdminClient()
     .from("profiles")
-    .select("plan_tier, credits_balance, credits_reset_at, plan_status, whop_customer_id")
+    .select("*")
     .eq("clerk_id", userId)
     .single();
   return data;

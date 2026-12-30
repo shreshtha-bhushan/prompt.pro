@@ -90,6 +90,11 @@ function inEveryState({ until, pressUpgrade, gate }) {
   const home = { account: account(), store: { projects: account().projects, currentProjectId: ACME.id } };
   const chat = (w) => w.openChat('ChatGPT', { text: LONG });
   const ruled = { ...home, account: { ...account(), blocks: [...account().blocks, { id: uuid(60), title: 'Rules', content: RULES.map((x) => `- ${x}`).join('\n'), projectId: ACME.id, kind: 'rules' }] }, chat: (w) => w.openChat('ChatGPT', { change: withChat('ChatGPT') }) };
+  const more = (n, title, content) => ({ id: uuid(70 + n), title, content, projectId: ACME.id });
+  const eight = Array.from({ length: 8 }, (_, i) => more(i, i ? `Menu ${i} for the summer, with all the dishes that our regular guests ask for` : `Summer${'menu'.repeat(12)}`, 'The new summer menu starts in June. Opening hours stay the same for all guests.'));
+  const found = { ...home, chat, account: { ...account(), blocks: eight } };
+  const switchOff = async (w) => { for (const b of eight.slice(2)) await w.worker.send('CONTEXT_SET_ACTIVE', { id: b.id, active: false }); };
+  const parts = { ...home, chat, account: { ...account(), blocks: [more(20, 'A very long note about the summer menu and the garden', `${'Terrace '.repeat(300)}\n\n${'Garden '.repeat(300)}\n\nsummer menu ${'dish '.repeat(300)}`)] } };
   const toRules = async (p) => { await p.tab('Context'); await p.page.locator('#p-context').getByRole('button', { name: /^Rules/ }).click(); await p.page.getByRole('region', { name: 'Rules' }).waitFor(); };
   const known = (w) => until(() => { assert(w.store.entitlementSnapshot); assert.strictEqual(w.store.syncStatus?.state, 'synced'); });
   const visible = '.pane:not([inert])';
@@ -133,6 +138,14 @@ function inEveryState({ until, pressUpgrade, gate }) {
     'A rule': [ruled, async (w, p) => { await toRules(p); await p.button(/^No emojis/).click(); await p.button('Delete rule').waitFor(); }],
     'A checked reply': [ruled, async (w, p) => { await toRules(p); await p.press('Check the last reply'); await p.sees('4 of 6 rules broken'); }],
     'No reply to check': [ruled, async (w, p) => { await w.tabs[0].ui.page.evaluate(unanswered); await toRules(p); await p.press('Check the last reply'); await p.sees('No reply found'); }],
+    'Continue in another AI': [ruled, async (w, p) => { await p.tab('Context'); await p.menu('Project options', 'Continue in another AI'); await p.page.getByRole('switch', { name: 'Last reply in ChatGPT' }).waitFor(); }],
+    'Continue without a chat': [{ ...home, chat: null }, async (w, p) => { await p.tab('Context'); await p.menu('Project options', 'Continue in another AI'); await p.sees('Open the chat first'); }],
+    'Continue, the reply': [ruled, async (w, p) => { await p.tab('Context'); await p.menu('Project options', 'Continue in another AI'); await p.press('Edit last reply in ChatGPT'); await p.button('Use this text').waitFor(); }],
+    'Save from a website': [home, async (w, p) => { w.worker.rightClick({ menuItemId: 'promptpro-save', selectionText: LONG, pageUrl: `https://www.example.com/${'a-very-long-address/'.repeat(12)}` }, { windowId: 1, title: 'Prices for the terrace and the garden, with everything that is included | Example' }); await p.page.getByRole('dialog', { name: 'Save to project' }).waitFor(); }],
+    'Save from a website, too long': [home, async (w, p) => { w.worker.rightClick({ menuItemId: 'promptpro-save', selectionText: 'word '.repeat(5000), pageUrl: 'file:///C:/a.html' }, { windowId: 1, title: '' }); await p.sees('Only the first 20,000 characters'); }],
+    'Find notes': [found, async (w, p) => { await switchOff(w); await p.tab('Context'); await p.press('Find notes for this message'); await p.page.getByRole('dialog', { name: 'Notes for this message' }).waitFor(); await p.page.getByRole('checkbox', { checked: false }).first().click(); }],
+    'Find notes, none': [{ ...found, chat: (w) => w.openChat('ChatGPT', { text: 'Xylophone' }) }, async (w, p) => { await p.tab('Context'); await p.press('Find notes for this message'); await p.sees('shares a word with your message'); }],
+    'What gets added, paragraphs': [parts, async (w, p) => { await p.tab('Context'); await p.press('See what gets added'); await p.sees('of 3 paragraphs'); }],
     'Delete a project': [home, async (w, p) => { await p.tab('Context'); await p.menu('Project options', 'Delete project'); await p.button('Keep project').waitFor(); }],
     'All notes used': [{ tier: 'free', account: { blocks: account().blocks.slice(0, 5).map((b) => ({ ...b, projectId: null })) } }, async (w, p) => { await p.tab('Context'); await until(async () => assert.strictEqual((await p.list('context')).length, 5)); await p.press('New note'); await p.sees('All 5 notes are used'); }],
     Profile: [home, async (w, p) => { await p.press('Profile and settings'); await p.button('Sign out').waitFor(); }],

@@ -111,6 +111,20 @@ describe("snippet source migration", () => {
     await assert.rejects(save(null, "https://chatgpt.com/c/1"), /snippets_source_url_safe/);
     await assert.rejects(save("perplexity", null), /snippets_source_site_known/);
   });
+
+  it("accepts any web page as 'web', and no address", async () => {
+    for (const url of ["https://example.com/pricing", "http://example.com", "https://medium.com/@asha/post", "https://xn--bcher-kva.example:8080/a%20b", null]) await save("web", url);
+  });
+
+  it("refuses a web address that could run, hold a password, or hold private data after ? or #", async () => {
+    for (const url of ["javascript:alert(1)", "file:///C:/a.html", "data:text/html,x", "https://asha:pw@example.com/", "https://asha@example.com", "https://example.com/?token=1", "https://example.com/#a", "https://example.com?x", "https://example.com/a b", "https://", `https://example.com/${"x".repeat(481)}`]) {
+      await assert.rejects(save("web", url), /snippets_source_url_safe/, url);
+    }
+  });
+
+  it("does not open the four chats to other addresses", async () => {
+    await assert.rejects(save("chatgpt", "https://example.com/pricing"), /snippets_source_url_safe/);
+  });
 });
 
 describe("kind migration", () => {

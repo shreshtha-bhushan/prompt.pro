@@ -520,6 +520,18 @@ const tests = {
     await b.send('REFRESH_ENTITLEMENT'); await b.send('UPGRADE_PROMPT', PROMPT); await tick();
     assert.deepStrictEqual([b.store.entitlementSnapshot.owner, b.store.entitlementSnapshot.creditsBalance, b.store.entitlementSnapshot.tier], ['user_1', 8, 'plus']);
   },
+  async 'a page of our website asks for the plan again, so an upgrade paid there shows by itself'() {
+    const free = { tier: 'free', creditsBalance: 50, owner: 'user_1' };
+    const start = (store) => boot({ store, server: () => ({ status: 200, body: { tier: 'plus', creditsBalance: 500 } }) });
+    const asks = (b) => b.calls.filter((c) => c.url.endsWith('/api/entitlement')).length;
+    const b = start({ authSession: as('user_1'), entitlementSnapshot: free });
+    for (const url of ['https://chatgpt.com/', `${PROD}.evil.test/`, undefined]) { b.tabShows(1, url); await tick(); }
+    assert.deepStrictEqual([asks(b), b.store.entitlementSnapshot.tier], [0, 'free']);
+    b.tabShows(1, `${PROD}/dashboard/billing?status=succeeded`); await tick();
+    assert.deepStrictEqual([asks(b), b.store.entitlementSnapshot.tier, b.store.entitlementSnapshot.creditsBalance], [1, 'plus', 500]);
+    const out = start({}); out.tabShows(1, `${PROD}/`); await tick();
+    assert.deepStrictEqual([asks(out), out.store.entitlementSnapshot], [0, undefined]);
+  },
   async 'a basic rewrite makes no server call, signed in or out'() {
     for (const store of [session(jwt()), {}]) {
       const b = boot({ store, server: realServer() });

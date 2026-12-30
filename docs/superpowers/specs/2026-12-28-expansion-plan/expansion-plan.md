@@ -1,6 +1,8 @@
 # PromptPro expansion plan
 
-Draft 1, 28 December 2026. **Status: the order in section 1 is approved (28 December). Release 1 is being built. The build plan for release 2 is approved, and building starts after the credit reset on 30 December.** Release 2: [rules-and-check-reply.md](../../plans/2026-12-28-rules-and-check-reply.md). Written while you were asleep, so the choices in section 7 are mine until you change them.
+Draft 2, 30 December 2026. **Status: you changed the order on 30 December to 1, 2, 5, 3, 4, 6, 7, and asked for 5, 3 and 4 to be built in one go.** Release 1 is merged. Release 2 is built on its own branch and not merged. Build plans: [release 2](../../plans/2026-12-28-rules-and-check-reply.md), [releases 5, 3 and 4](../../plans/2026-12-30-continue-save-find.md). The choices in section 7 are mine until you change them.
+
+The releases keep their first numbers, because the prototype and the other documents use them. Only the order changed.
 
 Replaces the ChatGPT document "Stage 2 & Stage 3 PRD". Read with the [clickable prototype](prototype.html). Look and wording follow the [design guidelines](../2026-12-28-dashboard-redesign/design-guidelines.md) (also a draft) and the approved [side panel](../2026-12-27-side-panel-design.md).
 
@@ -12,10 +14,10 @@ Replaces the ChatGPT document "Stage 2 & Stage 3 PRD". Read with the [clickable 
 |---|---|---|---|
 | 1 | **Beta** (approved, being built) | Work from the side panel. Save text from a chat to a project | Upgrade only |
 | 2 | **Rules and Check reply** | Write a client's rules once, then test a reply against them. Copy notes between projects | No |
-| 3 | **Save from any website** | Right-click selected text on a page and keep it in a project | No |
-| | **Gate 1: do testers come back?** | | |
-| 4 | **Find notes** | Press once and see which notes fit this message, and why | No |
 | 5 | **Continue in another AI** | Take a task from ChatGPT to Claude with its notes and last result | No |
+| 3 | **Save from any website** | Right-click selected text on a page and keep it in a project | No |
+| 4 | **Find notes** | Press once and see which notes fit this message, and why | No |
+| | **Gate 1: do testers come back?** | | |
 | 6 | **Keep notes current** | Replace an old fact, and be reminded to check one | No |
 | | **Gate 2: do people pay?** | | |
 | 7 | **AI help** | Pick decisions out of a long text. Check tone, not only words | Yes, costs credits |
@@ -114,6 +116,16 @@ Already designed and planned: [side panel](../../plans/2026-12-27-side-panel.md)
 
 **Needs your yes:** one column, `kind`, that marks a project's Rules note. It counts as one of Free's 5 notes. Older extension versions show it as a normal note.
 
+### 30 December: the new order
+
+**Continue in another AI moved up** because it is the reason to choose us over ChatGPT Projects, and it needs nothing from the server. What changed with it:
+
+- Releases 5, 3 and 4 no longer wait for gate 1 or for a tester to ask. **Gate 1 now comes after them** and decides about release 6.
+- Added to release 5: the last reply can be edited before it goes, a new chat gets the text only when its message box stays empty, and Autocomplete never reads the text.
+- Added to release 3: text saved from a page of the four AI sites keeps its chat as the source. A page without a normal address is quoted as "a web page".
+- Added to release 4: the preview and the upgrade use one shared rule for what fits, so they can't disagree.
+- Left out of release 3: line breaks. Chrome gives selected text to the menu as one line. Keeping them needs one more permission (`scripting`), so that is your decision.
+
 ### Release 3. Save from any website
 
 **Why:** more sources was one of the two most common requests in AI Context Flow's 26 reviews (5 people).
@@ -128,7 +140,7 @@ Already designed and planned: [side panel](../../plans/2026-12-27-side-panel.md)
 
 **It has failed if** anything except the selected text, page name and address leaves the page.
 
-**Needs your yes:** the `contextMenus` permission, a change to the database rule that allows only the four AI sites as a source, and new privacy text. **Start only if** a tester or interviewee asks for it unprompted, as your roadmap says.
+**Needs your yes:** the `contextMenus` permission, a change to the database rule that allows only the four AI sites as a source, and new privacy text. You lifted the condition that a tester has to ask for it first (30 December).
 
 ### Gate 1. Do testers come back?
 
@@ -141,7 +153,7 @@ Ten testers who work for three or more clients and use two AI tools. Two weeks e
 | Saved something from a chat and used it later | 5 or more | 2 or fewer |
 | Notes from the wrong client in a chat | None | Any: fix before anything else |
 
-These numbers are my proposal. With ten people they are signs, not statistics, so talk to each of them. If testers have few notes, skip release 4: there is nothing to find. In between: five more testers.
+These numbers are my proposal. With ten people they are signs, not statistics, so talk to each of them. If they have few notes, Find notes stays hidden, because it needs 8 notes in a project. In between: five more testers.
 
 ### Release 4. Find notes
 
@@ -205,7 +217,7 @@ From your own list, still true: server-side plan limits, older extension version
 |---|---|
 | Side panel | Rules, Check, Find and Continue are pages or drawers from Context. No fifth tab |
 | `shared/` | Two small plain files: one finds notes, one reads and checks rules. Used by panel and chat page, tested without a browser |
-| Service worker | Still the only part that calls the server. Pending work keeps its account |
+| Service worker | Still the only part that calls the server. Pending work keeps its account. It also owns the right-click item |
 | Chat page | Two new answers through the panel's bridge: the last reply, and "is the message box empty" |
 | Database | `kind`, `check_on`, `replaced_by` on `snippets`; a wider rule for sources. All additive |
 | Server | `/api/extension/context` learns the new fields. Release 7 adds one address, using the present credit booking |
@@ -254,7 +266,8 @@ Say the number to overrule one.
 
 1. **Yes or no to the order** in section 1.
 2. **Interviews.** Only you can do them, and they can start before the beta is ready. Messages are in the discovery kit.
-3. Later, per release: database changes, the new Chrome permission, privacy text and the price of release 7.
+3. Before releases 5, 3 and 4 reach anyone: two database changes (`snippet_kind`, `snippet_web_source`), then the website, then the extension with its new `contextMenus` permission. And your approval of the privacy text.
+4. Later: the price of release 7.
 
 ## 9. Not checked
 
