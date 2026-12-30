@@ -11,6 +11,8 @@ const project = (n: number, name: string) => ({ action: "saveProject", id: id(n)
 const block = (n: number, title: string, projectId: string | null = null, content = "text") =>
   ({ action: "saveBlock", id: id(n), title, content, projectId }) as const;
 
+const rules = (n: number, projectId: string | null, content = "- short") => ({ ...block(n, "Rules", projectId, content), kind: "rules" }) as const;
+
 describe("context store", () => {
   let db: PGlite;
   let client: ReturnType<typeof pgliteClient>;
@@ -118,6 +120,8 @@ describe("context source", () => {
   const source = { site: "chatgpt", url: "https://chatgpt.com/c/1" } as const;
   const first = async () => (await readContext(client, "A")).blocks[0];
 
+  const rows = async (table: string) => (await db.query<Record<string, unknown>>(`select * from ${table} order by id`)).rows;
+
   before(async () => { db = await createContextDb(); client = pgliteClient(db); });
   beforeEach(() => db.exec("truncate projects, snippets"));
 
@@ -142,6 +146,51 @@ describe("context source", () => {
   it("returns source null for older blocks", async () => {
     await changeContext(client, "A", block(1, "Voice"));
     assert.equal((await first()).source, null);
+  });
+
+  it("stores a project's rules and returns their kind, null for other notes", async () => {
+    await changeContext(client, "A", project(1, "Acme Co"));
+    assert.deepEqual(await changeContext(client, "A", rules(2, id(1))), { ok: true });
+    await changeContext(client, "A", block(3, "Voice", id(1)));
+    assert.deepEqual((await readContext(client, "A")).blocks.map((b) => [b.title, b.kind]), [["Rules", "rules"], ["Voice", null]]);
+  });
+
+  it("writes the kind on create only: an edit neither loses nor gives it", async () => {
+    await changeContext(client, "A", project(1, "Acme Co"));
+    await changeContext(client, "A", rules(2, id(1)));
+    await changeContext(client, "A", block(2, "Rules", id(1), "- new"));
+    let [note] = (await readContext(client, "A")).blocks;
+    assert.deepEqual([note.kind, note.content], ["rules", "- new"]);
+    await changeContext(client, "A", { action: "deleteBlock", id: id(2) });
+    await changeContext(client, "A", block(3, "Voice", id(1)));
+    await changeContext(client, "A", { ...rules(3, id(1)), title: "Voice" });
+    [note] = (await readContext(client, "A")).blocks;
+    assert.equal(note.kind, null);
+  });
+
+  it("answers RULES_EXIST for a second rules note, and makes one row when the same one is sent twice", async () => {
+    await changeContext(client, "A", project(1, "Acme Co"));
+    for (let i = 0; i < 2; i++) assert.deepEqual(await changeContext(client, "A", rules(2, id(1))), { ok: true });
+    assert.deepEqual(await changeContext(client, "A", rules(3, id(1), "- second")), { ok: false, code: "RULES_EXIST" });
+    assert.deepEqual((await rows("snippets")).map((r) => [r.id, r.content]), [[id(2), "- short"]]);
+  });
+
+  it("does not change another account's rules", async () => {
+    await changeContext(client, "A", project(1, "Acme Co"));
+    await changeContext(client, "A", rules(2, id(1)));
+    const saved = await rows("snippets");
+    assert.deepEqual(await changeContext(client, "B", rules(2, id(1), "- theirs")), { ok: false, code: "ID_TAKEN" });
+    assert.deepEqual(await changeContext(client, "B", block(2, "Rules", null, "- theirs")), { ok: false, code: "ID_TAKEN" });
+    assert.deepEqual(await rows("snippets"), saved);
+  });
+
+  it("schema takes rules only with a project, and messages from older extensions", () => {
+    const passes = (value: object) => contextActionSchema.safeParse(value).success;
+    assert.equal(passes(rules(1, id(2))), true);
+    assert.equal(passes(rules(1, null)), false);
+    assert.equal(passes({ ...block(1, "x"), kind: null }), true);
+    assert.equal(passes({ ...block(1, "x", id(2)), kind: "other" }), false);
+    assert.equal(passes(block(1, "x")), true);
   });
 
   it("schema refuses a link to another site, and accepts url null", () => {

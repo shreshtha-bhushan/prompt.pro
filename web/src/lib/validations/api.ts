@@ -190,7 +190,8 @@ export const contextActionSchema = z.discriminatedUnion("action", [
     content: z.string().min(1, "content is required").max(MAX_SNIPPET_CONTENT_LENGTH, `content cannot exceed ${MAX_SNIPPET_CONTENT_LENGTH} characters`),
     projectId: z.uuid("projectId must be a UUID").nullable(),
     source: sourceSchema.nullable().optional(),
-  }),
+    kind: z.literal("rules").nullable().optional(),
+  }).refine((block) => !block.kind || block.projectId, "rules need a project"),
   z.object({ action: z.literal("deleteBlock"), id: z.uuid("id must be a UUID") }),
 ]);
 

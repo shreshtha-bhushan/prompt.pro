@@ -112,3 +112,63 @@ describe("snippet source migration", () => {
     await assert.rejects(save("perplexity", null), /snippets_source_site_known/);
   });
 });
+
+describe("kind migration", () => {
+  const OTHER = "22222222-2222-4222-8222-222222222222";
+  const THEIRS = "33333333-3333-4333-8333-333333333333";
+  let db: PGlite;
+
+  beforeEach(async () => {
+    db = await createContextDb();
+    await db.query("insert into projects (id, user_id, name) values ($1, 'A', 'Acme Co'), ($2, 'A', 'Other'), ($3, 'B', 'Theirs')", [PROJECT, OTHER, THEIRS]);
+  });
+
+  const add = (user: string, title: string, project: string | null, kind: string | null = "rules", type = "context") =>
+    asUser(db, user, (tx) =>
+      tx.query("insert into snippets (user_id, title, content, type, project_id, kind) values ($1, $2, 'c', $3, $4, $5)", [user, title, type, project, kind]));
+  const change = (sql: string, params: unknown[] = []) => asUser(db, "A", (tx) => tx.query(sql, params));
+  const all = async () => (await db.query<Record<string, unknown>>("select title, content, type, project_id, kind from snippets order by title")).rows;
+
+  it("allows one rules note in each project of each account", async () => {
+    await add("A", "one", PROJECT);
+    await assert.rejects(add("A", "two", PROJECT), /snippets_one_rules_note_idx/);
+    await add("A", "other", OTHER);
+    await add("B", "theirs", THEIRS);
+    await add("A", "a note", PROJECT, null);
+    await add("A", "another note", PROJECT, null);
+  });
+
+  it("refuses rules outside a project, on a saved prompt, and any other kind", async () => {
+    await assert.rejects(add("A", "general", null), /snippets_rules_in_project/);
+    await assert.rejects(add("A", "prompt", null, "rules", "snippet"), /snippets_rules_in_project/);
+    await assert.rejects(add("A", "odd", PROJECT, "other"), /snippets_kind_known/);
+  });
+
+  it("keeps the mark when the text or the title is edited", async () => {
+    await add("A", "Rules", PROJECT);
+    await change("update snippets set title = 'Our rules', content = 'new', project_id = $1", [PROJECT]);
+    assert.deepEqual(await all(), [{ title: "Our rules", content: "new", type: "context", project_id: PROJECT, kind: "rules" }]);
+  });
+
+  it("makes it a normal note when an older version moves it, and loses no text", async () => {
+    await add("A", "in the other", OTHER);
+    for (const [set, params] of [
+      ["project_id = $1", [OTHER]],
+      ["project_id = null", []],
+      ["type = 'snippet', project_id = null", []],
+    ] as [string, unknown[]][]) {
+      await add("A", "moved", PROJECT);
+      await change(`update snippets set ${set} where title = 'moved'`, params);
+      const [other, moved] = await all();
+      assert.deepEqual([other.kind, moved.kind, moved.content, moved.project_id], ["rules", null, "c", params[0] ?? null]);
+      await change("delete from snippets where title = 'moved'");
+    }
+  });
+
+  it("deletes a project's rules with the project", async () => {
+    await add("A", "gone", PROJECT);
+    await add("A", "stays", OTHER);
+    await change("delete from projects where id = $1", [PROJECT]);
+    assert.deepEqual((await all()).map((r) => r.title), ["stays"]);
+  });
+});

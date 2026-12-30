@@ -53,7 +53,7 @@ The spec does not mention these. They are the most likely to go wrong, and each 
 | `shared/context-rules.js` | Rules come first among a project's notes |
 | `content/last-reply.js` (new) | The last reply or the selected text, when asked |
 | `content/panel-bridge.js`, `content/save-selection.js` | One new message; the shared test of a selection |
-| `supabase/migrations/20261228120000_snippet_kind.sql` (new) | The `kind` column. Give it the date of the build |
+| `supabase/migrations/20261230061500_snippet_kind.sql` (new) | The `kind` column |
 | `web/src/lib/context-store.ts`, `web/src/lib/validations/api.ts` | Read and save `kind` |
 | `background/service-worker.js` | Keeps `kind` through save, refresh and late upload |
 | `panel/src/lib/rules.ts` (new) | The panel's typed door to the two shared files, and `useRules()` |
@@ -108,7 +108,7 @@ globalThis.PromptProRules = {
 
 `ok: null` means only a person can tell. `visibleBlocks` in `context-rules.js` now returns the block with `kind: 'rules'` first and keeps the order of the rest. `blocksInUse` follows.
 
-- [ ] **Step 1:** Write the tests. How a rule is read, with `how` in the last column:
+- [x] **Step 1:** Write the tests. How a rule is read, with `how` in the last column:
 
 | Rule | `how` |
 |---|---|
@@ -143,8 +143,8 @@ assert.equal(format(parse('a\n- b')), '- a\n- b');
 
   Also: every `spots` entry cuts out exactly the found words; a rule of 200 characters of `(((` and a reply of 100,000 characters finish in under 100 ms.
   In `test-context-rules.js`: with rules made last, `titles(blocksInUse(...))` starts with `Rules`; another project's rules are never in the list; General never shows a rules note.
-- [ ] **Step 2:** Run both scripts. Expected: FAIL.
-- [ ] **Step 3:** Build it. A rule is checkable only if the **whole** line fits one of these shapes, ignoring case. Anything left over means "You check this one":
+- [x] **Step 2:** Run both scripts. Expected: FAIL.
+- [x] **Step 3:** Build it. A rule is checkable only if the **whole** line fits one of these shapes, ignoring case. Anything left over means "You check this one":
 
 ```text
 QUOTE   [“"„«]([^“”"„«»]+)[”"“»]
@@ -158,8 +158,8 @@ bang    the same with exclamation mark(s) or point(s)
 ```
 
   Compare after turning ’ into ' (same length, so places stay right). A phrase counts only between characters that are not letters or digits, and a space in it fits any white space. Emojis: `new RegExp('\\p{RGI_Emoji}', 'gv')`. Exclamation marks: `/[!！]+(?=[\s"”’')\]]|$)/g`. A reply with Chinese, Japanese, Thai, Lao, Khmer or Burmese letters gives `null` for word counts.
-- [ ] **Step 4:** Run both, `test-context-picker.js` and `test-context-sync.js`. Expected: all pass.
-- [ ] **Step 5:** Commit `feat(context): read and check a project's rules`.
+- [x] **Step 4:** Run both, `test-context-picker.js` and `test-context-sync.js`. Expected: all pass.
+- [x] **Step 5:** Commit `feat(context): read and check a project's rules`.
 
 ### Task 3: The server knows a rules note
 
