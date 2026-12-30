@@ -2,7 +2,7 @@
 
 > **Status, 30 December 2026.** Releases 5, 3 and 4 are built and tested on stand-in pages, on the branch `feat/continue-save-find`.
 > The search found the right note for 24 of 30 invented messages on its first run: exactly the bar, and nothing was tuned afterwards.
-> Not done, each needs its own yes: the live migrations `20261230061500` and `20261230120000`, the website, the store, push and merge.
+> Not done, each needs its own yes: the live migrations `20261230130524` and `20261230130533`, the website, the store, push and merge.
 > Also open: a try by hand on the four real sites, and the privacy text.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -60,7 +60,7 @@
 
 ## Task 4. Web source in the database and the server
 
-**Files:** create `supabase/migrations/20261230120000_snippet_web_source.sql`; modify `web/src/lib/validations/api.ts`, `context-store.ts`, `library-notes.ts` and their tests, `context-db.ts`.
+**Files:** create `supabase/migrations/20261230130533_snippet_web_source.sql`; modify `web/src/lib/validations/api.ts`, `context-store.ts`, `library-notes.ts` and their tests, `context-db.ts`.
 
 - [x] A source is one of the four chats with its own address, or `web` with an `http(s)` address without user name, `?` or `#`, or no address. Existing rows stay valid.
 - [x] The Library says "From example.com, 30 Dec".
