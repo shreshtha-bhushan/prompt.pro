@@ -104,14 +104,6 @@ const tests = {
     assert.strictEqual(res.rewritten, 'better');
     assert.strictEqual(b.store.authSession.token, fresh);
   },
-  async 'a locked mode names the plan, not its internal code'() {
-    const ask = async (requiredTier) => {
-      const server = () => ({ status: 403, body: { requiredTier } });
-      return (await boot({ store: session(jwt()), server }).send('OPTIMIZE_GATED', { ...PROMPT, mode: requiredTier === 'max' ? 'max' : 'advanced' })).message;
-    };
-    assert.match(await ask('max'), /requires Ultra/);
-    assert.match(await ask('plus'), /requires Plus/);
-  },
   async 'a request for a token cannot wait for ever'() {
     const b = boot({ store: session(expired()), refresh: held, server: realServer(jwt()) });
     await b.send('REFRESH_ENTITLEMENT');
@@ -503,8 +495,7 @@ const tests = {
   async 'an answer that comes after the account changed writes no balance and no expired session'() {
     for (const [type, answer] of [
       ['UPGRADE_PROMPT', { status: 200, body: { success: true, rewritten: 'better', path: 'v4', creditsBalance: 3 } }], ['UPGRADE_PROMPT', { status: 401, body: {} }],
-      ['REFRESH_ENTITLEMENT', { status: 200, body: { tier: 'max', creditsBalance: 3 } }], ['REFRESH_ENTITLEMENT', { status: 401, body: {} }],
-      ['OPTIMIZE_GATED', { status: 200, body: { result: 'better', creditsBalance: 3 } }]
+      ['REFRESH_ENTITLEMENT', { status: 200, body: { tier: 'max', creditsBalance: 3 } }], ['REFRESH_ENTITLEMENT', { status: 401, body: {} }]
     ]) {
       let release; const gate = new Promise((r) => { release = r; });
       const theirs = { tier: 'plus', creditsBalance: 77, owner: 'user_2' };

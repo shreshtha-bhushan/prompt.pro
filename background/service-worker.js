@@ -7,11 +7,10 @@
  * - Multi-dimensional scoring (clarity, specificity, structure, intent)
  * 
  * ZERO network calls for local optimization. ZERO external dependencies.
- * PostHog analytics uses the lightweight HTTP transport in analytics.js.
+ * PostHog analytics uses the lightweight HTTP transport below.
  */
 
 // ── Analytics (MV3-safe lightweight PostHog HTTP transport) ─────────────────
-// Inline the analytics module functions to avoid importScripts() CSP issues.
 // Each service worker context initializes its own analytics instance.
 
 const _POSTHOG_KEY_SW = 'phc_q3ax276fidL5wqRAE3ub48D2b7iSdVLVNeDLcY3TgATR';
@@ -628,37 +627,6 @@ const IntelligenceMemory = {
     }
     
     await chrome.storage.local.set({ userProfile: profile });
-  },
-
-  /**
-   * V3: Get recommended tone/strategy from historical usage.
-   * Returns the most-used tone and strategy based on acceptedSuggestions counts.
-   * Used as the lowest-priority fallback in the style resolution chain.
-   */
-  async getRecommendation() {
-    const profile = await this.getProfile();
-    const suggestions = profile.acceptedSuggestions || {};
-
-    let bestTone = profile.preferences.dominantTone || null;
-    let bestStrategy = profile.preferences.dominantStrategy || null;
-
-    // Re-derive from raw counts in case dominantTone/Strategy fell out of sync
-    let maxToneCount = 0;
-    let maxStrategyCount = 0;
-    for (const [key, count] of Object.entries(suggestions)) {
-      if (key.startsWith('tone:')) {
-        const t = key.slice(5);
-        if (count > maxToneCount) { maxToneCount = count; bestTone = t; }
-      } else if (key.startsWith('strategy:')) {
-        const s = key.slice(9);
-        if (count > maxStrategyCount) { maxStrategyCount = count; bestStrategy = s; }
-      }
-    }
-
-    return {
-      recommendedTone: bestTone,
-      recommendedStrategy: bestStrategy || 'enhance'
-    };
   }
 };
 
@@ -1905,136 +1873,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  /**
-   * OPTIMIZE_GATED — Credit-metered optimization via /api/optimize.
-   * Only called for Plus/Ultra modes (quick, advanced, max).
-   * Free-tier "Basic" enhancement still uses the local engine (UPGRADE_PROMPT).
-   *
-   * On success: returns { rewritten, creditsBalance } and updates the cache.
-   * On 402 (out of credits): returns { error: 'INSUFFICIENT_CREDITS', ... }
-   * On 403 (mode locked): returns { error: 'MODE_NOT_AVAILABLE', ... }
-   */
-  if (message.type === 'OPTIMIZE_GATED') {
-    const { text, mode } = message.payload || {};
-
-    if (!text || !mode || typeof text !== 'string' || text.trim().length === 0) {
-      sendResponse({ error: 'INVALID_REQUEST' });
-      return true;
-    }
-
-    if (text.length > 10000) {
-      sendResponse({ error: 'TOO_LONG', message: 'Prompt too long (max 10,000 characters)' });
-      return true;
-    }
-
-    chrome.storage.local.get(['authSession'], async (result) => {
-      const session = result.authSession || {};
-      const API_BASE = PROD_API_BASE;
-
-      let token = await resolveFreshToken(session, API_BASE);
-      if (!token) {
-        token = await getCookieToken(API_BASE);
-      }
-
-      if (!token) {
-        console.warn('[PromptPro] No auth token found for optimize, falling back to local synthesis');
-        sendResponse({
-          success: true,
-          rewritten: fallbackLocal(text, 'enhance', null, false),
-          isLocalFallback: true,
-          notice: 'Please sign in via PromptPro dashboard. Upgraded with local engine.'
-        });
-        return;
-      }
-
-      const executeOptimize = async (activeToken) => {
-        return fetch(`${API_BASE}/api/optimize`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${activeToken}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ prompt: text, mode })
-        });
-      };
-
-      try {
-        let response = await executeOptimize(token);
-
-        // Transparent 401 retry: JWT might have expired during session
-        if (response.status === 401) {
-          console.warn('[PromptPro] OPTIMIZE_PROMPT 401, checking for fresh session cookie...');
-          const freshToken = await getNewToken(session, API_BASE, token);
-          if (freshToken) {
-            token = freshToken;
-            response = await executeOptimize(token);
-          }
-        }
-
-        const payload = await response.json();
-
-        if (response.status === 402) {
-          swTrack('optimization_failed', { mode, error_type: 'INSUFFICIENT_CREDITS' });
-          sendResponse({
-            error: 'INSUFFICIENT_CREDITS',
-            balance: payload.balance,
-            required: payload.required,
-            message: `You're out of credits (${payload.balance || 0} left, ${payload.required} needed).`
-          });
-          return;
-        }
-
-        if (response.status === 403) {
-          swTrack('optimization_failed', { mode, error_type: 'MODE_NOT_AVAILABLE', required_tier: payload.requiredTier });
-          sendResponse({
-            error: 'MODE_NOT_AVAILABLE',
-            requiredTier: payload.requiredTier,
-            message: `This mode requires ${payload.requiredTier === 'max' ? 'Ultra' : 'Plus'} — upgrade to unlock it.`
-          });
-          return;
-        }
-
-        if (!response.ok) {
-          if (response.status === 401) {
-            swTrack('optimization_fallback_local', { mode, error_type: 'SESSION_EXPIRED' });
-            sendResponse({
-              success: true,
-              rewritten: fallbackLocal(text, 'enhance', null, false),
-              isLocalFallback: true,
-              notice: 'Your session expired. Upgraded using local engine — open dashboard to re-sync credits.'
-            });
-            return;
-          }
-          swTrack('optimization_failed', { mode, error_type: 'OPTIMIZE_FAILED', status: response.status });
-          sendResponse({
-            error: 'OPTIMIZE_FAILED',
-            message: payload.detail || payload.error || `Server error ${response.status}`
-          });
-          return;
-        }
-
-        // Update cached credit balance from the response (no second fetch needed)
-        saveEntitlement(session.user?.id, (now) => ({ ...now, creditsBalance: payload.creditsBalance, checkedAt: new Date().toISOString() }));
-
-        swTrack('optimization_run', { mode, source: 'extension', credits_balance: payload.creditsBalance });
-
-        sendResponse({
-          success: true,
-          rewritten: payload.result,
-          creditsBalance: payload.creditsBalance
-        });
-      } catch (err) {
-        swTrack('optimization_failed', { mode, error_type: 'NETWORK_ERROR', error_message: err.message });
-        sendResponse({ error: 'NETWORK_ERROR', message: err.message });
-      }
-    });
-    return true; // async
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // Existing handlers below — unchanged
-  // ─────────────────────────────────────────────────────────────
-
   if (message.type === 'UPGRADE_PROMPT') {
     const {
       text,
@@ -2210,11 +2048,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  // V3: GET_RECOMMENDATION - Return learned style preferences
-  if (message.type === 'GET_RECOMMENDATION') {
-    IntelligenceMemory.getRecommendation().then(sendResponse);
-    return true;
-  }
   if (message.type === 'TRACK_EVENT') {
     const { eventName, properties } = message.payload || {};
     if (eventName && typeof swTrack === 'function') {

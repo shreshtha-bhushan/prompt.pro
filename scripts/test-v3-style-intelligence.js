@@ -93,15 +93,6 @@ function makeMemory() {
     async registerAction(actionType, value) {
       if (actionType==='tone_accept')     { profile.preferences.dominantTone=value;     profile.acceptedSuggestions[`tone:${value}`]=(profile.acceptedSuggestions[`tone:${value}`]||0)+1; }
       else if (actionType==='strategy_accept') { profile.preferences.dominantStrategy=value; profile.acceptedSuggestions[`strategy:${value}`]=(profile.acceptedSuggestions[`strategy:${value}`]||0)+1; }
-    },
-    async getRecommendation() {
-      const sug = profile.acceptedSuggestions||{}; let bestTone=profile.preferences.dominantTone, bestStrategy=profile.preferences.dominantStrategy;
-      let mt=0,ms=0;
-      for (const [k,c] of Object.entries(sug)) {
-        if (k.startsWith('tone:')     && c>mt) { mt=c; bestTone=k.slice(5); }
-        if (k.startsWith('strategy:') && c>ms) { ms=c; bestStrategy=k.slice(9); }
-      }
-      return { recommendedTone:bestTone, recommendedStrategy:bestStrategy||'enhance' };
     }
   };
 }
@@ -181,26 +172,6 @@ test('strategy_accept stores dominantStrategy', async () => {
   const p = await m2.getProfile();
   assertEqual(p.preferences.dominantStrategy,'elaborate','dominantStrategy');
   assertEqual(p.acceptedSuggestions['strategy:elaborate'],1,'count');
-});
-const m3 = makeMemory();
-test('getRecommendation returns most-used tone', async () => {
-  await m3.registerAction('tone_accept','professional');
-  await m3.registerAction('tone_accept','academic');
-  await m3.registerAction('tone_accept','academic');
-  const rec = await m3.getRecommendation();
-  assertEqual(rec.recommendedTone,'academic','Most used should win');
-});
-const m4 = makeMemory();
-test('getRecommendation returns most-used strategy', async () => {
-  await m4.registerAction('strategy_accept','enhance');
-  await m4.registerAction('strategy_accept','concise');
-  await m4.registerAction('strategy_accept','concise');
-  const rec = await m4.getRecommendation();
-  assertEqual(rec.recommendedStrategy,'concise','Most used strategy');
-});
-test('getRecommendation returns enhance when no history', async () => {
-  const rec = await makeMemory().getRecommendation();
-  assertEqual(rec.recommendedStrategy,'enhance','Default strategy');
 });
 
 console.log('\n--- 4. Auto-Detection Override Protection ---');
