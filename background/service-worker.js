@@ -1120,6 +1120,15 @@ function safeApiBase(value) {
   return isAllowedApiBase(value) ? new URL(value).origin : PROD_API_BASE;
 }
 
+/**
+ * Each open dashboard sends its account every 2 seconds. With a local one open beside the live one, the extension would
+ * go back and forth between two accounts, so it stays with the website it is signed in on until it is signed out.
+ * The live website may take over once the session has ended: a local one may not be running any more.
+ */
+function isOtherWebsite(session, origin) {
+  return !!session?.token && isAllowedApiBase(origin) && safeApiBase(origin) !== safeApiBase(session.apiBase);
+}
+
 async function getCookieToken(apiBase = PROD_API_BASE) {
   if (typeof chrome === 'undefined' || !chrome.cookies) return null;
   let targetHostname = '';
@@ -2354,13 +2363,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const { token, user } = message.payload || {};
     const apiBase = safeApiBase(sender.origin || sender.url);
     if (token && user) {
-      chrome.storage.local.get(['authSession', 'ignoreSyncUntil'], (result) => {
+      chrome.storage.local.get(['authSession', 'authExpired', 'ignoreSyncUntil'], (result) => {
         if (result.ignoreSyncUntil && Date.now() < result.ignoreSyncUntil) {
           sendResponse({ success: false });
           return;
         }
 
         const oldSession = result.authSession;
+        if (isOtherWebsite(oldSession, apiBase) && !(result.authExpired && apiBase === PROD_API_BASE)) {
+          sendResponse({ success: false });
+          return;
+        }
         if (oldSession && oldSession.token === token && (!apiBase || oldSession.apiBase === apiBase)) {
           // Token and apiBase are the same, do nothing to prevent infinite onChanged loops
           ensureRefreshToken(token, apiBase);
@@ -2396,9 +2409,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'CLEAR_AUTH_SESSION') {
-    chrome.storage.local.remove(['authSession', 'authExpired'], () => {
-      console.log('[PromptPro] Extension auth session cleared by dashboard logout');
-      sendResponse({ success: true });
+    chrome.storage.local.get(['authSession'], ({ authSession }) => {
+      if (isOtherWebsite(authSession, sender.origin || sender.url || '')) {
+        sendResponse({ success: false });
+        return;
+      }
+      chrome.storage.local.remove(['authSession', 'authExpired'], () => {
+        console.log('[PromptPro] Extension auth session cleared by dashboard logout');
+        sendResponse({ success: true });
+      });
     });
     return true;
   }
