@@ -5,7 +5,7 @@
 --ok:#30d158;--warn:#ff9f0a;--warn-text:#ffc266;--bad:#ff6961;
 --line:#ffffff14;--hover:#ffffff0d;--lit:#ffffff24;--dim:#ffffff0d;
 /* for shades of them: rgb(var(--light)/.2) */
---light:255 255 255;--dark:0 0 0;--canvas-rgb:8 8 8;
+--light:255 255 255;--dark:0 0 0;--canvas-rgb:8 8 8;--surface-rgb:28 28 30;
 --white:#fff;--black:#000;--on-light:#111;--on-tag:#0a0a0c;--row-hover:#262628;--card-hover:#222225;
 --glass-nav:#121216b8;--glass-sheet:#232326f2;--glass-toast:#3a3a3cf2;--glass-menu:#2c2c2ef0;--solid:#232326;
 /* one part each: the switch that is off, the filled slider, its knob, and the two sides of a row */

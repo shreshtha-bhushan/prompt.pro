@@ -2,13 +2,13 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { vertexShaderSource as ours } from '../star-vertex';
+import { vertexShaderSource as ours } from '../logo-shader-vertex';
 
 const UI = join(process.cwd(), 'src/ui');
 const text = (...at: string[]) => readFileSync(join(...at), 'utf8');
 const files = [...readdirSync(UI), ...readdirSync(join(UI, 'lib')).map((f) => `lib/${f}`)].filter((f) => /\.tsx?$/.test(f));
 
-const strange = (source: string) => [...source.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1]).filter((to) => !/^(\.\.?\/|react(-dom)?(\/|$)|@paper-design\/shaders$)/.test(to) || to.includes('../../'));
+const strange = (source: string) => [...source.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1]).filter((to) => !/^(\.\.?\/|react(-dom)?(\/|$)|@paper-design\/shaders(-react)?$)/.test(to) || to.includes('../../'));
 it('files here import only each other, React and the shader', () => {
   expect(files.length).toBeGreaterThan(30);
   expect(files.flatMap((f) => strange(text(UI, f)).map((to) => `${f}: ${to}`))).toEqual([]);
@@ -16,11 +16,11 @@ it('files here import only each other, React and the shader', () => {
   expect(strange("import { x } from '@/lib/plans'; import Link from 'next/link'; import('../../lib/plans')")).toEqual(['@/lib/plans', 'next/link', '../../lib/plans']);
 });
 
-it.each(['star.png', 'star-home.webp', 'star-tall.webp', 'grain.png'])('%s is the same picture as in the panel', (name) => {
+it.each(['star-open.png', 'star.png', 'star-home.webp', 'star-tall.webp', 'grain.png'])('%s is the same picture as in the panel', (name) => {
   expect(readFileSync(join(process.cwd(), 'public', name)).equals(readFileSync(join(process.cwd(), '../panel/public', name)))).toBe(true);
 });
 
-it("the star's vertex shader is the package's own, to the letter", async () => {
+it("the logo's vertex shader is the package's own, to the letter", async () => {
   const at = join(process.cwd(), 'node_modules/@paper-design/shaders/dist/vertex-shader.js');
   const { vertexShaderSource } = await import(/* @vite-ignore */ `file:///${at.replaceAll('\\', '/')}`);
   expect(ours).toBe(vertexShaderSource);

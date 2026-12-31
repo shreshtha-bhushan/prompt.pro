@@ -12,10 +12,10 @@ it('every part can be drawn where there is no page', async () => {
   const parts = {
     Activity: (await import('../Activity')).Activity, Collapse: (await import('../Collapse')).Collapse, CopyButton: (await import('../CopyButton')).CopyButton, Find: (await import('../Find')).Find,
     ModeSlider: (await import('../ModeSlider')).ModeSlider, NavBar: (await import('../NavBar')).NavBar, Pick: (await import('../Pick')).Pick, PullToSync: (await import('../PullToSync')).PullToSync,
-    Reveal: (await import('../Reveal')).Reveal, Row: (await import('../Row')).Row, Segments: (await import('../Segments')).Segments, Star: (await import('../Star')).Star, StateButton: (await import('../StateButton')).StateButton,
+    Reveal: (await import('../Reveal')).Reveal, Row: (await import('../Row')).Row, Segments: (await import('../Segments')).Segments, LogoShader: (await import('../logo-shader')).LogoShader, StateButton: (await import('../StateButton')).StateButton,
     Status: (await import('../Status')).Status, Swap: (await import('../Swap')).Swap, SwipeRow: (await import('../SwipeRow')).SwipeRow, SwitchRow: (await import('../Switch')).SwitchRow, Ticker: (await import('../Ticker')).Ticker
   };
-  await import('../fly'); await import('../shader');
+  await import('../fly'); await import('../logo-shader-live');
   const nothing = () => {};
   const saved = async () => null;
   const { Form, Field } = await import('../Form');
@@ -36,7 +36,7 @@ it('every part can be drawn where there is no page', async () => {
       <parts.Reveal text="hello there" />
       <parts.Row title="Row" />
       <parts.Segments label="View" options={[{ value: 'a', label: 'A' }]} value="a" onChange={nothing} />
-      <parts.Star place="home" />
+      <parts.LogoShader look="home" />
       <parts.StateButton state="">Save</parts.StateButton>
       <parts.Status state="ok" />
       <parts.Swap text="now" />

@@ -16,7 +16,20 @@
   const END = '\\s*[.!]?$';
   const NEVER = /^(?:(?:never|don't|do not)\s+(?:say|use|mention|write|include)|no|avoid)\s+(?:the\s+)?(?:(?:words?|phrases?)\s+)?(?=[“"„«])/i;
   const ALWAYS = /^(?:(?:(?:always|must)\s+)?(?:mention|include)|(?:always|must)\s+(say|use|write))\s+(?:the\s+)?(?:(?:words?|phrases?)\s+)?(?=[“"„«])/i;
-  const WORDS = new RegExp(`^(no more than|at most|maximum|max|up to|under|fewer than|less than|below)\\s+(\\d{1,5})\\s+words(?:\\s+(?:per|an?|in each)\\s+(sentence|paragraph|reply))?${END}`, 'i');
+  // “No more than 60 words”, “Must not be over 60 words”, “Keep it under 60 words” and “60 words max”
+  const REPLY = '(?:repl(?:y|ies)|answers?|responses?)';
+  const COUNT = '(?<n>\\d{1,5})\\s+words';
+  const PER = '(?:\\s+(?:per|an?|in each)\\s+(?<per>sentence|paragraph|reply))?';
+  const ITS = `(?:(?:(?:the|your|each|every|all)\\s+)?${REPLY}\\s+)?`;
+  const WORDS = [
+    `^${ITS}(?:(?:must|should)\\s+be\\s+|keep\\s+(?:it|(?:(?:the|your)\\s+)?${REPLY})\\s+|(?:use|write)\\s+)?(?:no more than|no longer than|at most|maximum|max|up to|(?<below>under|fewer than|less than|below))\\s+${COUNT}${PER}${END}`,
+    `^${ITS}(?:(?:must|should|can|do)\\s+not|(?:mustn|shouldn|can|don)'t|cannot|never|not)\\s+(?:exceed|(?:(?:be|write|use|have)\\s+)?(?:over|above|more than|longer than))\\s+${COUNT}${PER}${END}`,
+    `^${COUNT}\\s+(?:max|maximum|at most|or less|or fewer)${END}`
+  ].map((shape) => new RegExp(shape, 'i'));
+  // One word without quotes, where it can only be the word itself: “Never say cheap”, but not “Never use jargon”
+  const BARE = /^(?:(?:never|don't|do not)\s+(?:say|use|mention|write|include)|avoid)\s+(?<the>the\s+words?\s+)?(?<word>\p{L}[\p{L}\p{M}\p{N}'-]*)\s*[.!]?$/iu;
+  const SAY = /^(?:never|don't|do not)\s+say\s/i;
+  const VAGUE = /^(?:any|some|every|no)(?:thing|one|body)$|^(?:this|that|these|those|them|they|such|much|more|less|too|what|when|where|which|names?|words?)$/i;
   const NONE_OF = "^(?:no|never use|avoid|don't use|do not use)\\s+(?:any\\s+)?";
   const EMOJI = new RegExp(`${NONE_OF}emojis?${END}`, 'i');
   const BANG = new RegExp(`${NONE_OF}exclamation (?:marks?|points?)${END}`, 'i');
@@ -58,11 +71,10 @@
     const text = plain(rule).normalize('NFC').trim();
     if (EMOJI.test(text)) return { kind: 'emoji' };
     if (BANG.test(text)) return { kind: 'bang' };
-    const count = WORDS.exec(text);
-    if (count) {
-      const below = /under|fewer|less|below/i.test(count[1]);
-      return { kind: 'words', most: Number(count[2]) - (below ? 1 : 0), per: (count[3] || 'reply').toLowerCase() };
-    }
+    const count = WORDS.map((shape) => shape.exec(text)).find(Boolean)?.groups;
+    if (count) return { kind: 'words', most: Number(count.n) - (count.below ? 1 : 0), per: (count.per || 'reply').toLowerCase() };
+    const bare = BARE.exec(text)?.groups;
+    if (bare?.the || (bare && SAY.test(text) && bare.word.length > 3 && !VAGUE.test(bare.word))) return { kind: 'never', words: [bare.word], any: false, maybe: false };
     for (const [kind, start] of [['never', NEVER], ['always', ALWAYS]]) {
       const begin = start.exec(text);
       const list = begin && quotes(text.slice(begin[0].length));

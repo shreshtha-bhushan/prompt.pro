@@ -27,7 +27,7 @@ describe("days are the user's own", () => {
       assert.equal(sum(s.series.map((b) => b.credits)), s.credits, range);
       const all = buckets(range, now);
       for (const [i, b] of all.entries()) { assert.ok(b.from < b.to); if (i) assert.equal(b.from, all[i - 1].to); assert.equal(new Date(b.from).getHours(), 0); }
-      if (s.previous) assert.equal(sum(s.previous.series), s.previous.upgrades, range);
+      if (s.previous) { assert.equal(sum(s.previous.series), s.previous.upgrades, range); assert.equal(sum(s.previous.creditSeries), s.previous.credits, range); }
     }
   });
   it("by day, day, week and month", () => {
@@ -56,6 +56,15 @@ describe("credits", () => {
     const s = summary(facts, charges, "7d", now);
     assert.deepEqual([s.credits, s.estimated, s.modes], [5, false, { quick: 0, advanced: 1, max: 0 }]);
     assert.equal(s.previous?.credits, 10);
+  });
+  it("in Los Angeles in the evening the ledger is a day ahead: that is today", () => {
+    const tz = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles";
+    try {
+      const evening = Date.parse("2026-12-31T02:00:00Z"); // the 30th, 18:00 there
+      const s = summary([{ at: evening - 60_000, site: "claude", strategy: "elaborate" }], [{ day: "2026-12-31", mode: "advanced", credits: 5, runs: 1 }], "7d", evening);
+      assert.deepEqual([s.upgrades, s.credits, s.modes?.advanced, s.series.at(-1)?.credits], [1, 5, 1, 5]);
+    } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
   });
   it("without charges they are, and the modes are unknown", () => {
     const s = summary(facts, null, "7d", now);

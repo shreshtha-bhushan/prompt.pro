@@ -16,7 +16,8 @@ interface RuleCheck {
 export const { parse: parseRules, format: formatRules, how: howChecked, check: checkRule } = (globalThis as unknown as { PromptProRules: RuleCheck }).PromptProRules;
 
 export const LONGEST_RULE = 200;
-export interface Rule { text: string; how: string; at: number }
+/** `on`: whether this device uses it, while the switch of all rules is on */
+export interface Rule { text: string; how: string; at: number; on: boolean }
 export type Saved = { ok: true } | Refusal;
 type State = Answer<{ state: { accountId: string | null; blocks: Block[] } }>;
 
@@ -31,13 +32,14 @@ export function useRules() {
   const projectId = project?.id ?? null;
   const note = projectId ? rulesOf(blocks, projectId) : null;
   const content = note?.content ?? '';
-  const rules = useMemo<Rule[]>(() => parseRules(content).map((text, at) => ({ text, how: howChecked(text), at })), [content]);
+  const off = note?.off;
+  const rules = useMemo<Rule[]>(() => parseRules(content).map((text, at) => ({ text, how: howChecked(text), at, on: !off?.includes(text) })), [content, off]);
   const [on, setOn] = useSoon(!!note?.active, note?.id);
   // One id for every try, so that a second one can't make a second note
   const newId = useRef(crypto.randomUUID());
 
   /** Changes the rules as they are now, not as they were on the screen. Null from `edit` means there is nothing to change. */
-  async function save(edit: (list: string[]) => string[] | null, active = true): Promise<Saved> {
+  async function save(edit: (list: string[]) => string[] | null, active = true, switched?: (off: string[]) => string[]): Promise<Saved> {
     const now = await ask<State>('GET_CONTEXT', { refresh: 'now' }); // another device may have changed them
     if (!now.ok) return now;
     if (now.state.accountId !== accountId) return { ok: false, code: 'ACCOUNT_CHANGED', message: "You've switched accounts. Open the rules again." };
@@ -47,8 +49,9 @@ export function useRules() {
     const next = formatRules(list);
     if (!next) return old ? ask<Answer>('CONTEXT_DELETE_BLOCK', { id: old.id }) : { ok: true };
     if (next.length > LIMITS.each && next.length > (old?.content.length ?? 0)) return { ok: false, code: 'TOO_LONG', message: "That's more rules than an upgrade can read. Shorten or delete one." };
+    const without = switched?.(old?.off ?? []) ?? [];
     return ask<Answer>('CONTEXT_SAVE_BLOCK', {
-      id: old?.id ?? newId.current, title: old?.title ?? 'Rules', content: next, projectId, ...(old ? {} : { kind: 'rules', active }), forAccount: accountId
+      id: old?.id ?? newId.current, title: old?.title ?? 'Rules', content: next, projectId, ...(old ? {} : { kind: 'rules', active }), ...(switched && (without.length || old?.off?.length) && { off: without }), forAccount: accountId
     });
   }
   /** One line, without the dash a list starts with */
@@ -59,15 +62,16 @@ export function useRules() {
     note, rules, on,
     add: async (text: string): Promise<Saved> => {
       const rule = clean(text);
-      return rule ? save((list) => [...list, rule]) : NO_WORDS;
+      return rule ? save((list) => [...list, rule], true, (off) => off.filter((words) => words !== rule)) : NO_WORDS; // a new one is on
     },
     change: async (was: Rule, text: string): Promise<Saved> => {
       const rule = clean(text);
-      return rule ? save((list) => { const at = find(list, was); return at < 0 ? [...list, rule] : list.with(at, rule); }) : NO_WORDS;
+      return rule ? save((list) => { const at = find(list, was); return at < 0 ? [...list, rule] : list.with(at, rule); }, true, (off) => [...off.filter((words) => words !== was.text && words !== rule), ...(was.on ? [] : [rule])]) : NO_WORDS;
     },
     remove: (was: Rule): Promise<Saved> => save((list) => { const at = find(list, was); return at < 0 ? null : list.toSpliced(at, 1); }),
     /** Puts a deleted rule back at its place among the rules there are now */
-    restore: ({ text, at }: Rule): Promise<Saved> => save((list) => list.toSpliced(at, 0, text), on),
+    restore: ({ text, at, on: was }: Rule): Promise<Saved> => save((list) => list.toSpliced(at, 0, text), on, (off) => [...off.filter((words) => words !== text), ...(was ? [] : [text])]),
+    setRule: (rule: string, on: boolean) => { if (note) void ask('CONTEXT_SET_RULE', { id: note.id, rule, on }); },
     setOn: (active: boolean) => {
       if (!note) return;
       setOn(active);

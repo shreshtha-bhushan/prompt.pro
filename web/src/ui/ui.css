@@ -14,13 +14,13 @@
 .app{position:absolute;inset:0}
 
 .plan{background:var(--white);color:var(--on-tag);font:700 10px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.06em;padding:3px 7px;border-radius:4px}
-.heat{position:absolute;inset:0;z-index:-1;pointer-events:none}
-.heat>div{position:absolute;inset:0;background:url(/star-tall.webp) 50% 50%/100% auto no-repeat}
-.heat.home>div{inset:50% 0 auto auto;width:400px;height:204px;transform:translateY(-50%);mask-image:linear-gradient(to right,transparent 13%,var(--black) 52%);background:url(/star-home.webp) 0 0/400px 204px no-repeat}
-:is(.heat,.heat.home)>.live{inset:0;width:auto;height:auto;transform:none;mask-image:none;background:none}
+.logo-shader{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.logo-shader>div{position:absolute;inset:0}
+.logo-shader:is(.welcome,.upgrade)>:first-child{background:url(/star-tall.webp) 50% 50%/100% auto no-repeat}
+.logo-shader.home>:first-child{inset:50% 0 auto auto;width:400px;height:204px;transform:translateY(-50%);mask-image:linear-gradient(to right,transparent 13%,var(--black) 52%);background:url(/star-home.webp) 0 0/400px 204px no-repeat}
 /* always as high as the full header, so that the star keeps its size and its picture's edge stays outside */
-.heat.home>.live{inset:50% 0 auto;height:204px;transform:translateY(-50%)}
-.heat::after{content:"";position:absolute;inset:0;background:linear-gradient(to right,var(--canvas) 0,rgb(var(--canvas-rgb)/.949) 30%,rgb(var(--canvas-rgb)/.702) 58%,rgb(var(--canvas-rgb)/0)),linear-gradient(to bottom,rgb(var(--canvas-rgb)/.6) 0,rgb(var(--canvas-rgb)/.051) 34%,rgb(var(--canvas-rgb)/.251) 68%,var(--canvas))}
+.logo-shader.home>.live{inset:50% 0 auto;height:204px;transform:translateY(-50%)}
+.logo-shader:is(.home,.welcome,.upgrade)::after{content:"";position:absolute;inset:0;background:linear-gradient(to right,var(--canvas) 0,rgb(var(--canvas-rgb)/.949) 30%,rgb(var(--canvas-rgb)/.702) 58%,rgb(var(--canvas-rgb)/0)),linear-gradient(to bottom,rgb(var(--canvas-rgb)/.6) 0,rgb(var(--canvas-rgb)/.051) 34%,rgb(var(--canvas-rgb)/.251) 68%,var(--canvas))}
 .soft{color:var(--soft)}
 
 /* type and groups */
@@ -118,11 +118,13 @@
 .none .ways{display:grid;gap:8px;width:fit-content;min-width:200px;margin:auto}
 .none .ways button{width:100%}
 
+/* two answers side by side */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
 .cta small{font-size:13px;font-weight:500;opacity:.62}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .chips button{min-height:36px;padding:0 14px;border-radius:18px;background:var(--surface);font-weight:500;transition:background .15s,color .15s,transform .14s var(--out)}
 .chips button:active{transform:scale(.97)}
-.chips [aria-pressed=true]{background:var(--picked);color:var(--on-light)}
+.chips :is([aria-pressed=true],[aria-checked=true]){background:var(--picked);color:var(--on-light)}
 .blank{font-style:normal;padding:1px 7px;border-radius:7px;background:rgb(var(--light)/.122);color:var(--ink)}
 .paper:focus{outline:0;box-shadow:inset 0 0 0 2px var(--ink)}
 
@@ -199,9 +201,9 @@
 .pick [aria-checked=true] .tick{opacity:1;scale:1}
 .fld textarea{height:112px;resize:none}
 .found{margin-top:12px}
-.found mark{background:#ffffff24;color:var(--ink);border-radius:4px;padding:0 2px}
-.found .box{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #ffffff59;color:transparent;transition:background .15s,color .15s}
-.found [aria-checked=true] .box{background:var(--ink);color:#111;box-shadow:none}
+.found mark{background:var(--lit);color:var(--ink);border-radius:4px;padding:0 2px}
+.found .box{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgb(var(--light)/.35);color:transparent;transition:background .15s,color .15s}
+.found [aria-checked=true] .box{background:var(--ink);color:var(--on-light);box-shadow:none}
 .fld:focus-within{box-shadow:inset 0 0 0 2px var(--ink);border-radius:18px}
 .toast{position:absolute;z-index:9;left:50%;bottom:84px;display:flex;align-items:center;gap:10px;max-width:calc(100% - 32px);min-height:44px;padding:0 18px;border-radius:22px;background:var(--glass-toast);backdrop-filter:blur(20px);box-shadow:0 12px 32px rgb(var(--dark)/.667),inset 0 1px 0 var(--lit);font-weight:500;white-space:nowrap;transform:translate(-50%,0);transition:transform .32s var(--out),opacity .2s}
 .toast.gone{opacity:0;visibility:hidden;transform:translate(-50%,12px)}
@@ -346,10 +348,20 @@
 .fits li small{font-size:13px;color:var(--soft)}
 
 /* activity */
+/* how a list is sorted and filtered, on the dashboard */
+.fls{display:flex;flex-wrap:wrap;gap:5px;padding:2px 2px 8px}
+.fl{display:flex;align-items:center;height:34px;border-radius:17px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--dim);transition:background .15s}
+.fl button{display:flex;align-items:center;gap:3px;height:100%;padding:0 10px;border-radius:17px;font-size:14px;font-weight:550;color:var(--soft);white-space:nowrap;transition:color .15s}
+.fl button svg{stroke-width:2.2}
+.fl.on{background:var(--picked)}
+.fl.on button{padding-right:4px;color:var(--on-light)}
+.fl .off{width:30px;padding:0 8px 0 4px}
+@media(hover:hover){.fl:not(.on):hover{background:var(--hover)}.fl:not(.on):hover button{color:var(--ink)}}
+
 .cal{padding:14px}
 .cal .hd{display:flex;align-items:baseline;gap:6px;margin-bottom:10px;color:var(--soft)}
 .cal .hd b{font-size:20px;line-height:26px;font-weight:650;letter-spacing:-.02em;color:var(--ink)}
-.cal .mo,.cal .gd{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:4px}
+.cal .mo,.cal .gd{display:grid;grid-template-columns:repeat(var(--weeks,13),minmax(0,1fr));gap:4px}
 .cal .mo{height:18px;font-size:12px;line-height:16px;color:var(--soft)}
 .cal .mo span{white-space:nowrap;overflow:visible}
 .cal .gd{grid-template-rows:repeat(7,auto);grid-auto-flow:column}

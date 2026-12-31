@@ -35,7 +35,7 @@ const PROBLEMS: Record<string, [title: string, text: string]> = {
 
 /** Reads the reply when the button is pressed, and never before. It stays in this panel. */
 export function CheckButton() {
-  const { rules } = useRules();
+  const rules = useRules().rules.filter((rule) => rule.on);
   const { project, analytics } = useStore();
   const chat = useChat();
   const page = usePage();
@@ -67,7 +67,7 @@ export function CheckButton() {
     sheet.open(titleOf(results), <While><Results results={results} reply={reply} place={{ tabId, url: reply.url, site }} /></While>);
   });
 
-  const why = !chat.site ? 'Open a chat to check' : chat.state === 'reload' ? `${SITES[chat.site]} needs a reload` : '';
+  const why = !rules.length ? 'Turn on a rule to check' : !chat.site ? 'Open a chat to check' : chat.state === 'reload' ? `${SITES[chat.site]} needs a reload` : '';
   return <button type="button" className="cta" disabled={!!why || chat.state !== 'ready'} onClick={check}>{why || 'Check the last reply'}</button>;
 }
 

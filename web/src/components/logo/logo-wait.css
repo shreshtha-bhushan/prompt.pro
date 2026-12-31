@@ -1,0 +1,10 @@
+/* It waits 200 ms before it shows, so that a fast page never flashes it */
+.logo-wait{position:fixed;inset:0;z-index:50;display:grid;place-content:center;justify-items:center;gap:20px;background:#080808;color:#aeaeb2}
+.logo-wait>*{animation:logo-in .4s .2s cubic-bezier(.23,1,.32,1) both}
+.logo-wait svg{width:96px;height:96px;overflow:visible;fill:none;stroke:#fff;stroke-width:.7;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 0 14px rgb(255 255 255/.28))}
+.logo-wait path:first-child{fill:rgb(255 255 255/.05);stroke-opacity:.16}
+.logo-wait path:last-child{stroke-dasharray:.28 .72;animation:logo-run 1.6s linear infinite}
+.logo-wait p{margin:0;font:500 17px/24px var(--font-geist-sans),system-ui,sans-serif}
+@keyframes logo-run{to{stroke-dashoffset:-1}}
+@keyframes logo-in{from{opacity:0;transform:scale(.96)}}
+@media(prefers-reduced-motion:reduce){.logo-wait path:last-child{stroke-dasharray:none;stroke-opacity:.8;animation:none}}

@@ -33,8 +33,11 @@ async function open(first: Page<Upgrade> | null, address = '/dashboard/history')
 const list = () => screen.getByRole('region', { name: 'Upgrades' });
 const item = () => screen.getByRole('region', { name: 'Upgrade' });
 const titles = () => within(list()).queryAllByRole('link').map((r) => r.querySelector('b')!.textContent);
-const press = (name: string | RegExp, where = screen) => fireEvent.click(where.getByRole('button', { name }));
-const pick = (name: string) => fireEvent.click(screen.getByRole(/first|improvement|site|ChatGPT|Studio$/.test(name) && name !== 'Open in Studio' ? 'menuitemradio' : 'menuitem', { name }));
+/** Not one behind a row that nobody slid aside */
+const press = (name: string | RegExp, where = screen) => { const all = where.getAllByRole('button', { name }).filter((b) => !b.closest('[inert]')); expect(all).toHaveLength(1); fireEvent.click(all[0]); };
+/** The answer to the question before something is deleted */
+const answer = async (name: string) => { await later(0); press(name, within(screen.getByRole('dialog')) as unknown as typeof screen); await later(0); };
+const pick = (name: string) => fireEvent.click(screen.getByRole(/^Newest|Oldest|Highest|improvement|site|ChatGPT|Concise|Last|Any|Studio$/.test(name) && name !== 'Open in Studio' ? 'menuitemradio' : 'menuitem', { name }));
 
 let seen: IntersectionObserverCallback[];
 let copied: string[];
@@ -113,6 +116,19 @@ it('the open upgrade was deleted elsewhere: it says so, and its text can still b
   expect(copied).toEqual(['better 2']);
 });
 
+it('deleted elsewhere further down than a live update reads: it says so, and the row goes', async () => {
+  const many = Array.from({ length: 40 }, (_, n) => upgrade(n + 1));
+  await open({ rows: many, more: true }, `/dashboard/history?id=${id(38)}`);
+  expect(server.oneUpgrade).not.toHaveBeenCalled(); // it was just read
+  await show({ rows: many.slice(0, 30), more: true });
+  expect(item()).toHaveTextContent('This was deleted');
+  expect(titles()).toHaveLength(39);
+  server.oneUpgrade.mockResolvedValue(upgrade(37));
+  fireEvent.click(within(list()).getByRole('link', { name: /Message 37/ }));
+  await later(1);
+  expect(item()).toHaveTextContent('better 37');
+});
+
 it('if that cannot be asked, it does not say deleted', async () => {
   server.oneUpgrade.mockRejectedValue(new Error('offline'));
   await open(page(upgrade(1)), `/dashboard/history?id=${id(2)}`);
@@ -145,6 +161,9 @@ it('deletes with Undo: the next one opens, and one delete is sent', async () => 
   await open(page(upgrade(1), upgrade(2), upgrade(3)), `/dashboard/history?id=${id(2)}`);
   press('Delete');
   await later(0);
+  expect(screen.getByRole('dialog', { name: 'Delete this upgrade?' })).toHaveTextContent('“Message 2” leaves your history.');
+  expect(titles()).toHaveLength(3);
+  await answer('Delete');
   expect(titles()).toEqual(['Message 1', 'Message 3']);
   expect(item()).toHaveTextContent('better 3');
   await later(7000);
@@ -154,10 +173,65 @@ it('deletes with Undo: the next one opens, and one delete is sent', async () => 
 it('Undo puts it back where it was', async () => {
   await open(page(upgrade(1), upgrade(2), upgrade(3)), `/dashboard/history?id=${id(2)}`);
   press('Delete');
+  await answer('Delete');
   press('Undo');
   await later(7000);
   expect(titles()).toEqual(['Message 1', 'Message 2', 'Message 3']);
   expect(server.deleteUpgrade).not.toHaveBeenCalled();
+});
+
+it('Keep, or closing the question, deletes nothing', async () => {
+  await open(page(upgrade(1), upgrade(2)));
+  press('Delete');
+  await answer('Keep');
+  press('Delete');
+  await later(0);
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  await later(7000);
+  expect(titles()).toHaveLength(2);
+  expect(server.deleteUpgrade).not.toHaveBeenCalled();
+});
+
+it('a row that is slid aside asks too, and stays when it is kept', async () => {
+  await open(page(upgrade(1), upgrade(2)));
+  const behind = () => screen.getByRole('link', { name: /Message 2/ }).closest('.swipe')!.querySelector('.sact.r')!;
+  fireEvent.click(behind());
+  await answer('Keep');
+  expect(titles()).toHaveLength(2);
+  fireEvent.click(behind());
+  await answer('Delete');
+  await later(400);
+  expect(titles()).toEqual(['Message 1']);
+});
+
+it('filters by strategy and date, and sorts by age and score', async () => {
+  await open(page(upgrade(1)));
+  press('Strategy'); pick('Concise');
+  await later(300);
+  expect(server.nextPage.mock.lastCall![2]).toMatchObject({ strategy: 'concise', sort: 'new' });
+  press('Date'); pick('Last 7 days');
+  await later(300);
+  expect(server.nextPage.mock.lastCall![2].day).toEqual({ from: new Date(2026, 11, 22).toISOString(), to: new Date(2026, 11, 29).toISOString() });
+  press('Sort: Newest'); pick('Highest score');
+  await later(300);
+  expect(server.nextPage.mock.lastCall![2]).toMatchObject({ strategy: 'concise', sort: 'score' });
+  press('Sort: Highest score'); pick('Oldest');
+  await later(300);
+  expect(server.nextPage.mock.lastCall![2].sort).toBe('old');
+});
+
+it('Sync asks the server again and says how it went', async () => {
+  await open(page(upgrade(2)));
+  server.nextPage.mockResolvedValue(page(upgrade(1), upgrade(2)));
+  press('More'); pick('Sync');
+  await later(0);
+  expect(titles()).toEqual(['Message 1', 'Message 2']);
+  expect(screen.getByText('Up to date')).toBeInTheDocument();
+  server.nextPage.mockRejectedValue(new Error('offline'));
+  press('More'); pick('Sync');
+  await later(0);
+  expect(screen.getByText('Couldn’t sync. Check your connection.')).toBeInTheDocument();
+  expect(titles()).toHaveLength(2);
 });
 
 it('an empty history says so and leads to Studio', async () => {
@@ -185,20 +259,36 @@ it('search asks the server once the typing stops, and Clear undoes a search with
 
 it('filters by site and sorts by improvement, and says how far back that goes', async () => {
   await open(page(upgrade(1)));
-  press('Filter and sort');
+  press('Site');
   pick('ChatGPT');
   await later(300);
   expect(server.nextPage.mock.lastCall![2]).toMatchObject({ site: 'chatgpt', sort: 'new' });
   server.nextPage.mockResolvedValue({ rows: [upgrade(5), upgrade(2)], more: false, since: new Date(2026, 11, 1, 9).toISOString() });
-  press(/^Filter and sort/);
+  press('Sort: Newest');
   pick('Biggest improvement');
   await later(300);
   expect(server.nextPage.mock.lastCall![2]).toMatchObject({ site: 'chatgpt', sort: 'jump' });
   expect(within(list()).getByRole('heading')).toHaveTextContent('Biggest improvement');
   expect(list()).toHaveTextContent('From the last 28 days. Upgrades without a score are left out.');
-  press(/Only ChatGPT/);
+  press('Remove the filter ChatGPT');
   await later(300);
   expect(server.nextPage.mock.lastCall![2]).toMatchObject({ site: '', sort: 'jump' });
+});
+
+it('leaves no row of the old order behind when the sort changes back', async () => {
+  const mixed = [upgrade(30), upgrade(1), upgrade(31), upgrade(2), upgrade(32)];
+  server.nextPage.mockResolvedValue({ rows: mixed, more: false, since: new Date(NOW - 864e5 * 2).toISOString() });
+  await open(page(upgrade(1), upgrade(2)));
+  press('Sort: Newest');
+  pick('Biggest improvement');
+  await later(1);
+  expect(titles()).toHaveLength(5);
+  server.nextPage.mockResolvedValue(page(upgrade(3)));
+  press('Sort: Biggest improvement');
+  pick('Newest');
+  expect(within(list()).getAllByRole('heading').map((h) => h.textContent)).toEqual(['Biggest improvement']); // it is still the old list
+  await later(1);
+  expect(titles()).toEqual(['Message 3']);
 });
 
 it('one day comes from the address and can be taken off', async () => {
@@ -206,7 +296,7 @@ it('one day comes from the address and can be taken off', async () => {
   await open(page(upgrade(1), upgrade(20)), '/dashboard/history?day=2026-12-28');
   expect(server.nextPage.mock.calls[0][2].day).toEqual({ from: new Date(2026, 11, 28).toISOString(), to: new Date(2026, 11, 29).toISOString() });
   expect(titles()).toEqual(['Message 1']);
-  press(/Only 28 Dec/);
+  press('Remove the filter 28 Dec');
   await later(300);
   expect(location.search).toBe('');
 });
@@ -260,7 +350,7 @@ it('the arrow keys walk through the list, / goes to the search, Delete deletes',
   expect(titles()).toHaveLength(2);
   screen.getByRole('link', { name: /Message 2/ }).focus();
   fireEvent.keyDown(document.activeElement!, { key: 'Delete' });
-  await later(0);
+  await answer('Delete');
   expect(titles()).toEqual(['Message 1']);
   expect(screen.getByRole('link', { name: /Message 1/ })).toHaveFocus();
 });
@@ -275,7 +365,7 @@ it('a right-click on a row copies, saves, opens in Studio and deletes', async ()
   await later(0);
   expect(server.savePrompt.mock.calls[0].slice(1)).toEqual(['u1', 'Message 2', 'better 2']);
   menu(); pick('Delete');
-  await later(0);
+  await answer('Delete');
   expect(titles()).toEqual(['Message 1']);
 });
 

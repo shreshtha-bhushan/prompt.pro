@@ -43,22 +43,23 @@ function build() {
 /** One server with its own data. `open(userId)` gives a signed-in page. */
 async function openDashboard({ browser: given, gpu = false } = {}) {
   const cloud = await startCloud(); const port = await freePort(); const base = `http://localhost:${port}`;
-  const server = spawn(process.execPath, [NEXT, 'start', '-p', String(port)], { cwd: WEB, env: { ...env(cloud.url), NEXT_PUBLIC_APP_URL: base } });
+  const server = spawn(process.execPath, [NEXT, 'start', '-p', String(port)], { cwd: WEB, env: { ...env(cloud.url), NEXT_PUBLIC_APP_URL: base, ...(process.env.FIXED_AHEAD && { NODE_OPTIONS: `${env(cloud.url).NODE_OPTIONS ?? ''} --require "${path.join(__dirname, 'fixed-day.js').replace(/\\/g, '/')}"` }) } });
   const log = []; for (const s of [server.stdout, server.stderr]) s.on('data', (d) => log.push(String(d)));
   for (let i = 0; i < 200 && !/Ready|started/i.test(log.join('')); i++) await wait(100);
   const browser = given || await launch(gpu ? ['--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : [])] : []);
 
   /** `size` = [width, height]; `options` go to Playwright's newContext */
   async function open(userId, { size = [1280, 800], ...options } = {}) {
-    const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, baseURL: base, ...options });
+    const at = { user: userId }; const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, baseURL: base, ...options });
     const now = Math.floor(Date.now() / 1000);
-    if (userId) await context.addCookies([['__session', sign(userId)], ['__client_uat', String(now - 60)], ['__clerk_db_jwt', 'stand-in']].map(([name, value]) => ({ name, value, url: base })));
+    const signIn = (id) => { at.user = id; return context.addCookies([['__session', sign(id)], ['__client_uat', String(now - 60 - Math.abs(Math.round(Number(process.env.FIXED_AHEAD ?? 0) / 1000)))], ['__clerk_db_jwt', 'stand-in']].map(([name, value]) => ({ name, value, url: base }))); };
+    if (userId) await signIn(userId);
     const outside = [];
     await context.route((url) => url.origin !== base, async (route) => {
       const r = route.request(); const url = new URL(r.url());
       if (url.host === CLERK_FRONT) {
-        const body = url.pathname.includes('/ui') ? 'window.__internal_ClerkUICtor = class {};' : `(${clerkScript})(${JSON.stringify(cloud.users.get(userId) ?? null)})`;
-        return route.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: userId ? body : '' });
+        const body = url.pathname.includes('/ui') ? 'window.__internal_ClerkUICtor = class {};' : `(${clerkScript})(${JSON.stringify(cloud.users.get(at.user) ?? null)})`;
+        return route.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: at.user ? body : '' });
       }
       if (url.origin === SUPABASE) {
         const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*, authorization, apikey, content-type, prefer, x-client-info, accept-profile, content-profile, range', 'access-control-allow-methods': '*', 'access-control-expose-headers': 'content-range' };
@@ -70,17 +71,19 @@ async function openDashboard({ browser: given, gpu = false } = {}) {
       outside.push(r.url()); return route.abort();
     });
     await context.routeWebSocket(/stand-in\.supabase\.co/, () => {});
-    await context.exposeFunction('__clerkToken', () => sign(userId, { seconds: 60 }));
+    await context.exposeFunction('__clerkToken', () => sign(at.user, { seconds: 60 }));
     await context.addInitScript(() => { try { localStorage.setItem('promptpro_cookie_consent', 'declined'); } catch { /* a page without storage */ } }); // or the question covers the page
     const page = await context.newPage(); page.setDefaultTimeout(15000); page.setDefaultNavigationTimeout(45_000);
     const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-    return Object.assign(page, { errors, outside, end: () => context.close() });
+    return Object.assign(page, { errors, outside, signIn, end: () => context.close() });
   }
   async function close() {
     if (process.platform === 'win32') { try { execFileSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* it had stopped */ } } else server.kill();
     await cloud.close();
   }
-  return { cloud, base, browser, open, close, log };
+  /** The next person signs in, in the same browser */
+  const become = (page, id) => page.signIn(id);
+  return { cloud, base, browser, open, become, close, log };
 }
 
 module.exports = { build, openDashboard, wait };

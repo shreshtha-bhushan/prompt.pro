@@ -12,7 +12,7 @@ const PAGES: [name: string, about: string, href: string][] = [
   ["History", "Every upgrade, from here and from your chats", "/dashboard/history"],
   ["Library", "Prompts you saved, and the notes of your projects", "/dashboard/library"],
   ["Analytics", "Upgrades, credits and prompt scores over time", "/dashboard/analytics"],
-  ["Plans and billing", "Your plan, your credits and your invoices", "/dashboard/billing"],
+  ["Plans and Billing", "Your plan, your credits and your invoices", "/dashboard/billing"],
   ["Settings", "How PromptPro works in your chats, and your account", "/dashboard/settings"],
 ]
 const LEGAL: [name: string, href: string][] = [["Privacy", "/privacy"], ["Terms", "/terms"]]

@@ -11,7 +11,7 @@ it('has the shortcuts and links to the pages', async () => {
   await open();
   expect(main().getByText('Search everything')).toBeInTheDocument();
   expect(main().getByText('Ctrl K')).toBeInTheDocument();
-  expect(main().getByRole('link', { name: /Plans and billing/ })).toHaveAttribute('href', '/dashboard/billing');
+  expect(main().getByRole('link', { name: /Plans and Billing/ })).toHaveAttribute('href', '/dashboard/billing');
   expect(main().queryByText(/Write to us/)).toBeNull();
 });
 it('finds one of them', async () => {

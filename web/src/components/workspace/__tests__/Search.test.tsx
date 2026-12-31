@@ -41,6 +41,12 @@ it('before a word is typed it offers pages, projects and actions, and asks the s
   expect(findSaved).not.toHaveBeenCalled();
 });
 
+it('the rules of a project have its name beside them', async () => {
+  findSaved.mockResolvedValue([{ kind: 'note', id: 'r', title: 'Rules', projectId: 'p1', href: '/dashboard/library?project=p1&id=rules' }]);
+  open(); type('emoji'); await later(200);
+  expect(screen.getByRole('option', { name: 'Rules Harbor Studio' })).toBeInTheDocument();
+});
+
 it('asks once, 150 ms after the last letter', async () => {
   open();
   type('m'); await later(100); type('me'); await later(100); type('men'); await later(149);

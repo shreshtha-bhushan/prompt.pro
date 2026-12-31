@@ -45,8 +45,10 @@ const saveInChat = async (worker, title) => {
 const switchTo = async (worker, id) => { await worker.send('CLEAR_AUTH_SESSION'); if (id) { await worker.local.set({ authSession: require('./lib/open-panel').as(id) }); await new Promise((r) => { setTimeout(r, 160); }); } };
 const OLD = { store: { ...db({ history: [{ id: 'h_1', text: 'Old', timestamp: 1 }], library: [{ ...PROMPT, id: 'lib_1' }] }) } };
 
-const removePrompt = async (p, title = 'Greeting') => { await p.tab('Library'); await p.menu(`More for ${title}`, 'Delete'); };
-const removeUpgrade = async (p) => { await p.tab('History'); await p.page.locator('#p-history .swipe button.row').first().click({ button: 'right' }); await p.page.getByRole('menuitem', { name: 'Delete' }).click(); };
+/** Every delete asks first */
+const sayYes = async (p) => { const sheet = p.page.getByRole('dialog', { name: /^Delete this/ }); await sheet.getByRole('button', { name: 'Delete' }).click(); await sheet.waitFor({ state: 'detached' }); };
+const removePrompt = async (p, title = 'Greeting') => { await p.tab('Library'); await p.menu(`More for ${title}`, 'Delete'); await sayYes(p); };
+const removeUpgrade = async (p) => { await p.tab('History'); await p.page.locator('#p-history .swipe button.row').first().click({ button: 'right' }); await p.page.getByRole('menuitem', { name: 'Delete' }).click(); await sayYes(p); };
 const savePrompt = async (p, title) => {
   await p.tab('Library'); await p.page.locator('#p-library').getByRole('button', { name: 'New prompt' }).first().click();
   await p.page.getByLabel('Title').fill(title); await p.page.getByRole('textbox', { name: 'Prompt', exact: true }).fill(`${title} text`); await p.press('Save prompt');
@@ -239,7 +241,7 @@ const savedTests = {
     await p.page.locator('.choose').click(); await p.page.getByRole('menuitemradio', { name: 'Beta' }).click(); await p.press('Save note'); await p.lists('context', []);
     const note = w.mine().blocks.find((b) => b.id === uuid(3)); eq([note.content, note.projectId, w.mine().blocks.length], ['New text', BETA.id, 3]);
     await pickProject(p, 'Beta'); await until(async () => eq((await p.list('context')).sort(), ['Beta notes', 'Playbook']));
-    await p.press('Edit Playbook'); await p.press('Delete note'); await p.toast('Note deleted'); await p.lists('context', ['Beta notes']);
+    await p.press('Edit Playbook'); await p.press('Delete note'); await sayYes(p); await p.toast('Note deleted'); await p.lists('context', ['Beta notes']);
     await w.wait(8000); await until(() => eq(w.mine().blocks.length, 2));
   }],
   'a failed save keeps the typed text': [{}, async (w) => {
@@ -440,7 +442,7 @@ async function wholePath(w, { calm = false } = {}) {
   await key(p, 'Context'); await p.page.keyboard.press('Home'); await p.page.locator('#p-home:not([inert])').waitFor(); await key(p, 'Add 1 note to your message'); await until(async () => assert.match(await c.ui.text(), /Voice text/));
   await key(p, 'Upgrade'); await hasResult(p); await hasFocus(p, 'the result'); await key(p, 'Replace message'); await until(async () => assert.match(await c.ui.text(), /better: write a post/)); await noPage(p); await hasFocus(p, 'Replace');
   await key(p, 'Undo'); await until(async () => assert.doesNotMatch(await c.ui.text(), /better:/)); await hasFocus(p, 'Undo of Replace');
-  await reach(p, 'Home'); await p.page.keyboard.press('ArrowRight'); await p.lists('history', ['Write a post']); await key(p, /^Write a post/, 'Delete'); await p.lists('history', []); await hasFocus(p, 'a delete'); await key(p, 'Undo'); await p.lists('history', ['Write a post']); await hasFocus(p, 'Undo of the delete');
+  await reach(p, 'Home'); await p.page.keyboard.press('ArrowRight'); await p.lists('history', ['Write a post']); await key(p, /^Write a post/, 'Delete'); await p.button('Keep').waitFor(); await hasFocus(p, 'the question'); await key(p, /^Delete$/); await p.lists('history', []); await hasFocus(p, 'a delete'); await key(p, 'Undo'); await p.lists('history', ['Write a post']); await hasFocus(p, 'Undo of the delete');
   await key(p, /^Write a post/); await p.button('Back').waitFor(); await hasFocus(p, 'opening an upgrade'); await p.page.keyboard.press('Escape'); await noPage(p); await hasFocus(p, 'Escape');
   if (calm) eq(await p.page.evaluate(() => [...window.__moved]), []);
 }

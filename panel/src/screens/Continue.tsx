@@ -3,7 +3,7 @@ import { SITES, useChat, type SiteId } from '../lib/chat';
 import { ask } from '../lib/chrome';
 import { count, listed } from '@ui/lib/format';
 import { handOver, packText } from '../lib/handover';
-import { useRules } from '../lib/rules';
+import { formatRules, useRules } from '../lib/rules';
 import { blocksInUse } from '../lib/shared';
 import { useStore } from '../lib/store';
 import { CopyButton } from '@ui/CopyButton';
@@ -47,13 +47,14 @@ export function Continue() {
   const [to, setTo] = useState<SiteId>(others[0]);
   const [read, setRead] = useState<Read>(from ? 'reading' : 'NO_CHAT');
   const [take, setTake] = useState({ rules: true, notes: true, reply: true });
-  const { rules, note: rulesNote, on } = useRules();
+  const { rules: all, on } = useRules();
+  const rules = all.filter((rule) => rule.on);
   const notes = blocksInUse(blocks, project?.id ?? null).filter((b) => b.kind !== 'rules');
   const reply = typeof read === 'object' ? read : null;
   const withRules = take.rules && on && rules.length > 0;
   const withNotes = take.notes && notes.length > 0;
   const withReply = take.reply && !!reply;
-  const text = packText({ from, next, rules: withRules ? rulesNote!.content : '', notes: withNotes ? notes : [], reply: withReply ? reply : null });
+  const text = packText({ from, next, rules: withRules ? formatRules(rules.map((rule) => rule.text)) : '', notes: withNotes ? notes : [], reply: withReply ? reply : null });
 
   /** Only on a press: the one that opened this page, or "Read again" */
   const readReply = async () => {

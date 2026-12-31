@@ -2,9 +2,10 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Find } from '@/ui/Find';
 import { Icon, type IconName } from '@/ui/icons';
+import { SwipeRow } from '@/ui/SwipeRow';
 
-/** One line of a list. It is a real link, so it can also be opened in a new tab. */
-export function ListRow({ id, href, title, note, end, here, onOpen, onMenu, children }: { id: string; href: string; title: string; note?: ReactNode; end?: ReactNode; here: boolean; onOpen: () => void; onMenu: (from: HTMLElement, at: { x: number; y: number }, keys: boolean) => void; children?: ReactNode }) {
+/** One line of a list. It is a real link, so it can also be opened in a new tab. With `away` it slides to the left to be deleted, after a question. */
+export function ListRow({ id, href, title, note, end, here, onOpen, onMenu, away, children }: { id: string; href: string; title: string; note?: ReactNode; end?: ReactNode; here: boolean; onOpen: () => void; onMenu: (from: HTMLElement, at: { x: number; y: number }, keys: boolean) => void; away?: { ask: () => Promise<boolean>; run: () => void }; children?: ReactNode }) {
   const link = useRef<HTMLAnchorElement>(null);
   const menu = (e: MouseEvent) => {
     e.preventDefault();
@@ -13,13 +14,13 @@ export function ListRow({ id, href, title, note, end, here, onOpen, onMenu, chil
     onMenu(link.current!, keys ? { x: box.left + 24, y: box.bottom - 8 } : { x: e.clientX, y: e.clientY }, keys);
   };
   return (
-    <div className={`lr${here ? ' sel' : ''}`} onContextMenu={menu}>
-      <a ref={link} href={href} data-row={id} aria-current={here || undefined} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); onOpen(); }}>
+    <SwipeRow id={id} right={away && { label: 'Delete', pageKey: true, ...away }}><div className={`lr${here ? ' sel' : ''}`} onContextMenu={menu}>
+      <a ref={link} href={href} draggable={false} data-row={id} aria-current={here || undefined} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); onOpen(); }}>
         <span className="tx"><b>{title}</b>{note && <small>{note}</small>}</span>
         {end}
       </a>
       {children}
-    </div>
+    </div></SwipeRow>
   );
 }
 

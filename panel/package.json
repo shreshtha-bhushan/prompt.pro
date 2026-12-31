@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@paper-design/shaders": "0.0.77",
+    "@paper-design/shaders": "0.0.84",
+    "@paper-design/shaders-react": "0.0.84",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

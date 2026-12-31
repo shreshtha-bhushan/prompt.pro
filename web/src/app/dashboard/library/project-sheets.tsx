@@ -7,6 +7,7 @@ import { deleteProject, saveProject } from "@/lib/dashboard/library"
 import { countProjectBlocks, type Project } from "@/lib/library-notes"
 import { Field, Form } from "@/ui/Form"
 import { count } from "@/ui/lib/format"
+import { Icon } from "@/ui/icons"
 import { StateButton, useAction } from "@/ui/StateButton"
 import { useSheet } from "@/ui/surfaces"
 import { useToast } from "@/ui/Toast"
@@ -32,7 +33,7 @@ export function ProjectForm({ project, onSaved }: { project?: Project; onSaved: 
 }
 
 /** The database deletes a project with its notes at once, so there is a question in place of Undo. It says how many notes go too, or does not offer it. */
-export function DeleteProject({ project, onDeleted }: { project: Project; onDeleted: () => void }) {
+export function DeleteProject({ project, rules, onDeleted }: { project: Project; rules: boolean; onDeleted: () => void }) {
   const { db, userId } = useDb()
   const sheet = useSheet()
   const toast = useToast()
@@ -51,14 +52,16 @@ export function DeleteProject({ project, onDeleted }: { project: Project; onDele
     refresh()
     onDeleted()
   })
+  const others = notes ? notes - (rules ? 1 : 0) : 0 // the rules are one of them
+  const gone = [others > 0 && count(others, "note"), rules && notes ? (others > 0 ? "its rules" : "rules") : ""].filter(Boolean).join(" and ")
   return <>
     <p className="soft" role="status">{notes === undefined ? "Counting its notes…"
       : notes === null ? `Couldn’t check what is in ${project.name}, so nothing was deleted. Check your connection.`
-      : `${notes === 0 ? "It has no notes." : `Its ${count(notes, "note")} ${notes === 1 ? "is" : "are"} deleted too.`} You can’t undo it.`}</p>
+      : `${!gone ? "It has no notes." : `Its ${gone} ${others === 1 && !rules ? "is" : "are"} deleted too.`} You can’t undo it.`}</p>
     <div className="two">
       <button type="button" className="ghost" onClick={sheet.close}>Keep project</button>
       {notes === null ? <button type="button" className="ghost" onClick={() => { setNotes(undefined); void ask().then(setNotes) }}>Try again</button>
-        : <StateButton className="ghost red" state={state} disabled={notes === undefined} words={{ busy: "Deleting", bad: "Try again" }} onClick={() => void run()}>Delete project</StateButton>}
+        : <StateButton className="ghost red" icon={<Icon name="bin" size={18} />} state={state} disabled={notes === undefined} words={{ busy: "Deleting", bad: "Try again" }} onClick={() => void run()}>Delete project</StateButton>}
     </div>
   </>
 }

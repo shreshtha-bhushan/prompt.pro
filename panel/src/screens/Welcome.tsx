@@ -5,7 +5,7 @@ import { useSignIn } from '../lib/signIn';
 import { useStore } from '../lib/store';
 import { focusBack, keepTabInside } from '@ui/focus';
 import { Mark } from '@ui/icons';
-import { Star } from '@ui/Star';
+import { LogoShader } from '@ui/logo-shader';
 import { SwitchRow } from '@ui/Switch';
 
 type View = 'choose' | 'waiting' | 'late' | 'steps';
@@ -55,7 +55,7 @@ function Cover({ view, open }: { view: View; open: boolean }) {
   };
   return (
     <section ref={el} className={`start${open ? '' : ' gone'}`} aria-label="Welcome" inert={!open} aria-hidden={!open || undefined} onKeyDown={keys}>
-      <Star place="welcome" gone={view === 'steps'} />
+      <LogoShader look="welcome" gone={view === 'steps'} />
       {view === 'steps' ? <Steps step={step} onStep={setStep} />
         : view === 'choose' ? <Say title="Better prompts, in the chat you already use" text="Works in ChatGPT, Claude, Gemini and Grok.">
           <button type="button" className="cta" onClick={start}>Sign in</button>

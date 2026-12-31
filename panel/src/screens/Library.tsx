@@ -1,18 +1,21 @@
 import { Fragment, useRef, useState } from 'react';
 import { useChat } from '../lib/chat';
 import { ask, type Answer, type Prompt } from '../lib/chrome';
-import { useDelete } from '../lib/remove';
+import { arrangeTexts } from '../lib/arrange';
+import { useAskDelete, useDelete } from '../lib/remove';
 import { blanksIn, isLimitReached, limitOf, LONGEST_PROMPT } from '../lib/shared';
 import { useStore } from '../lib/store';
 import { CopyButton } from '@ui/CopyButton';
 import { Find } from '@ui/Find';
 import { Field, Form, TextField } from '@ui/Form';
 import { Icon } from '@ui/icons';
+import { TEXT_SORTS, type TextSort } from '@ui/lib/arrange';
 import { Menu } from '@ui/Menu';
 import { PullToSync } from '@ui/PullToSync';
 import { Page, usePage, useSheet } from '@ui/surfaces';
 import { Bones, Empty, LimitSheet, syncAccount, Tell, useOnce } from './parts';
 import { InsertButton } from './Result';
+import { Sorting } from './Sorting';
 
 export function Library() {
   const { loading, account, expired, library, plan } = useStore();
@@ -21,17 +24,19 @@ export function Library() {
   const [search, setSearch] = useState('');
   const find = useRef<HTMLInputElement>(null);
   const word = search.trim().toLowerCase();
-  const list = library.filter((p) => `${p.title}\n${p.text}\n${(p.tags ?? []).join('\n')}`.toLowerCase().includes(word));
+  const [sort, setSort] = useState<TextSort>('new');
+  const list = arrangeTexts(library, sort, 'new').filter((p) => `${p.title}\n${p.text}\n${(p.tags ?? []).join('\n')}`.toLowerCase().includes(word));
   const add = () => (isLimitReached(plan.limits, 'savedPrompts', library.length)
     ? sheet.open(`All ${limitOf(plan.limits, 'savedPrompts')} prompts are used`, <LimitSheet kind="savedPrompts" />)
     : sheet.open('New prompt', <NewPrompt />));
+  const field = <Find ref={find} label="Search prompts" value={search} onChange={setSearch} />;
   return <>
     <PullToSync enabled={!!account && !expired} run={syncAccount} />
     <div className="big"><h1>Library</h1><button type="button" className="rd" aria-label="New prompt" onClick={add}><Icon name="plus" /></button></div>
     {loading ? <Bones rows={3} /> : !library.length ? (
       <Empty icon="library" title="Keep prompts you reuse" action="New prompt" onAction={add}>Save one here, then insert it in any supported chat.</Empty>
     ) : <>
-      <Find ref={find} label="Search prompts" value={search} onChange={setSearch} />
+      {library.length > 1 ? <Sorting sort={{ value: sort, start: 'new', options: TEXT_SORTS, onPick: setSort }}>{field}</Sorting> : field}
       {!list.length ? (
         <Empty icon="find" title="No matches" action="Clear search" onAction={() => { setSearch(''); find.current!.focus(); }}>No saved prompt has “{search.trim()}”.</Empty>
       ) : <>
@@ -74,7 +79,8 @@ function PromptPage({ prompt }: { prompt: Prompt }) {
 
 function More({ prompt, label, size, onDeleted }: { prompt: Prompt; label: string; size?: number; onDeleted?: () => void }) {
   const del = useDelete();
-  const remove = useOnce(async () => { if (await del('prompt', [{ id: prompt.id, title: prompt.title, text: prompt.text }], 'Prompt deleted')) onDeleted?.(); });
+  const sure = useAskDelete();
+  const remove = useOnce(async () => { if (await sure('prompt', prompt.title) && await del('prompt', [{ id: prompt.id, title: prompt.title, text: prompt.text }], 'Prompt deleted')) onDeleted?.(); });
   return <Menu label="Actions" trigger={<button type="button" className="rd bare" aria-label={label}><Icon name="more" size={size} /></button>}
     items={[{ key: 'delete', title: 'Delete', icon: 'bin', danger: true, onPick: remove }]} />;
 }

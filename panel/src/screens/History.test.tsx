@@ -34,6 +34,7 @@ async function open({ history = HISTORY, store = signedIn(db(history)), text = '
   return { c, user, view, pane: screen.getByRole('tabpanel'), get box() { return box; }, row: (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) }) };
 }
 const swipe = (row: HTMLElement) => row.closest<HTMLElement>('.swipe')!;
+const answer = async (user: ReturnType<typeof userEvent.setup>, says: string) => user.click(within(await screen.findByRole('dialog', { name: 'Delete this upgrade?' })).getByRole('button', { name: says }));
 
 describe('History', () => {
   it('groups by day', async () => {
@@ -42,6 +43,58 @@ describe('History', () => {
     expect(heads.slice(0, 4)).toEqual(['Today', 'Yesterday', 'Previous 7 days', 'Previous 30 days']);
     expect(heads[4]).toMatch(/^[A-Z][a-z]+ \d{4}$/);
     expect(screen.getByRole('button', { name: /^Ask one/ })).toHaveTextContent('ChatGPT');
+  });
+
+  const names = (pane: HTMLElement) => within(pane).queryAllByRole('button', { name: /^Ask/ }).map((b) => b.querySelector('b')!.textContent!.slice(4));
+  const drawer = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: /^Sort and filter/ }));
+    return within(screen.getByRole('dialog', { name: 'Sort and filter' }));
+  };
+  const pick = async (user: ReturnType<typeof userEvent.setup>, group: string, choice: string) => {
+    const box = await drawer(user);
+    await user.click(within(box.getByRole('radiogroup', { name: group })).getByRole('radio', { name: choice }));
+    await user.click(box.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  };
+
+  it('sorts, and names the group after a sort that is not by day', async () => {
+    const { user, pane } = await open({ history: [item('one', daysAgo(0)), item('two', daysAgo(1), { scoreBefore: 10, score: 80 }), item('three', daysAgo(5), { scoreBefore: 80, score: 99 })] });
+    expect(names(pane)).toEqual(['one', 'two', 'three']);
+    await pick(user, 'Sort', 'Oldest');
+    expect(names(pane)).toEqual(['three', 'two', 'one']);
+    await pick(user, 'Sort', 'Biggest improvement');
+    expect(names(pane)).toEqual(['two', 'one', 'three']);
+    expect(within(pane).getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Biggest improvement']);
+    await pick(user, 'Sort', 'Highest score');
+    expect(names(pane)).toEqual(['three', 'one', 'two']);
+  });
+
+  it('filters by site and by date, and clears both', async () => {
+    const { user, pane } = await open();
+    const box = await drawer(user);
+    const sites = within(box.getByRole('radiogroup', { name: 'Site' }));
+    expect(sites.getAllByRole('radio').map((i) => i.textContent)).toEqual(['Every site', 'ChatGPT', 'Claude']); // only sites that are in the list
+    await user.click(sites.getByRole('radio', { name: 'ChatGPT' }));
+    expect(sites.getByRole('radio', { name: 'ChatGPT' })).toBeChecked();
+    // Both, one after the other, in the same drawer
+    await user.click(within(box.getByRole('radiogroup', { name: 'Date' })).getByRole('radio', { name: 'Last 30 days' }));
+    expect(names(pane)).toEqual(['one', 'three', 'four']);
+    await user.click(box.getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('button', { name: 'Sort and filter, 2 filters on' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove the filter Last 30 days' }));
+    expect(names(pane)).toEqual(['one', 'three', 'four', 'five']);
+    await pick(user, 'Date', 'Last 7 days');
+    expect(names(pane)).toEqual(['one', 'three']);
+    await pick(user, 'Site', 'Claude');
+    await pick(user, 'Date', 'Today');
+    expect(pane).toHaveTextContent('Try other words, or clear the filters.');
+    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(names(pane)).toHaveLength(5);
+  });
+
+  it('has no site or strategy filter where there is nothing to choose', async () => {
+    const { user } = await open({ history: [item('one', daysAgo(0)), item('two', daysAgo(1))] });
+    expect((await drawer(user)).getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label'))).toEqual(['Sort', 'Date']);
   });
 
   it('finds words in the message, the text and the site', async () => {
@@ -124,6 +177,9 @@ describe('History', () => {
       await p.user.click(p.row('Ask one'));
       await p.user.click(screen.getByRole('button', { name: 'More' }));
       await p.user.click(screen.getByRole('menuitem', { name: 'Delete from history' }));
+      expect(p.c.asked('DELETE_LATER')).toEqual([]); // it asks first
+      await answer(p.user, 'Delete');
+      await waitFor(() => expect(p.c.asked('DELETE_LATER')).toHaveLength(1));
       expect(p.c.asked('DELETE_LATER')).toEqual(removed);
       expect(await screen.findByText('Deleted from history')).toBeInTheDocument();
       await waitFor(() => expect(screen.queryByRole('region', { name: 'Upgrade' })).toBeNull());
@@ -136,19 +192,39 @@ describe('History', () => {
       const row = swipe(p.row('Ask one'));
       size(row, 300, 56);
       await act(async () => { finger(row).down(280).move(60).up(); });
+      expect(p.c.asked('DELETE_LATER')).toEqual([]);
+      await answer(p.user, 'Delete');
       await waitFor(() => expect(p.c.asked('DELETE_LATER')).toEqual(removed));
       p.row('Ask two').focus();
       await p.user.keyboard('{Delete}');
-      expect(p.c.asked('DELETE_LATER')).toHaveLength(2);
+      await answer(p.user, 'Delete');
+      await waitFor(() => expect(p.c.asked('DELETE_LATER')).toHaveLength(2));
       fireEvent.contextMenu(p.row('Ask three'), { button: 2, clientX: 40, clientY: 40 });
       await p.user.click(screen.getByRole('menuitem', { name: 'Delete' }));
-      expect(p.c.asked('DELETE_LATER')).toHaveLength(3);
+      await answer(p.user, 'Delete');
+      await waitFor(() => expect(p.c.asked('DELETE_LATER')).toHaveLength(3));
+    });
+
+    it('Keep leaves it where it is, and the row closes again', async () => {
+      const p = await open();
+      const row = swipe(p.row('Ask one'));
+      size(row, 300, 56);
+      await act(async () => { finger(row).down(280).move(60).up(); });
+      await answer(p.user, 'Keep');
+      await waitFor(() => expect(row).not.toHaveClass('out'));
+      p.row('Ask one').focus();
+      await p.user.keyboard('{Delete}');
+      await answer(p.user, 'Keep');
+      await waitFor(() => expect(p.row('Ask one')).toHaveFocus());
+      expect(p.c.asked('DELETE_LATER')).toEqual([]);
     });
 
     it('[R] the panel closes within the 6 seconds: nothing is sent then, and it stays hidden', async () => {
       const p = await open();
       p.row('Ask one').focus();
       await p.user.keyboard('{Delete}');
+      await answer(p.user, 'Delete');
+      await waitFor(() => expect(p.c.asked('DELETE_LATER')).toHaveLength(1));
       // The worker has taken it out of the list and waits
       await p.c.store({ ...db(HISTORY.slice(1)), pendingDeletes: [{ key: 'd1', owner: 'user_a', kind: 'upgrade', state: 'waiting', dueAt: Date.now() + 7000, items: [], removed: [] }] });
       const sent = p.c.sent.length;

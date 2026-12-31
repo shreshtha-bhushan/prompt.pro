@@ -1,18 +1,19 @@
-import { fits, LIMITS, type Fit } from '@/ui/lib/fits';
+import { fits, LIMITS, type Fit, type Given } from '@/lib/shared';
+import { count } from '@/ui/lib/format';
 
 const number = (n: number) => n.toLocaleString('en');
 const SHADES = [1, 0.62, 0.4, 0.26];
-const says = ({ used, size }: Fit, i: number) =>
-  used === size ? number(size) : used ? `First ${number(used)} of ${number(size)}` : i >= LIMITS.notes ? `Not read: only ${LIMITS.notes} fit` : 'Not read: no room left';
+const says = ({ used, size, kept, of }: Fit, i: number) =>
+  used === size ? number(size) : !used ? (i >= LIMITS.notes ? `Not read: only ${LIMITS.notes} fit` : 'Not read: no room left') : kept ? `${kept} of ${count(of!, 'paragraph')}` : `First ${number(used)} of ${number(size)}`;
 
-/** What an upgrade in Studio reads of the notes that are on, word for word, and how much room is left. The meter is the panel's. */
-export function Gets({ notes }: { notes: { title: string; content: string }[] }) {
+/** What an upgrade in Studio reads of what is on, word for word, and how much room is left. The meter is the panel's. `query`: the prompt, which decides about the paragraphs of a long note. */
+export function Gets({ notes, query = '' }: { notes: Given[]; query?: string }) {
   if (!notes.length) return <p className="soft">Nothing yet. Turn on a note and it shows here, word for word.</p>;
-  const read = fits(notes);
+  const read = fits(query, notes);
   const sum = read.reduce((n, f) => n + f.used, 0);
   const cut = read.some((f) => f.used < f.size);
   return <>
-    <div className="paper gets" tabIndex={0} role="group" aria-label="The text of the notes">{notes.map((n, i) => (read[i].used ? `${n.title}\n${n.content.slice(0, read[i].used)}` : '')).filter(Boolean).join('\n\n')}</div>
+    <div className="paper gets" tabIndex={0} role="group" aria-label="The text of the notes">{read.map((f) => (f.used ? `${f.title}\n${f.content}` : '')).filter(Boolean).join('\n\n')}</div>
     <section className="fits" aria-label="How much of it is read">
       <div className="hd">
         <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
@@ -25,7 +26,7 @@ export function Gets({ notes }: { notes: { title: string; content: string }[] })
       <ul>
         {read.map((f, i) => <li key={i}><i style={{ opacity: SHADES[i % 4] }} aria-hidden="true" /><span>{f.title}</span><small>{says(f, i)}</small></li>)}
       </ul>
-      {cut && <p className="why warn">Not everything is read. Shorten a note, or turn one off.</p>}
+      {cut && <p className="why warn">Not everything is read. {query ? 'Long notes give the paragraphs that suit your prompt.' : 'Shorten a note, or turn one off.'}</p>}
     </section>
   </>;
 }

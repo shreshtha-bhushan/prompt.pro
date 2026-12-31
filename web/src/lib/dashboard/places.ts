@@ -12,7 +12,7 @@ export const PLACES: Place[] = [
   { id: "context", label: "Context", href: "/dashboard/library?project=general", icon: "context", in: ["phone"] },
   { id: "analytics", label: "Analytics", href: "/dashboard/analytics", icon: "analytics", in: ["sidebar"] },
   { id: "settings", label: "Settings", href: "/dashboard/settings", icon: "gear", in: ["account"] },
-  { id: "billing", label: "Plans and billing", href: "/dashboard/billing", icon: "card", in: ["account"] },
+  { id: "billing", label: "Plans and Billing", href: "/dashboard/billing", icon: "card", in: ["account"] },
   { id: "help", label: "Help", href: "/dashboard/help", icon: "help", in: ["account"] },
 ];
 

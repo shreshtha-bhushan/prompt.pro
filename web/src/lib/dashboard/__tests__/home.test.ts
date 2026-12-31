@@ -19,15 +19,16 @@ const has = (steps: unknown[][], ...step: unknown[]) => steps.some((s) => JSON.s
 describe("what Home reads", () => {
   it("six upgrades, the times of 13 weeks, and the notes without their text", async () => {
     const row = { id: "a", created_at: "2026-12-28T10:00:00Z" };
-    const { client, asked } = fake({ optimization_logs: [{ data: [row] }, { data: [{ created_at: row.created_at }] }], snippets: [{ data: [{ id: "n", project_id: null }] }, { data: [] }] });
+    const { client, asked } = fake({ optimization_logs: [{ data: [row] }, { data: [{ created_at: row.created_at, score_before: 40, score_after: 82 }, { created_at: row.created_at, score_before: null, score_after: null }] }], snippets: [{ data: [{ id: "n", project_id: null }] }, { data: [] }] });
     const home = await readHome(client, "u1", new Date("2026-12-28T15:00:00Z").getTime());
-    assert.deepEqual(home, { recent: [row], times: [Date.parse(row.created_at)], notes: [{ id: "n", project_id: null }] });
+    assert.deepEqual(home, { recent: [row], times: [Date.parse(row.created_at), Date.parse(row.created_at)], scores: [{ at: Date.parse(row.created_at), before: 40, after: 82 }], notes: [{ id: "n", project_id: null }] });
     for (const { steps } of asked) assert.ok(has(steps, "eq", "user_id", "u1"));
     assert.ok(!JSON.stringify(asked.filter((a) => a.table === "snippets")).includes("content"));
+    assert.ok(has(asked.find((a) => a.table === "snippets")!.steps, "select", "id,project_id,kind,source_site"));
   });
   it("one part that can't be read leaves the others", async () => {
     const { client } = fake({ optimization_logs: [{ error: { message: "x" } }, { data: [] }], snippets: [{ error: { message: "x" } }] });
-    assert.deepEqual(await readHome(client, "u1", Date.now()), { recent: null, times: [], notes: null });
+    assert.deepEqual(await readHome(client, "u1", Date.now()), { recent: null, times: [], scores: [], notes: null });
   });
 });
 

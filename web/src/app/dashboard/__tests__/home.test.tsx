@@ -1,9 +1,8 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Shell } from '@/components/workspace/Shell';
 import { go, router } from '@/components/workspace/test/next-navigation';
-import { takeDraft } from '@/lib/dashboard/draft';
 import type { Home } from '@/lib/dashboard/home';
 import type { Upgrade } from '@/lib/dashboard/rows';
 import type { SidebarData } from '@/lib/sidebar-data';
@@ -15,9 +14,9 @@ vi.mock('@/lib/dashboard/home', async (real) => ({ ...(await real<object>()), re
 const NOW = new Date(2026, 11, 28, 15).getTime();
 const HOUR = 3600e3;
 const upgrade = (n: number): Upgrade => ({ id: `r${n}`, site: 'chatgpt', strategy: 'enhance', original_prompt: `message ${n}`, upgraded_prompt: `better ${n}`, score_before: 40, score_after: 80, created_at: new Date(NOW - n * HOUR).toISOString() });
-const HOME: Home = { recent: [upgrade(1), upgrade(2)], times: [NOW - HOUR, NOW - 2 * HOUR, NOW - 26 * HOUR], notes: [{ id: 'n1', project_id: 'A' }, { id: 'n2', project_id: 'A' }, { id: 'n3', project_id: null }] };
-const FRESH: Home = { recent: [], times: [], notes: [] };
-const DATA = { name: 'Asha Rao', planTier: 'plus', projects: [{ id: 'A', name: 'Acme', notes: 2 }] } as SidebarData;
+const HOME: Home = { recent: [upgrade(1), upgrade(2)], times: [NOW - HOUR, NOW - 2 * HOUR, NOW - 26 * HOUR], scores: [{ at: NOW - HOUR, before: 40, after: 80 }, { at: NOW - 26 * HOUR, before: 50, after: 90 }], notes: [{ id: 'n1', project_id: 'A' }, { id: 'n2', project_id: 'A' }, { id: 'n3', project_id: null }] };
+const FRESH: Home = { recent: [], times: [], scores: [], notes: [] };
+const DATA = { name: 'Asha Rao', planTier: 'plus', libraryCount: 9, generalNotes: 1, projects: [{ id: 'A', name: 'Acme', notes: 2 }] } as SidebarData;
 const later = (ms = 1) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const page = (home: Promise<Home | null>, data: SidebarData | null) => <Shell userId="u1" sidebar={Promise.resolve(data)}><HomeClient first={home} /></Shell>;
 async function open(home: Home | null = HOME, data: SidebarData | null = DATA) {
@@ -26,10 +25,6 @@ async function open(home: Home | null = HOME, data: SidebarData | null = DATA) {
   await later();
 }
 const main = () => within(screen.getByRole('main'));
-const box = () => main().getByRole('textbox', { name: 'Your prompt' });
-const write = (text: string) => fireEvent.change(box(), { target: { value: text } });
-const studio = () => main().getByRole('button', { name: 'Open in Studio' });
-
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   sessionStorage.clear(); localStorage.clear();
@@ -58,40 +53,23 @@ it('the server sends no greeting and no date: it does not know the hour here', (
   expect(html).toMatch(/<h1/);
 });
 
-it('"Open in Studio" carries the text and the project over, and asks no server', async () => {
+it('four key numbers lead to their pages', async () => {
   await open();
-  fireEvent.click(main().getByRole('button', { name: /^Project: General/ }));
-  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Acme' }));
-  await later();
-  expect(main().getByRole('button', { name: /^Project: Acme/ })).toHaveTextContent('2 notes');
-  write('hello');
-  fireEvent.click(studio());
-  expect(takeDraft('u1')).toEqual({ text: 'hello', projectId: 'A' });
-  expect(router.push).toHaveBeenCalledWith('/dashboard/optimization');
-  expect(vi.mocked(fetch).mock.calls.filter(([address]) => address !== '/api/sidebar')).toEqual([]); // the numbers, as on every change of page
+  const figure = (name: RegExp) => main().getByRole('link', { name });
+  expect(figure(/^Upgrades this week/)).toHaveTextContent('33 more than the week before');
+  expect(figure(/^Average score/)).toHaveTextContent('85 / 100Up from 45, last 30 days');
+  expect(figure(/^Active days/)).toHaveTextContent('2 of 302 days in a row');
+  expect(figure(/^Library/)).toHaveTextContent('9 promptsAnd 3 notes for the AI');
+  expect(['Upgrades this week', 'Average score', 'Active days', 'Library'].map((n) => figure(new RegExp('^' + n)).getAttribute('href'))).toEqual(['/dashboard/analytics', '/dashboard/analytics', '/dashboard/history', '/dashboard/library']);
 });
 
-it('Ctrl Enter opens Studio too', async () => {
+it('the numbers follow the greeting, without a prompt box or a button', async () => {
   await open();
-  write('hello');
-  fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true });
-  expect(takeDraft('u1')?.text).toBe('hello');
-});
-
-it('a text that is too long is not cut, and the button says why it waits', async () => {
-  await open();
-  write('x'.repeat(10_001));
-  expect((box() as HTMLTextAreaElement).value).toHaveLength(10_001);
-  expect(studio()).toBeDisabled();
-  expect(main().getByText('1 character too long.')).toBeInTheDocument();
-});
-
-it('a half-written text is still there after another page', async () => {
-  await open();
-  write('half a thought');
-  document.body.replaceChildren();
-  await open();
-  expect(box()).toHaveValue('half a thought');
+  expect(main().queryByRole('textbox')).toBeNull();
+  expect(main().queryByRole('link', { name: 'Upgrade a prompt' })).toBeNull();
+  const card = screen.getByRole('heading', { level: 1 }).closest('.hero') as HTMLElement;
+  expect(within(card).queryByRole('link')).toBeNull();
+  expect(within(card.nextElementSibling as HTMLElement).getAllByRole('link')).toHaveLength(4);
 });
 
 it('lists the last upgrades, each with its own address', async () => {
@@ -120,6 +98,17 @@ it('a day opens in History', async () => {
   expect(router.push).toHaveBeenCalledWith('/dashboard/history?day=2026-12-27');
 });
 
+it('rules are named apart from the notes, and text of a website starts off', async () => {
+  const notes = [{ id: 'n1', project_id: 'A' }, { id: 'n2', project_id: 'A', source_site: 'web' }, { id: 'r', project_id: 'A', kind: 'rules' }];
+  localStorage.setItem('promptpro_last_project:u1', JSON.stringify({ id: 'A' }));
+  await open({ ...HOME, notes });
+  expect(main().getByRole('link', { name: /^Acme/ })).toHaveTextContent('1 of 2 notes on, rules on');
+  cleanup();
+  localStorage.setItem('promptpro_note_switches:u1', JSON.stringify({ r: false }));
+  await open({ ...HOME, notes: [notes[2]] });
+  expect(main().getByRole('link', { name: /^Acme/ })).toHaveTextContent('Rules off');
+});
+
 it('projects say how many of their notes are on', async () => {
   localStorage.setItem('promptpro_note_switches:u1', JSON.stringify({ n1: false }));
   await open();
@@ -127,9 +116,10 @@ it('projects say how many of their notes are on', async () => {
   expect(main().getByRole('link', { name: /^General/ })).toHaveTextContent('No notes on');
 });
 
-it('the first visit: the composer, one line on the extension, and no zeros', async () => {
+it('the first visit: the way to Studio, one line on the extension, and no numbers', async () => {
   await open(FRESH, { ...DATA, projects: [] });
-  expect(box()).toBeInTheDocument();
+  expect(main().getByRole('link', { name: 'Open Studio' })).toHaveAttribute('href', '/dashboard/optimization');
+  expect(main().queryByText('Upgrades this week')).toBeNull();
   expect(main().getByText('Add the extension')).toBeInTheDocument();
   expect(main().getByText('Nothing upgraded yet')).toBeInTheDocument();
   expect(screen.queryByRole('region', { name: 'Activity' })).toBeNull();

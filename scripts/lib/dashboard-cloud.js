@@ -26,7 +26,8 @@ const BASE = `
 /** Without the scheduled jobs, which need an extension of the database that PGlite does not have */
 const MIGRATIONS = ['20260813_paywall_schema', '20260818120000_function_security', '20260818130000_rls_hardening', '20260824_credit_ledger_reasons', '20261104_history_retention_180d',
   '20261225162332_credit_reservations', '20261225162350_whop_events_atomic', '20261225162354_history_user_indexes', '20261225_profiles_lockdown', '20261227074240_projects',
-  '20261227074245_snippet_source', '20261228081753_history_retention_by_plan', '20261228085552_usage_summary'];
+  '20261227074245_snippet_source', '20261228081753_history_retention_by_plan', '20261228085552_usage_summary',
+  '20261230130524_snippet_kind', '20261230130533_snippet_web_source'];
 
 async function openDb() {
   const { PGlite } = await import(require('url').pathToFileURL(path.join(ROOT, 'web/node_modules/@electric-sql/pglite/dist/index.js')).href);
@@ -42,9 +43,10 @@ const b64 = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).to
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 /** A session of our stand-in Clerk */
 function sign(userId, { seconds = 36000 } = {}) {
+  const moved = Math.abs(Math.round(Number(process.env.FIXED_AHEAD ?? 0) / 1000)); // with fixed-day.js: the sign-in check of the website keeps the real time
   const now = Math.floor(Date.now() / 1000);
   const head = b64({ alg: 'RS256', typ: 'JWT', kid: 'stand-in', cat: 'cl_B7d4PD111AAA' });
-  const body = b64({ iss: `https://${CLERK_FRONT}`, azp: 'http://localhost', sub: userId, sid: `sess_${userId}`, iat: now - 10, nbf: now - 10, exp: now + seconds, role: 'authenticated', v: 2, sts: 'active' });
+  const body = b64({ iss: `https://${CLERK_FRONT}`, azp: 'http://localhost', sub: userId, sid: `sess_${userId}`, iat: now - moved - 10, nbf: now - moved - 10, exp: now + moved + seconds, role: 'authenticated', v: 2, sts: 'active' });
   return `${head}.${body}.${crypto.sign('RSA-SHA256', Buffer.from(`${head}.${body}`), privateKey).toString('base64url')}`;
 }
 

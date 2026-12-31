@@ -19,7 +19,7 @@ import { Icon, type IconName } from '@ui/icons';
 import { Menu } from '@ui/Menu';
 import { ModeSlider } from '@ui/ModeSlider';
 import { Segments } from '@ui/Segments';
-import { Star } from '@ui/Star';
+import { LogoShader } from '@ui/logo-shader';
 import { useSheet } from '@ui/surfaces';
 import { useToast } from '@ui/Toast';
 import { Swap } from '@ui/Swap';
@@ -68,7 +68,7 @@ export function Home({ active }: { active: boolean }) {
   const waiting = store.loading || chat.loading;
   return <>
     <div className={`hero${small ? ' small' : ''}`}>
-      <Star place="home" ready={!waiting} active={active} />
+      <LogoShader look="home" ready={!waiting} active={active} />
       <h1>{store.loading ? <span style={{ visibility: 'hidden' }}>{greeting()}</span> : <>
         <Reveal text={`${greeting()}${first ? ',' : '.'}`} />{first && <><br /> <Reveal text={`${first}.`} from={2} /></>}
       </>}</h1>

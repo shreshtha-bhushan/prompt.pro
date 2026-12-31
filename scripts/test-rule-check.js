@@ -17,6 +17,20 @@ const tests = {
       ['No more than 60 words', 'Counts the words in the reply'],
       ['Under 60 words.', 'Counts the words in the reply'],
       ['Max 60 words per reply', 'Counts the words in the reply'],
+      ['Must not be over 60 words', 'Counts the words in the reply'],
+      ['must not be more than 60 words', 'Counts the words in the reply'],
+      ['Not over 60 words', 'Counts the words in the reply'],
+      ['Never more than 60 words', 'Counts the words in the reply'],
+      ['Keep it under 60 words', 'Counts the words in the reply'],
+      ['Replies must be under 60 words.', 'Counts the words in the reply'],
+      ['The reply should not exceed 60 words', 'Counts the words in the reply'],
+      ['Don’t write more than 60 words', 'Counts the words in the reply'],
+      ['60 words max', 'Counts the words in the reply'],
+      ['60 words or less', 'Counts the words in the reply'],
+      ['Never say cheap', 'Looks for “cheap”'],
+      ['Don’t use the word cheap', 'Looks for “cheap”'],
+      ['Never use the words cheap', 'Looks for “cheap”'],
+
       ['At most 20 words a sentence', 'Counts the words in each sentence'],
       ['up to 80 words in each paragraph', 'Counts the words in each paragraph'],
       ['Never say “cheap” or “best”', 'Looks for “cheap” and “best”'],
@@ -41,11 +55,20 @@ const tests = {
       'Never start with “Sure”', 'Don’t use “best” more than once', 'Never say “best” unless it is a quote',
       'Always end with “free visit”', 'Always write “Harbor”, not “Harbour”', 'No more than 60 words or 5 sentences',
       'No more than 60 words in the title', 'No emojis in headings', 'Sound warm but not chatty',
+      'Name must be Acme', 'Never say cheap or best', 'Never say no', 'Never say anything', 'Always mention Acme', 'Never mention it', 'Never say anything negative', 'Don’t use jargon', 'No jargon', 'Avoid cheap', 'Never write code', 'Always include sources', 'Always mention prices', 'Never use abbreviations',
+      'Must be over 60 words', 'Not under 60 words', '60 words', 'Must not be under 60 words',
       'Mention “a”, “b” and “c” or “d”', 'No more than 1,000 words', 'No emojis or exclamation marks', 'Never say “ ”', ''
     ]) {
       assert.strictEqual(how(rule), YOU, rule);
       assert.deepStrictEqual(check(rule, 'Sure! The best 🎉'), { ok: null, spots: [], say: '' }, rule);
     }
+  },
+  'the new ways to say it are checked as the others'() {
+    const text = 'one two three four';
+    for (const rule of ['Must not be over 4 words', 'Keep it under 5 words', 'The reply must not exceed 4 words', '4 words max', '4 words or fewer']) assert.strictEqual(ok(rule, text), true, rule);
+    for (const rule of ['Must not be over 3 words', 'Keep it under 4 words', 'The reply must not exceed 3 words', '3 words max', '3 words or fewer']) assert.strictEqual(ok(rule, text), false, rule);
+    assert.strictEqual(ok('Never say cheap', 'A cheap plan'), false);
+    assert.strictEqual(ok('Never say cheap', 'A cheaper plan'), true);
   },
   'words are found whole, in any case, with both kinds of apostrophe'() {
     assert.strictEqual(ok('Never say “best”', 'The bestselling kitchen'), true);

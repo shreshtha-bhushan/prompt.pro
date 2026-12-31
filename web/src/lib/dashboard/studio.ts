@@ -1,10 +1,11 @@
 'use client';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import type { OptimizationMode } from '../plans';
 import { failureText, type Failure } from './costs';
 import { keep } from './kept';
 
-export interface UpgradeBody { text: string; strategy: string; tone: string; noFluff: boolean; lowTokenEnabled: boolean; site: string; contextBlocks?: { title: string; content: string }[] }
+export interface UpgradeBody { text: string; strategy: string; mode: OptimizationMode; tone: string; noFluff: boolean; lowTokenEnabled: boolean; site: string; contextBlocks?: { title: string; content: string }[] }
 export interface Run {
   /** The server charges once for it, however often it is sent. It is also the id of the row in History. */
   requestId: string;
@@ -13,6 +14,8 @@ export interface Run {
   state: 'running' | 'asking' | 'done' | 'failed' | 'unknown';
   /** The place of its notes */
   from: string;
+  /** What of it was used, such as "2 notes and 3 rules" */
+  uses?: string;
   result?: string;
   failure?: Failure;
   /** Whether it is in History. Missing until that is known. */
@@ -23,6 +26,7 @@ export interface StudioState {
   /** Null is General. Missing until someone chooses: then it is the project opened last. */
   projectId?: string | null;
   strategy: string;
+  mode: OptimizationMode;
   tone: string;
   noFluff: boolean;
   lowToken: boolean;
@@ -30,7 +34,7 @@ export interface StudioState {
 }
 interface Tools { db: Pick<SupabaseClient, 'from'>; refresh: () => void }
 
-const store = keep<StudioState>('studio', 'sessionStorage', { text: '', strategy: 'enhance', tone: 'professional', noFluff: true, lowToken: false, run: null });
+const store = keep<StudioState>('studio', 'sessionStorage', { text: '', strategy: 'enhance', mode: 'quick', tone: 'professional', noFluff: true, lowToken: false, run: null });
 const change = (userId: string, more: Partial<StudioState>) => store.write(userId, { ...store.read(userId), ...more });
 export const isBusy = (run: Run | null) => run?.state === 'running' || run?.state === 'asking';
 
@@ -108,9 +112,9 @@ export function useStudio(userId: string, tools: Tools) {
     const go = (run: Run, how: 'send' | 'look' | 'log') => { void follow(userId, run, { db, refresh }, how); };
     return {
       set: (more: Partial<Omit<StudioState, 'run'>>) => change(userId, more),
-      start(sent: UpgradeBody, from: string) {
+      start(sent: UpgradeBody, from: string, uses: string) {
         if (isBusy(now().run)) return;
-        const run: Run = { requestId: crypto.randomUUID(), sent, from, state: 'running' };
+        const run: Run = { requestId: crypto.randomUUID(), sent, from, uses, state: 'running' };
         change(userId, { run });
         go(run, 'send');
       },

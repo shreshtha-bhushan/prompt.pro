@@ -31,6 +31,11 @@ async function open(blocks: object[], { answers = {}, ...more }: Record<string, 
   };
 }
 const dialog = (name: string) => screen.getByRole('dialog', { name });
+/** It asks first, in the same drawer */
+const drop = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getByRole('button', { name: 'Delete rule' }));
+  await user.click(within(dialog('Delete this rule?')).getByRole('button', { name: 'Delete' }));
+};
 const gone = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -80,7 +85,7 @@ describe('The Rules page', () => {
     const page = await (await open([rules()])).page();
     expect(page).toHaveTextContent('PromptPro');
     expect(page).toHaveTextContent('Added first with this project’s notes.');
-    expect(page).toHaveTextContent('Checked on this device, only when you press the button.');
+    expect(page).toHaveTextContent('Rules are checked on this device, only when you press the button.');
     expect(within(page).getByRole('button', { name: /No more than 60 words/ })).toHaveTextContent('Counts the words in the reply');
     expect(within(page).getByRole('button', { name: /Sound warm/ })).toHaveTextContent('You check this one');
   });
@@ -97,6 +102,46 @@ describe('The Rules page', () => {
     const page = await (await open([rules(['<img src=x onerror=alert(1)>'])])).page();
     expect(page).toHaveTextContent('<img src=x onerror=alert(1)>');
     expect(page.querySelector('img')).toBeNull();
+  });
+});
+
+describe('A switch for each rule', () => {
+  const one = (text: string) => screen.getByRole('switch', { name: `Use “${text}”` });
+
+  it('turns off one: the chat gets the others, and the row says how many are on', async () => {
+    const { c, user, page, pane, row } = await open([VOICE, rules(['No emojis', 'Sound warm', 'Use “guests”'])]);
+    await page();
+    expect(one('No emojis')).toBeChecked();
+    await user.click(one('No emojis'));
+    expect(c.asked('CONTEXT_SET_RULE')).toEqual([{ id: 'r1', rule: 'No emojis', on: false }]);
+    await waitFor(() => expect(one('No emojis')).not.toBeChecked());
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(row()).toHaveTextContent('2 of 3 rules on. Sound warm'));
+    await user.click(within(pane).getByRole('button', { name: 'See what gets added' }));
+    expect(screen.getByRole('dialog').querySelector('.paper')!.textContent).toMatch(/Rules\n- Sound warm\n- Use “guests”\n\nVoice/);
+  });
+
+  it('a changed rule stays off, one that is written again is on', async () => {
+    const { user, page, saved } = await open([rules(['a1', 'b2'], { off: ['a1'] })]);
+    const it = await page();
+    await user.click(within(it).getByRole('button', { name: /^a1/ }));
+    await user.clear(screen.getByLabelText('Rule'));
+    await user.type(screen.getByLabelText('Rule'), 'a9{Enter}');
+    await gone();
+    expect(saved().at(-1)).toMatchObject({ content: '- a9\n- b2', off: ['a9'] });
+    await waitFor(() => expect(one('a9')).not.toBeChecked());
+    await user.click(within(it).getByRole('button', { name: /^a9/ }));
+    await drop(user);
+    await gone();
+    await user.click(within(it).getByRole('button', { name: 'New rule' }));
+    await user.type(screen.getByLabelText('Rule'), 'a9{Enter}');
+    await gone();
+    expect(saved().at(-1)).toMatchObject({ content: '- b2\n- a9', off: [] });
+  });
+
+  it('with none on there is nothing to check', async () => {
+    const { page } = await open([rules(['a1'], { off: ['a1'] })]);
+    expect(within(await page()).getByRole('button', { name: 'Turn on a rule to check' })).toBeDisabled();
   });
 });
 
@@ -227,7 +272,7 @@ describe('Rules that changed on another computer, which this one has not heard o
   it('deleting the only rule here leaves theirs', async () => {
     const at = await elsewhere(['one'], ['one', 'from A']);
     await at.user.click(within(await at.page()).getByRole('button', { name: /^one/ }));
-    await at.user.click(screen.getByRole('button', { name: 'Delete rule' }));
+    await drop(at.user);
     await gone();
     expect(at.lines()).toEqual(['- from A']);
     expect(at.c.asked('CONTEXT_DELETE_BLOCK')).toEqual([]);
@@ -246,7 +291,7 @@ describe('Deleting a rule', () => {
   async function remove(at: Awaited<ReturnType<typeof open>>, name: RegExp) {
     const page = screen.queryByRole('region', { name: 'Rules' }) ?? await at.page();
     await at.user.click(within(page).getByRole('button', { name }));
-    await at.user.click(screen.getByRole('button', { name: 'Delete rule' }));
+    await drop(at.user);
     await gone();
   }
 
@@ -273,7 +318,7 @@ describe('Deleting a rule', () => {
   it('that did not work says so, and the rule stays', async () => {
     const at = await open([rules(['a1', 'b2'])], { answers: { CONTEXT_SAVE_BLOCK: { ok: false, code: 'OFFLINE' } } });
     await at.user.click(within(await at.page()).getByRole('button', { name: /^a1/ }));
-    await at.user.click(screen.getByRole('button', { name: 'Delete rule' }));
+    await drop(at.user);
     expect(await screen.findByText("Couldn't delete. Check your connection and try again.")).toBeInTheDocument();
     expect(at.lines()).toEqual(['- a1', '- b2']);
   });
@@ -282,7 +327,7 @@ describe('Deleting a rule', () => {
     const at = await open([rules(['a1', 'b2', 'c3'])]);
     await at.user.click(within(await at.page()).getByRole('button', { name: /^b2/ }));
     await at.c.store({ promptDb: { ...at.c.data.promptDb, contextBlocks: [rules(['new', 'a1', 'b2', 'c3'])] } });
-    await at.user.click(screen.getByRole('button', { name: 'Delete rule' }));
+    await drop(at.user);
     await gone();
     expect(at.lines()).toEqual(['- new', '- a1', '- c3']);
   });

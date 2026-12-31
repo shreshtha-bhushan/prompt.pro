@@ -4,7 +4,7 @@ import { ask, type Answer, type Upgraded } from '../lib/chrome';
 import { changes } from '@ui/lib/diff';
 import { ago, count } from '@ui/lib/format';
 import { move, prefersCalm } from '@ui/lib/motion';
-import { useDelete } from '../lib/remove';
+import { useAskDelete, useDelete } from '../lib/remove';
 import { STRATEGIES } from '@ui/lib/strategies';
 import { isLimitReached, limitOf, suggestTitle } from '../lib/shared';
 import { sound } from '@ui/lib/sound';
@@ -55,12 +55,13 @@ export function ResultView({ item, text = item.text, onText, wait, notes = [], t
   const [view, setView] = useState<View>('new');
   const page = usePage();
   const del = useDelete();
+  const sure = useAskDelete();
   const original = item.originalText && withoutDirective(item.originalText);
   const title = headline(item);
   const shown = view === 'old' && original ? original : text;
   const scored = item.score !== undefined && item.scoreBefore !== undefined;
   const facts = [siteName(item.site), strategyName(item.strategy), fresh ? '' : ago(item.timestamp)].filter(Boolean);
-  const remove = useOnce(async () => { if (await del('upgrade', [{ id: item.id, title, text: item.text }], 'Deleted from history')) page.close(); });
+  const remove = useOnce(async () => { if (await sure('upgrade', title) && await del('upgrade', [{ id: item.id, title, text: item.text }], 'Deleted from history')) page.close(); });
   return (
     <Page title="Upgrade" actions={
       <Menu label="More" trigger={<button type="button" className="rd bare" aria-label="More"><Icon name="more" /></button>}

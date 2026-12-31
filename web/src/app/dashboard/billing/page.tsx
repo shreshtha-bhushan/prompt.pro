@@ -6,7 +6,7 @@ import { BillingClient } from "./billing-client"
 
 export const dynamic = "force-dynamic"
 
-export const metadata: Metadata = { title: "Plans and billing | PromptPro", description: "Your plan, your credits, and what each plan includes.", robots: { index: false, follow: false } }
+export const metadata: Metadata = { title: "Plans and Billing | PromptPro", description: "Your plan, your credits, and what each plan includes.", robots: { index: false, follow: false } }
 
 export default async function BillingPage({ searchParams }: { searchParams: Promise<{ status?: string | string[] }> }) {
   const { userId } = await auth()

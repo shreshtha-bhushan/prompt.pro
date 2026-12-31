@@ -21,7 +21,7 @@ const PAYMENT_NOTICES = new Map([
 export function BillingClient({ plan, status }: { plan: Promise<EntitlementSnapshot | null>; status?: string }) {
   const notice = PAYMENT_NOTICES.get(status ?? "")
   return <>
-    <Toolbar title="Plans and billing" />
+    <Toolbar title="Plans and Billing" />
     <div className="view"><div className="page mid920">
       {notice && <p role="status" className="grp notice">{notice}</p>}
       <Suspense fallback={<><div className="grp nowP" role="status" aria-label="Loading your plan"><div className="bone" /><div className="bone" /></div><Compare current={null} isAdmin={false} /></>}>

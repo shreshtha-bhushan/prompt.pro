@@ -43,6 +43,12 @@ describe("what is saved", () => {
     const hits = await findSaved(cloud.as("u1"), "u1", "menu");
     assert.deepEqual(hits.map((h) => `${h.kind}: ${h.title}`).sort(), ["note: Voice", "prompt: Menu", "prompt: Newsletter", "prompt: Old", "upgrade: Write about food"]);
   });
+  it("a project's rules say whose they are and open the rules", async () => {
+    const { rows: [p] } = await cloud.db.query<{ id: string }>("insert into projects (user_id, name) values ('u1','Acme rules') returning id");
+    await cloud.db.query("insert into snippets (user_id, title, content, type, kind, project_id) values ('u1','Rules','- No emojis','context','rules',$1)", [p.id]);
+    const [hit] = await findSaved(cloud.as("u1"), "u1", "emojis");
+    assert.deepEqual([hit.kind, hit.title, hit.projectId, hit.href], ["note", "Rules", p.id, `/dashboard/library?project=${p.id}&id=rules`]);
+  });
   it("gives at most five of each kind", async () => {
     for (let i = 0; i < 8; i++) await save(`menu ${i}`, "menu");
     assert.equal((await find("menu")).length, 5);

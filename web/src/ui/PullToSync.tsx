@@ -11,7 +11,7 @@ const HELD = 52;
 
 /**
  * Pull the list down to sync it. Our star fills on the way and turns while it works. A finger, a touchpad or the mouse can
- * do it, a mouse wheel cannot. Goes first inside a `.pane`. `run` answers whether everything is up to date.
+ * do it, a mouse wheel cannot. Goes first inside a `.pane` or `.pn`. `run` answers whether everything is up to date.
  */
 export function PullToSync({ enabled, run }: { enabled: boolean; run: () => Promise<boolean> }) {
   const el = useRef<HTMLDivElement>(null);
@@ -21,7 +21,7 @@ export function PullToSync({ enabled, run }: { enabled: boolean; run: () => Prom
 
   useLayoutEffect(() => {
     const box = el.current!;
-    const pane = box.closest<HTMLElement>('.pane')!;
+    const pane = box.closest<HTMLElement>('.pane,.pn')!;
     const { on, stop } = listen(pane);
     let g: { touch?: boolean; id?: number; x: number; y: number; on?: boolean } | null = null;
     let pulling = false;

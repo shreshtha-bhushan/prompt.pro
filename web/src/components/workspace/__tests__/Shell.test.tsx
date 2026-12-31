@@ -97,7 +97,7 @@ it('the account menu leads to Settings, Plans, Help and out', async () => {
   const user = userEvent.setup();
   await open();
   await user.click(screen.getByRole('button', { name: /Asha Rao/ }));
-  expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Settings', 'Plans and billing', 'Help', 'Sign out']);
+  expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Settings', 'Plans and Billing', 'Help', 'Sign out']);
   await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
   expect(router.push).toHaveBeenCalledWith('/dashboard/settings');
   await user.click(screen.getByRole('button', { name: /Asha Rao/ }));
@@ -113,7 +113,7 @@ it('on a phone the panel’s bar is there, Context opens the last project, and t
   const bar = screen.getByRole('navigation', { name: 'Sections' });
   expect(within(bar).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/dashboard', '/dashboard/history', '/dashboard/library', '/dashboard/library?project=p2']);
   await user.click(screen.getByRole('button', { name: 'Account' }));
-  expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Search', 'Studio', 'Analytics', 'Settings', 'Plans and billing', 'Help', 'Sign out']);
+  expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Search', 'Studio', 'Analytics', 'Settings', 'Plans and Billing', 'Help', 'Sign out']);
 });
 
 it('a last project that is gone, or of someone else, leads to General', async () => {

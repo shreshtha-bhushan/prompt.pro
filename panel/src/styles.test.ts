@@ -3,7 +3,7 @@ import parts from '@ui/ui.css?raw';
 import styles from './styles.css?raw';
 
 /** The old toggle, the rings, the star that turns, and the light over the words while an upgrade runs */
-const OWN_TIME = ['.sw', '.st', '.ptr', '.sweep', '.heat'];
+const OWN_TIME = ['.sw', '.st', '.ptr', '.sweep', '.logo-shader'];
 
 it('nothing in the styles takes longer than 320 ms, but for what has a time of its own', () => {
   const css = (parts + styles).replace(/\/\*[\s\S]*?\*\//g, '');

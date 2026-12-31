@@ -25,7 +25,7 @@ export interface Summary {
   series: Counted[];
   current: Fact[];
   /** Null when the period before is not kept any more */
-  previous: { upgrades: number; credits: number; score: Score | null; activeDays: number; series: number[] } | null;
+  previous: { upgrades: number; credits: number; score: Score | null; activeDays: number; series: number[]; creditSeries: number[] } | null;
 }
 
 /** Midnight here, some days from the day of `now` */
@@ -55,7 +55,7 @@ export function buckets(range: Range, now: number, kept = 365): Bucket[] {
   return all;
 }
 
-const mean = (facts: Fact[]): Score | null => {
+export const mean = (facts: Fact[]): Score | null => {
   const scored = facts.filter((f) => f.before !== undefined && f.after !== undefined);
   const average = (key: "before" | "after") => Math.round(scored.reduce((sum, f) => sum + f[key]!, 0) / scored.length);
   return scored.length ? { before: average("before"), after: average("after") } : null;
@@ -64,15 +64,18 @@ const local = (utcDay: string) => { const [y, m, d] = utcDay.split("-").map(Numb
 const within = <T>(all: T[], time: (one: T) => number, from: number, to: number) => all.filter((one) => time(one) >= from && time(one) < to);
 
 export function summary(facts: Fact[], charges: Charge[] | null, range: Range, now: number, kept = 365): Summary {
+  // In the evening west of London the ledger has tomorrow's date already
+  const today = day(now, 0);
+  const paidOn = (c: Charge) => Math.min(local(c.day), today);
   const count = (parts: { from: number; to: number }[]) => {
     const from = parts[0].from;
     const to = parts.at(-1)!.to;
     const own = within(facts, (f) => f.at, from, to);
-    const paid = charges && within(charges, (c) => local(c.day), from, to);
+    const paid = charges && within(charges, paidOn, from, to);
     const cost = (f: Fact[], c: Charge[] | null) => (c ? c.reduce((sum, one) => sum + one.credits, 0) : f.reduce((sum, one) => sum + upgradeCost(one.strategy), 0));
     return {
       own, paid, upgrades: own.length, credits: cost(own, paid), score: mean(own), activeDays: new Set(own.map((f) => day(f.at, 0))).size,
-      parts: parts.map((part) => { const mine = within(own, (f) => f.at, part.from, part.to); return { upgrades: mine.length, score: mean(mine), credits: cost(mine, paid && within(paid, (c) => local(c.day), part.from, part.to)) }; }),
+      parts: parts.map((part) => { const mine = within(own, (f) => f.at, part.from, part.to); return { upgrades: mine.length, score: mean(mine), credits: cost(mine, paid && within(paid, paidOn, part.from, part.to)) }; }),
     };
   };
   const now1 = buckets(range, now, kept);
@@ -83,7 +86,7 @@ export function summary(facts: Fact[], charges: Charge[] | null, range: Range, n
     ...figures, days, estimated: !charges, current: own,
     modes: paid && paid.reduce((sum, c) => ({ ...sum, [c.mode]: sum[c.mode] + c.runs }), { quick: 0, advanced: 0, max: 0 }),
     series: now1.map((b, i) => ({ ...b, ...parts[i] })),
-    previous: before && { upgrades: before.upgrades, credits: before.credits, score: before.score, activeDays: before.activeDays, series: before.parts.map((p) => p.upgrades) },
+    previous: before && { upgrades: before.upgrades, credits: before.credits, score: before.score, activeDays: before.activeDays, series: before.parts.map((p) => p.upgrades), creditSeries: before.parts.map((p) => p.credits) },
   };
 }
 

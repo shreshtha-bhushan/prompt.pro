@@ -2,7 +2,6 @@
 import { useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { count, daysBetween, midnight } from './lib/format';
 
-const WEEKS = 13;
 /** Whites of the star, from none to the most on one day */
 const LEVELS = [0.07, 0.26, 0.48, 0.72, 0.95];
 /** Our server sends no more than this */
@@ -18,13 +17,18 @@ interface Props {
   now?: number;
   /** The counted number, when `times` may be only the newest of them */
   total?: number;
+  weeks?: number;
+  title?: string;
 }
 
 const write = (t: number, how: Intl.DateTimeFormatOptions) => new Date(t).toLocaleDateString('en-GB', how);
 const nameOf = (t: number, n: number, long: 'long' | 'short' = 'long') => `${write(t, { weekday: long })} ${write(t, { day: 'numeric', month: long })}, ${count(n, 'upgrade')}`;
 
-/** The upgrades of the last 13 weeks, a square for each day, weeks from left to right. */
-export function Activity({ times, days, onDay, now = Date.now(), total: counted }: Props) {
+/** Where there is no room for all weeks, they slide sideways, and today is in sight first */
+const toNow = (weeks: HTMLElement | null) => { if (weeks) weeks.scrollLeft = weeks.scrollWidth; };
+
+/** The upgrades of the last weeks, a square for each day, weeks from left to right. */
+export function Activity({ times, days, onDay, now = Date.now(), total: counted, weeks: WEEKS = 13, title = 'Activity' }: Props) {
   const [said, setSaid] = useState('');
   const [at, setAt] = useState<number | null>(null);
   const today = new Date(now);
@@ -72,11 +76,13 @@ export function Activity({ times, days, onDay, now = Date.now(), total: counted 
   };
 
   return <>
-    <h2 className="lab">Activity</h2>
-    <section className="grp cal" aria-label="Activity">
+    <h2 className="lab">{title}</h2>
+    <section className="grp cal" aria-label={title} style={{ '--weeks': WEEKS } as CSSProperties}>
       <p className="hd"><b>{(counted ?? total).toLocaleString('en')}{counted === undefined && times.length >= MOST && '+'}</b> {total === 1 ? 'upgrade' : 'upgrades'} in {short ? `${days} days` : `${WEEKS} weeks`}</p>
-      <div className="mo" aria-hidden="true">{months.map(({ col, name }) => <span key={col} style={{ gridColumn: col + 1 }}>{name}</span>)}</div>
-      <div className="gd" role="group" aria-label="Upgrades by day. Arrow keys move between days." onKeyDown={move}>{cells}</div>
+      <div className="wks" ref={toNow}>
+        <div className="mo" aria-hidden="true">{months.map(({ col, name }) => <span key={col} style={{ gridColumn: col + 1 }}>{name}</span>)}</div>
+        <div className="gd" role="group" aria-label="Upgrades by day. Arrow keys move between days." onKeyDown={move}>{cells}</div>
+      </div>
       <p className="ft">
         <span>{said || (short ? `Your plan keeps ${days} days` : 'Press a day')}</span>
         <span className="wd" aria-hidden="true">Less</span>{LEVELS.map((a) => <i key={a} style={{ '--a': a } as CSSProperties} />)}<span className="wd" aria-hidden="true">More</span>

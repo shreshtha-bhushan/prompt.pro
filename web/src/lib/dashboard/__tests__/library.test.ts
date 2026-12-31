@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { Note } from "../../library-notes.ts";
 import { openCloud, type Cloud } from "./cloud.ts";
-import { addItem, blanksIn, changeItem, clearPrompts, deleteItem, deleteProject, moveNote, promptsOf, notesOf, readLibrary, saveProject } from "../library.ts";
+import { addItem, arrange, blanksIn, changeItem, clearPrompts, deleteItem, deleteProject, moveNote, promptsOf, notesOf, readLibrary, saveProject } from "../library.ts";
 
 let cloud: Cloud;
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -47,9 +47,19 @@ describe("saving", () => {
     assert.equal((await add()).state, "saved");
     assert.equal((await words()).length, 1);
   });
+  it("words written after a lost answer are saved too, in the same note", async () => {
+    await add();
+    const answer = await add({ title: "Voice 2", content: "Short. And warm." });
+    assert.ok(answer.state === "saved" && answer.row.content === "Short. And warm.");
+    assert.deepEqual((await words()).map((w) => [w.title, w.content]), [["Voice 2", "Short. And warm."]]);
+  });
   it("a prompt has the type that the extension's sync takes along, and no project", async () => {
     await add({ kind: "prompt" });
     assert.deepEqual(await words(), [{ title: "Voice", content: "Short.", type: "snippet", project_id: null }]);
+  });
+  it("a copy keeps where the words are from", async () => {
+    const answer = await add({ source: { site: "web", url: "https://example.com/a" } });
+    assert.ok(answer.state === "saved" && answer.row.source_site === "web" && answer.row.source_url === "https://example.com/a");
   });
   it("a note into a project that is gone says so", async () => {
     assert.deepEqual(await add({ projectId: P }), { state: "failed", message: "That project no longer exists. Choose another." });
@@ -85,6 +95,11 @@ describe("saving", () => {
     await elsewhere(long.replace("ää", "aa"));
     assert.equal((await change("Voice", "Mine.", long)).state, "changed");
   });
+  it("a long text with an emoji where it is cut can be saved", async () => {
+    const long = `${"a".repeat(199)}😀${"b".repeat(6600)}😀${"c".repeat(199)}`;
+    await add({ content: long });
+    assert.equal((await change("Voice", `${long}!`, long)).state, "saved");
+  });
   it("a note that was deleted elsewhere is gone, not made again", async () => {
     assert.equal((await change("Voice", "Mine.", "Short.")).state, "gone");
   });
@@ -103,6 +118,11 @@ describe("projects", () => {
   it("a second try of the same new project is no second project", async () => {
     await saveProject(mine(), "u1", { id: P, name: "Acme" }, true);
     assert.equal(await saveProject(mine(), "u1", { id: P, name: "Acme" }, true), null);
+  });
+  it("another name after a lost answer is that project's name", async () => {
+    await saveProject(mine(), "u1", { id: P, name: "Acme" }, true);
+    assert.equal(await saveProject(mine(), "u1", { id: P, name: "Acme web" }, true), null);
+    assert.deepEqual((await readLibrary(mine(), "u1"))!.projects.map((p) => p.name), ["Acme web"]);
   });
   it("renames, and says when the project is gone", async () => {
     await saveProject(mine(), "u1", { id: P, name: "Acme" }, true);
@@ -133,4 +153,25 @@ it("deleting prompts leaves every note", async () => {
 
 it("finds what is to be filled in, each word once", () => {
   assert.deepEqual(blanksIn("Write to {{ client }} about {{topic}} for {{client}}. {{}} {single}"), ["client", "topic"]);
+});
+
+describe("sorting and filtering a list", () => {
+  const row = (id: string, title: string, content: string, created_at: string, source_site: string | null = null): Note => ({ id, type: "context", title, content, created_at, source_site });
+  const items = [row("b", "Banana", "xx", "2026-01-02"), row("a", "apple", "x", "2026-01-03", "web"), row("c", "Item 10", "xxxx", "2026-01-01", "chatgpt"), row("d", "Item 9", "xxx", "2026-01-04")];
+  const ids = (how: Parameters<typeof arrange>[1]) => arrange(items, how).map((i) => i.id).join("");
+  it("newest, oldest, by name as people count, longest", () => {
+    assert.equal(ids({ sort: "new" }), "dabc");
+    assert.equal(ids({ sort: "old" }), "cbad");
+    assert.equal(ids({ sort: "name" }), "abdc");
+    assert.equal(ids({ sort: "long" }), "cdba");
+  });
+  it("only those that are on or off, and only the own ones or those from a website", () => {
+    const on = (item: Note) => item.id === "a" || item.id === "b";
+    assert.equal(ids({ sort: "old", use: "on", on }), "ba");
+    assert.equal(ids({ sort: "old", use: "off", on }), "cd");
+    assert.equal(ids({ sort: "old", from: "me" }), "bd");
+    assert.equal(ids({ sort: "old", from: "web" }), "ca");
+    assert.equal(ids({ sort: "old", from: "web", use: "on", on }), "a");
+  });
+  it("leaves the list it was given alone", () => assert.equal(items.map((i) => i.id).join(""), "bacd"));
 });

@@ -20,6 +20,8 @@ interface Props {
   onCancel: () => void;
   /** In front of the number of characters */
   about: ReactNode;
+  /** Below the text */
+  hint?: ReactNode;
   /** The buttons while nothing waits to be saved */
   children?: ReactNode;
 }
@@ -27,7 +29,7 @@ interface Props {
 const flat = (text: string) => text.replace(/\r\n?/g, '\n'); // a text field has no other line ends
 
 /** A title and a text. What is typed is kept until it is saved or given up, whatever happens to the saved one meanwhile. */
-export function Editor({ kind, row, isNew, draft, onDraft, onSave, onSaveNew, onCancel, about, children }: Props) {
+export function Editor({ kind, row, isNew, draft, onDraft, onSave, onSaveNew, onCancel, about, hint, children }: Props) {
   const form = useRef<HTMLFormElement>(null);
   const [problem, setProblem] = useState<Exclude<Saved, { state: 'saved' }> | null>(null);
   const old = { title: row?.title ?? '', content: flat(row?.content ?? '') };
@@ -68,6 +70,7 @@ export function Editor({ kind, row, isNew, draft, onDraft, onSave, onSaveNew, on
       <textarea className="write" name="content" aria-label={kind === 'note' ? 'Note' : 'Prompt'} maxLength={20_000} value={content} onChange={(e) => type({ content: e.target.value })}
         placeholder={kind === 'note' ? 'Short sentences. No jargon.' : 'Write the prompt. Put words to fill in between {{ and }}.'} />
       {blanks.length > 0 && <p className="blanks">To fill in each time:{blanks.map((b) => <span key={b}> <em className="blank">{b}</em></span>)}</p>}
+      {hint}
       <div className="foot"><div>
         {gone && <div className="tell" role="alert"><span>This was deleted somewhere else. Your words are still here.</span></div>}
         {clash && <div className="tell" role="alert"><span>This changed somewhere else while you were writing. Which one stays?</span></div>}

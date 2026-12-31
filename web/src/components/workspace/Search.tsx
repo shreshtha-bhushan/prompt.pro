@@ -66,7 +66,7 @@ function Field({ projects, close }: { projects: { id: string; name: string }[]; 
       ...[{ id: null, name: 'General' }, ...projects].map((p): Hit => ({ kind: 'project', id: p.id ?? 'general', title: p.name, href: projectHref(p.id) })),
       ...ACTIONS,
     ];
-    const all = rankHits(query, [...here, ...(found === 'failed' ? [] : found)]);
+    const all = rankHits(query, [...here, ...(found === 'failed' ? [] : found.map((h) => (h.projectId ? { ...h, hint: projects.find((p) => p.id === h.projectId)?.name } : h)))]);
     return GROUPS.flatMap(([kind]) => all.filter((h) => h.kind === kind).slice(0, kind === 'page' ? 8 : 5));
   }, [query, projects, found]);
   const chosen = Math.min(at, hits.length - 1);
@@ -100,7 +100,7 @@ function Field({ projects, close }: { projects: { id: string; name: string }[]; 
             <h3 id={`hits-${kind}`}>{name}</h3>
             {some.map(({ hit, i }) => (
               <div key={hit.id} role="option" id={`hit-${i}`} aria-selected={i === chosen} onPointerMove={() => { if (i !== chosen) setAt(i); }} onClick={() => go(hit)}>
-                <Icon name={kind === 'page' ? PLACES.find((p) => p.id === hit.id)!.icon : icon} size={18} /><b>{hit.title}</b>{hit.hint && <small>{hit.hint}</small>}
+                <Icon name={kind === 'page' ? PLACES.find((p) => p.id === hit.id)!.icon : icon} size={18} /><b>{hit.title}</b>{hit.hint && <>{' '}<small>{hit.hint}</small></>}
               </div>
             ))}
           </div>

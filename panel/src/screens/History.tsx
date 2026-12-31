@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
 import { SITES, useChat } from '../lib/chat';
 import { ask, type Upgraded } from '../lib/chrome';
+import { arrangeUpgrades } from '../lib/arrange';
+import { DATES, UPGRADE_SORTS, type UpgradeSort } from '@ui/lib/arrange';
 import { ago, count, daysBetween, groupOf, midnight, shortDate, timeOf } from '@ui/lib/format';
-import { useDelete } from '../lib/remove';
+import { useAskDelete, useDelete } from '../lib/remove';
 import { useStore } from '../lib/store';
 import { useInsert } from '../lib/write';
 import { copyText } from '@ui/CopyButton';
@@ -15,7 +17,8 @@ import { usePage, useSheet } from '@ui/surfaces';
 import { SwipeRow } from '@ui/SwipeRow';
 import { useToast } from '@ui/Toast';
 import { Bones, Empty, syncAccount, Tell } from './parts';
-import { headline, Result, siteName } from './Result';
+import { Sorting } from './Sorting';
+import { headline, Result, siteName, strategyName } from './Result';
 
 /** The account sends its newest 50 upgrades. The rest is in the dashboard. */
 const NEWEST = 50;
@@ -27,11 +30,19 @@ export function History({ day, everyDay }: { day: number | null; everyDay: () =>
   const toast = useToast();
   const [search, setSearch] = useState('');
   const find = useRef<HTMLInputElement>(null);
+  const [sort, setSort] = useState<UpgradeSort>('new');
+  const [chosen, choose] = useState({ site: '', strategy: '', days: '' });
   const word = search.trim().toLowerCase();
-  const list = history.filter((h) => (!day || midnight(h.timestamp) === day) && `${h.originalText ?? ''}\n${h.text}\n${siteName(h.site)}`.toLowerCase().includes(word));
+  const filtered = !!(day || chosen.site || chosen.strategy || chosen.days);
+  const clearFilters = () => { setSearch(''); choose({ site: '', strategy: '', days: '' }); if (day) everyDay(); find.current!.focus(); };
+  const list = arrangeUpgrades(history, { sort, ...chosen }).filter((h) => (!day || midnight(h.timestamp) === day) && `${h.originalText ?? ''}\n${h.text}\n${siteName(h.site)}`.toLowerCase().includes(word));
+  // Only what is in the list can be chosen, and what is chosen already
+  const choices = (of: 'site' | 'strategy', name: (value?: string) => string) => [...new Set([...history.map((h) => h[of]), chosen[of]])].filter((v): v is string => !!v && !!name(v)).map((value) => ({ value, title: name(value) })).sort((a, b) => a.title.localeCompare(b.title));
+  const sites = choices('site', siteName);
+  const strategies = choices('strategy', strategyName);
   const groups: { name: string; items: Upgraded[] }[] = [];
   for (const h of list) {
-    const name = groupOf(h.timestamp);
+    const name = sort === 'jump' || sort === 'score' ? UPGRADE_SORTS.find((s) => s.value === sort)!.title : groupOf(h.timestamp);
     if (groups.at(-1)?.name !== name) groups.push({ name, items: [] });
     groups.at(-1)!.items.push(h);
   }
@@ -48,12 +59,17 @@ export function History({ day, everyDay }: { day: number | null; everyDay: () =>
     {loading ? <Bones rows={4} /> : !history.length ? (
       <Empty icon="history" title="No upgrades yet">Prompts you upgrade in a chat are kept here.</Empty>
     ) : <>
-      <Find ref={find} label="Search history" value={search} onChange={setSearch} />
-      {day && <div className="chips"><button type="button" aria-pressed="true" aria-label={`Only ${shortDate(day)}. Show every day`} onClick={() => { everyDay(); find.current!.focus(); }}>{shortDate(day)} <span aria-hidden="true">✕</span></button></div>}
-      {!list.length && !word ? (
-        <Empty icon="history" title="No upgrades left">What you upgraded on {shortDate(day!)} has been deleted.</Empty>
+      <Sorting sort={{ value: sort, start: 'new', options: UPGRADE_SORTS, onPick: setSort }} filters={[
+        ...(sites.length > 1 ? [{ name: 'Site', value: chosen.site, every: 'Every site', options: sites, onPick: (site: string) => choose((all) => ({ ...all, site })) }] : []),
+        ...(strategies.length > 1 ? [{ name: 'Strategy', value: chosen.strategy, every: 'Every strategy', options: strategies, onPick: (strategy: string) => choose((all) => ({ ...all, strategy })) }] : []),
+        { name: 'Date', value: day ? 'day' : chosen.days, title: day ? shortDate(day) : undefined, every: 'Any time', options: DATES, onPick: (days) => { choose((all) => ({ ...all, days })); if (day) everyDay(); } }
+      ]}><Find ref={find} label="Search history" value={search} onChange={setSearch} /></Sorting>
+      {!list.length && day && !word && !chosen.site && !chosen.strategy ? (
+        <Empty icon="history" title="No upgrades left">What you upgraded on {shortDate(day)} has been deleted.</Empty>
+      ) : !list.length && filtered ? (
+        <Empty icon="find" title="No matches" action="Clear" onAction={clearFilters}>Try other words, or clear the filters.</Empty>
       ) : !list.length ? (
-        <Empty icon="find" title="No matches" action="Clear search" onAction={() => { setSearch(''); find.current!.focus(); }}>{day ? `Nothing on ${shortDate(day)}` : 'Nothing in your history'} has “{search.trim()}”.</Empty>
+        <Empty icon="find" title="No matches" action="Clear search" onAction={() => { setSearch(''); find.current!.focus(); }}>Nothing in your history has “{search.trim()}”.</Empty>
       ) : <>
         <Tell />
         {groups.map(({ name, items }) => (
@@ -74,6 +90,7 @@ function Entry({ item }: { item: Upgraded }) {
   const menu = useMenu();
   const toast = useToast();
   const del = useDelete();
+  const sure = useAskDelete();
   const { ready, insert } = useInsert();
   const title = headline(item);
   const open = () => page.open(<Result item={item} />);
@@ -83,7 +100,7 @@ function Entry({ item }: { item: Upgraded }) {
   // "Yesterday" is above it already
   const when = daysBetween(item.timestamp, Date.now()) === 1 ? timeOf(item.timestamp) : ago(item.timestamp);
   return (
-    <SwipeRow id={item.id} left={ready ? { label: 'Insert', run: put } : undefined} right={{ label: 'Delete', run: () => del('upgrade', [{ id: item.id, title, text: item.text }], 'Deleted from history') }}
+    <SwipeRow id={item.id} left={ready ? { label: 'Insert', run: put } : undefined} right={{ label: 'Delete', ask: () => sure('upgrade', title), run: () => del('upgrade', [{ id: item.id, title, text: item.text }], 'Deleted from history') }}
       onMenu={(from, at, keys, remove) => menu(from, [
         { key: 'open', title: 'Open', icon: 'next', onPick: open },
         ...(ready ? [{ key: 'insert', title: `Insert in ${SITES[site!]}`, icon: 'out' as const, onPick: put }] : []),

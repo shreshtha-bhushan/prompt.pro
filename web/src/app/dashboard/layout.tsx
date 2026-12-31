@@ -30,7 +30,8 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   })
 
   return (
-    <Shell userId={userId} sidebar={sidebar}>
+    // Another account starts anew: nothing of the one before may stay on the page
+    <Shell key={userId} userId={userId} sidebar={sidebar}>
       <DashboardSync userId={userId} />
       {children}
     </Shell>

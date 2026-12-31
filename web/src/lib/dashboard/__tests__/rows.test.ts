@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { openCloud, type Cloud } from "./cloud.ts";
-import { clearUpgrades, dayRange, deleteUpgrade, mergeRows, nextPage, oneUpgrade, renew, siteName, strategyName, type Asked, type Upgrade } from "../rows.ts";
+import { clearUpgrades, dayRange, deleteUpgrade, lastDays, mergeRows, nextPage, oneUpgrade, renew, siteName, strategyName, type Asked, type Upgrade } from "../rows.ts";
 
 const row = (id: string, text = "") => ({ id, text });
 const ids = (rows: { id: string }[]) => rows.map((r) => r.id).join("");
@@ -43,6 +43,14 @@ describe("a day in the user's own time zone", () => {
   for (const wrong of [null, "", "2026-13-01", "2026-02-31", "today", "2026-1-1"]) it(`${wrong} is no day`, () => assert.equal(dayRange(wrong), null));
 });
 
+describe("the last days", () => {
+  const now = new Date(2026, 11, 28, 15).getTime();
+  it("today is from this midnight to the next, and 7 days have today in them", () => {
+    assert.deepEqual(lastDays(1, now), { from: new Date(2026, 11, 28).toISOString(), to: new Date(2026, 11, 29).toISOString() });
+    assert.equal(lastDays(7, now).from, new Date(2026, 11, 22).toISOString());
+  });
+});
+
 describe("history, page by page", () => {
   let cloud: Cloud;
   before(async () => { cloud = await openCloud(); });
@@ -50,7 +58,7 @@ describe("history, page by page", () => {
   beforeEach(async () => { await cloud.db.query("delete from snippets"); await cloud.db.query("delete from optimization_logs"); cloud.requests.length = 0; cloud.failing = () => 0; });
   const add = (values: Partial<Upgrade> & { user?: string } = {}) => cloud.db.query<{ id: string }>(
     "insert into optimization_logs (user_id, site, strategy, original_prompt, upgraded_prompt, score_before, score_after, created_at) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id",
-    [values.user ?? "u1", values.site ?? "chatgpt", "enhance", values.original_prompt ?? "text", values.upgraded_prompt ?? "better", values.score_before ?? null, values.score_after ?? null, values.created_at ?? "2026-12-28T10:00:00.123456Z"]).then((r) => r.rows[0].id);
+    [values.user ?? "u1", values.site ?? "chatgpt", values.strategy ?? "enhance", values.original_prompt ?? "text", values.upgraded_prompt ?? "better", values.score_before ?? null, values.score_after ?? null, values.created_at ?? "2026-12-28T10:00:00.123456Z"]).then((r) => r.rows[0].id);
   const page = (asked: Asked = {}) => nextPage(cloud.as("u1"), "u1", asked);
   const all = async (asked: Asked = {}) => {
     const rows: Upgrade[] = [];
@@ -106,6 +114,27 @@ describe("history, page by page", () => {
     assert.equal(more, false);
     assert.equal(new Date(since!).getTime(), Date.parse("2026-12-01T10:00:00Z"));
     assert.deepEqual(texts(await all({ sort: "jump", size: 1 })), ["+50", "+10 newer", "+10"]);
+  });
+  it("the oldest first, page after page, also at the same moment", async () => {
+    for (let n = 1; n <= 5; n++) await add({ original_prompt: String(n), created_at: n < 4 ? "2026-12-21T10:00:00.5Z" : `2026-12-2${n}T10:00:00.5Z` });
+    const rows = await all({ sort: "old", size: 2 });
+    assert.equal(new Set(rows.map((r) => r.id)).size, 5);
+    assert.deepEqual(texts(rows).slice(3), ["4", "5"]);
+    assert.deepEqual(texts(await all({ sort: "old", size: 2, query: "text" })), []);
+  });
+  it("the highest score first, page after page, without those that have none", async () => {
+    await add({ original_prompt: "80", score_before: 70, score_after: 80, created_at: "2026-12-01T10:00:00Z" });
+    await add({ original_prompt: "95", score_before: 94, score_after: 95, created_at: "2026-11-01T10:00:00Z" });
+    await add({ original_prompt: "none" });
+    await add({ original_prompt: "80 newer", score_before: 10, score_after: 80, created_at: "2026-12-02T10:00:00Z" });
+    assert.deepEqual(texts(await all({ sort: "score", size: 1 })), ["95", "80 newer", "80"]);
+    assert.deepEqual(texts(await all({ sort: "score", size: 1, query: "80" })), ["80 newer", "80"]);
+  });
+  it("one strategy", async () => {
+    await add({ original_prompt: "short", strategy: "concise" });
+    await add({ original_prompt: "long", strategy: "elaborate" });
+    assert.deepEqual(texts(await all({ strategy: "concise" })), ["short"]);
+    assert.deepEqual(texts(await all({ strategy: "elaborate", sort: "jump" })), []);
   });
   it("it sorts the newest 1,000", async () => {
     await cloud.db.query("insert into optimization_logs (user_id, original_prompt, score_before, score_after, created_at) select 'u1', n::text, 50, 50 + n % 40, '2026-12-28T10:00:00Z'::timestamptz - n * interval '1 hour' from generate_series(1, 1100) n");

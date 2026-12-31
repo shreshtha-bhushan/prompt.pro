@@ -63,6 +63,25 @@ html,body,#root{height:100%}
 .ghost.next.red{background:none}
 .find-notes{margin-top:12px}
 .find-notes+.grp{margin-top:12px}
+/* how a list is sorted and filtered: a button beside the search, and the filters in use */
+.sorting{display:flex;align-items:center;gap:8px}
+.sorting .find{flex:1;min-width:0}
+.sorting .rd{width:44px;height:44px;box-shadow:inset 0 0 0 1px var(--dim)}
+.sorting .rd.on{background:var(--picked);color:var(--on-light);box-shadow:none}
+.sorting .day{flex:1;margin:0 0 0 14px;font-size:15px;line-height:20px;font-weight:600;color:var(--ink)}
+.sorting:has(.day){margin:18px 0 10px}
+.used{display:flex;flex-wrap:wrap;gap:10px 8px;margin-top:10px}
+.used button{position:relative;display:flex;align-items:center;gap:6px;max-width:100%;height:34px;padding:0 10px 0 14px;border-radius:17px;background:var(--raised);font-size:14px;font-weight:550}
+.used button::after{content:"";position:absolute;inset:-5px 0}
+.used span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.used svg{flex:none;color:var(--soft)}
+.used+.grp{margin-top:14px}
+.sheet .chips{margin-top:0}
+.sheet .chips button:not([aria-checked=true],[aria-pressed=true]){background:rgb(var(--light)/.09)}
+.sheet .lab{margin-top:18px}
+.sheet .two{margin-top:24px}
+.sheet .two .cta{margin-top:0}
+.sheet .two .ghost:disabled{opacity:.4}
 .sites{margin:10px -14px -14px;border-radius:0 0 20px 20px}
 .row.credits{display:block;padding-bottom:14px}
 .credits .line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px}
@@ -106,8 +125,8 @@ html,body,#root{height:100%}
 .caps button:last-child{justify-content:center;width:48px;border-radius:6px 22px 22px 6px;border-left:1px solid var(--line)}
 .caps .in{color:var(--ok)}
 .msgc .cta{min-height:46px}
-.busy .heat{inset:0 0 34%;z-index:0}
-.busy .heat::after{background:linear-gradient(#08080873,#0808080d 30%,#0808080d 55%,#080808)}
+.busy .logo-shader{inset:0 0 34%;z-index:0}
+.busy .logo-shader::after{background:linear-gradient(#08080873,#0808080d 30%,#0808080d 55%,#080808)}
 .busy .body{display:flex;flex-direction:column;min-height:100%}
 .busy .say{position:relative;margin:auto 0 40px;font-size:22px;line-height:28px;font-weight:700;letter-spacing:-.02em}
 .push.busy .sheetbar{background:none;backdrop-filter:none;border:0;box-shadow:none}
@@ -127,10 +146,10 @@ html,body,#root{height:100%}
 /* sign-in and first steps */
 .start{position:absolute;inset:0;z-index:10;background:var(--canvas);display:flex;flex-direction:column;padding:20px 20px 24px;overflow:hidden auto;scrollbar-width:none;transition:opacity .24s ease,visibility 0s}
 .start.gone{opacity:0;visibility:hidden;transition:opacity .24s ease,visibility 0s .24s}
-.start .heat{inset:0 0 30%;z-index:0}
-.start .heat::after{background:linear-gradient(to bottom,#08080873,#0808080d 26%,#0808080d 52%,#080808)}
-.start .heat.gone{opacity:0}
-.start>:not(.heat){position:relative}
+.start .logo-shader{inset:0 0 30%;z-index:0}
+.start .logo-shader::after{background:linear-gradient(to bottom,#08080873,#0808080d 26%,#0808080d 52%,#080808)}
+.start .logo-shader.gone{opacity:0}
+.start>:not(.logo-shader){position:relative}
 .start:focus{outline:0}
 .start h1{font-size:32px;line-height:36px;font-weight:600;letter-spacing:-.025em;text-wrap:balance}
 .start .say{margin:10px 0 24px;font-size:15px;line-height:22px;color:var(--soft);text-wrap:pretty}

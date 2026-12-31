@@ -6,12 +6,14 @@ import { ENDS, isHandover, listen } from './gesture';
 
 type Run = () => unknown;
 interface Side { label: string; run: Run }
+/** With `ask` nothing goes before it answers true. `pageKey`: the page has its own Delete key. */
+interface Away extends Side { ask?: () => Promise<boolean>; pageKey?: boolean }
 interface Props {
   id: string;
   /** Behind the row on the left: put it in the chat */
   left?: Side;
   /** Behind the row on the right: delete it. When `run` answers false, the row comes back. */
-  right?: Side;
+  right?: Away;
   /** Right-click, or the menu key */
   onMenu?: (from: HTMLElement, at: { x: number; y: number }, keys: boolean, remove: () => void) => void;
   children: ReactNode;
@@ -71,6 +73,11 @@ export function SwipeRow({ id, left, right, onMenu, children }: Props) {
     };
     /** The store takes the row away. Until then it stays folded. */
     const remove = async () => {
+      const { ask } = now.current.right!;
+      if (ask) {
+        rest(-ROOM);
+        if (!(await ask())) { rest(0); return; }
+      }
       row.classList.remove('drag');
       row.classList.add('out', 'armed', 'gone');
       if (current?.el === row) current = null;
@@ -86,7 +93,9 @@ export function SwipeRow({ id, left, right, onMenu, children }: Props) {
       }
     };
     /** Without the movement. The focus goes to the row after it, or to the tab. */
-    const leave = () => {
+    const leave = async () => {
+      const { ask } = now.current.right ?? {};
+      if (ask && !(await ask())) return;
       const next = [row.nextElementSibling, row.previousElementSibling].find((r) => r?.classList.contains('swipe'));
       const to = next?.querySelector<HTMLElement>('button.row,.row button') ?? document.querySelector<HTMLElement>('.nav :is([aria-selected=true],[aria-current=page])');
       now.current.right?.run();
@@ -162,11 +171,11 @@ export function SwipeRow({ id, left, right, onMenu, children }: Props) {
       now.current.onMenu(button, keys ? { x: r.left + 24, y: r.bottom - 8 } : { x: e.clientX, y: e.clientY }, keys, leave);
     });
     on<KeyboardEvent>('keydown', (e) => {
-      if (e.key !== 'Delete' || !now.current.right) return;
+      if (e.key !== 'Delete' || !now.current.right || now.current.right.pageKey) return;
       e.preventDefault();
-      leave();
+      void leave();
     });
-    const pane = row.closest('.pane');
+    const pane = row.closest('.pane,.pn');
     const scrolled = () => { if (current?.el === row) rest(0); };
     pane?.addEventListener('scroll', scrolled, { passive: true });
     return () => {

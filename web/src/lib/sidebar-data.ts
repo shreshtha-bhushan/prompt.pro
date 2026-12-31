@@ -8,6 +8,7 @@
 import { getCurrentUser } from "@/lib/current-user"
 import { getEntitlement } from "@/lib/entitlement"
 import { createClient } from "@/lib/supabase/server"
+import { nameFor } from "./dashboard/name"
 import { countThings, type Counts } from "./dashboard/sidebar-counts"
 
 /** What could not be read is missing, never 0 */
@@ -30,7 +31,7 @@ export async function getSidebarData(userId: string | null): Promise<SidebarData
   ])
   return {
     ...counts,
-    name: user?.fullName || user?.firstName || null,
+    name: user && nameFor({ fullName: user.fullName || user.firstName, username: user.username, email: user.primaryEmailAddress?.emailAddress }),
     // Without a profile row, 50 credits on Free would be a guess
     ...(entitlement && (entitlement.found || entitlement.isAdmin) && {
       creditsBalance: entitlement.creditsBalance,

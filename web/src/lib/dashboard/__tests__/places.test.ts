@@ -34,6 +34,6 @@ describe("places", () => {
     const inside = (where: "sidebar" | "phone" | "account") => PLACES.filter((p) => p.in.includes(where)).map((p) => p.label);
     assert.deepEqual(inside("sidebar"), ["Home", "Studio", "History", "Library", "Analytics"]);
     assert.deepEqual(inside("phone"), ["Home", "History", "Library", "Context"]);
-    assert.deepEqual(inside("account"), ["Settings", "Plans and billing", "Help"]);
+    assert.deepEqual(inside("account"), ["Settings", "Plans and Billing", "Help"]);
   });
 });

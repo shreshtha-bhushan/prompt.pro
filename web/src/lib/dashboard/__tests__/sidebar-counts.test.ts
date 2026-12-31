@@ -25,6 +25,13 @@ describe("the sidebar's numbers", () => {
     assert.equal(got.historyCount, 0);
   });
 
+  it("a project's rules are not one of its notes", async () => {
+    await cloud.db.query("insert into snippets (user_id, type, kind, title, content, project_id) values ('u1', 'context', 'rules', 'Rules', '- One', $1)", [beta]);
+    const got = await countThings(cloud.as("u1"), "u1");
+    assert.deepEqual(got.projects?.map((p) => p.notes), [7, 0]);
+    await cloud.db.query("delete from snippets where kind = 'rules'");
+  });
+
   it("stays right when the server gives fewer rows at once than there are", async () => {
     cloud.mostRows = 3;
     const got = await countThings(cloud.as("u1"), "u1");

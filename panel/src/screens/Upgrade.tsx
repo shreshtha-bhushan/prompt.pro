@@ -12,7 +12,7 @@ import { siteIn, useWrite, type Place } from '../lib/write';
 import { flyStar } from '@ui/fly';
 import { Mark } from '@ui/icons';
 import { Reveal } from '@ui/Reveal';
-import { Star } from '@ui/Star';
+import { LogoShader } from '@ui/logo-shader';
 import { StateButton } from '@ui/StateButton';
 import { Status, type State } from '@ui/Status';
 import { Page, usePage } from '@ui/surfaces';
@@ -178,7 +178,7 @@ function Waiting({ choices, upgrade }: { choices: UpgradeChoices | null; upgrade
   const notes = upgrade?.blocks;
   if (notes) facts.push(!notes.length ? 'Without notes' : `With ${notes.length > 2 ? `${notes.length} notes from ${upgrade.projectName || 'General'}` : notes.map((n) => n.title).join(' and ')}`);
   return (
-    <Page title="" busy behind={<Star place="upgrade" />}>
+    <Page title="" busy behind={<LogoShader look="upgrade" />}>
       <p className="say"><span className="sweep" role="status">Upgrading your message</span><span className="fact"><Reveal key={at % facts.length} text={facts[at % facts.length]} /></span></p>
     </Page>
   );

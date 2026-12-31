@@ -4,7 +4,9 @@ import { projectHref } from "./places.ts";
 import { headline } from "./titles.ts";
 
 export type HitKind = "page" | "project" | "note" | "prompt" | "upgrade" | "action";
-export type Hit = { kind: HitKind; id: string; title: string; hint?: string; href?: string };
+export type Hit = { kind: HitKind; id: string; title: string; hint?: string; href?: string;
+  /** The project it belongs to, when its title does not say enough */
+  projectId?: string | null };
 
 const MOST = 5;
 const SAVED: HitKind[] = ["note", "prompt", "upgrade"];
@@ -25,7 +27,7 @@ export function rankHits(query: string, hits: Hit[]): Hit[] {
 }
 
 type Asked = { data: unknown[] | null; error: unknown };
-type Saved = { id: string; title: string | null; project_id: string | null };
+type Saved = { id: string; title: string | null; project_id: string | null; kind: string | null };
 type Upgrade = { id: string; original_prompt: string | null; upgraded_prompt: string | null; created_at: string };
 
 /** Notes, prompts and upgrades with these words, at most five of each. Throws when a part could not be searched. */
@@ -38,7 +40,7 @@ export async function findSaved(client: Pick<SupabaseClient, "from">, userId: st
     if (failed) throw failed.error;
     return [...new Map(answers.flatMap((a) => (a.data ?? []) as T[]).map((row) => [row.id, row])).values()].slice(0, MOST);
   };
-  const snippets = (column: string) => client.from("snippets").select("id,title,project_id").eq("user_id", userId).ilike(column, like).order("created_at", { ascending: false }).limit(MOST).abortSignal(signal);
+  const snippets = (column: string) => client.from("snippets").select("id,title,project_id,kind").eq("user_id", userId).ilike(column, like).order("created_at", { ascending: false }).limit(MOST).abortSignal(signal);
   const upgraded = (column: string) => client.from("optimization_logs").select("id,original_prompt,upgraded_prompt,created_at").eq("user_id", userId).ilike(column, like).order("created_at", { ascending: false }).limit(MOST).abortSignal(signal);
   const [notes, prompts, upgrades] = await Promise.all([
     both<Saved>(["title", "content"], (column) => snippets(column).eq("type", "context")),
@@ -46,7 +48,7 @@ export async function findSaved(client: Pick<SupabaseClient, "from">, userId: st
     both<Upgrade>(["original_prompt", "upgraded_prompt"], upgraded),
   ]);
   return [
-    ...notes.map((n): Hit => ({ kind: "note", id: n.id, title: n.title || "Untitled", href: `${projectHref(n.project_id)}&id=${n.id}` })),
+    ...notes.map((n): Hit => (n.kind === "rules" ? { kind: "note", id: n.id, title: "Rules", projectId: n.project_id, href: `${projectHref(n.project_id)}&id=rules` } : { kind: "note", id: n.id, title: n.title || "Untitled", href: `${projectHref(n.project_id)}&id=${n.id}` })),
     ...prompts.map((p): Hit => ({ kind: "prompt", id: p.id, title: p.title || "Untitled", href: `/dashboard/library?id=${p.id}` })),
     ...upgrades.map((u): Hit => ({ kind: "upgrade", id: u.id, title: headline(u.original_prompt, u.upgraded_prompt), hint: ago(u.created_at), href: `/dashboard/history?id=${u.id}` })),
   ];

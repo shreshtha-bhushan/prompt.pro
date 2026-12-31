@@ -1,5 +1,5 @@
 /** What an upgrade costs, and what to say when it went wrong. The server and Studio both use it, so that the price on the button is the one that is charged. */
-import { CREDIT_COSTS, type OptimizationMode } from "../plans.ts";
+import { CREDIT_COSTS, PLAN_CONFIG, canUseMode, type OptimizationMode, type PlanTier } from "../plans.ts";
 
 /** The mode an upgrade runs in. Without one it follows the strategy. */
 export function modeFor(strategy?: string, requested?: OptimizationMode): OptimizationMode {
@@ -9,6 +9,10 @@ export function modeFor(strategy?: string, requested?: OptimizationMode): Optimi
   return "quick";
 }
 export const upgradeCost = (strategy: string, requested?: OptimizationMode): number => CREDIT_COSTS[modeFor(strategy, requested)];
+
+const TIERS = Object.keys(PLAN_CONFIG) as PlanTier[];
+/** The name of the first plan with a mode */
+export const planWith = (mode: OptimizationMode) => PLAN_CONFIG[TIERS.find((tier) => canUseMode(tier, mode)) ?? "max"].name;
 
 export interface Failure { title: string; text: string; retry: boolean; code?: string }
 const LOST: Failure = { title: "We don’t know yet whether this finished", text: "The connection broke off. Try again looks for this same upgrade, so you won’t pay for it twice.", retry: true };

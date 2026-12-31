@@ -9,35 +9,38 @@ import { Go } from "@/components/workspace/Go"
 import { Inspector, useInspector } from "@/components/workspace/Inspector"
 import { Tool, Toolbar, Tools } from "@/components/workspace/Toolbar"
 import { useSaveToLibrary } from "@/components/workspace/useSaveToLibrary"
-import { modeFor, upgradeCost } from "@/lib/dashboard/costs"
 import { takeDraft } from "@/lib/dashboard/draft"
 import { useSwitches } from "@/lib/dashboard/edits"
 import { readLastProject } from "@/lib/dashboard/last-project"
-import { notesOf, readLibrary, type Library } from "@/lib/dashboard/library"
-import { isOn, notesInUse, setSwitch } from "@/lib/dashboard/note-switches"
-import { isBusy, useStudio, type Run, type UpgradeBody } from "@/lib/dashboard/studio"
+import { notesOf, readLibrary, rulesOf, type Library } from "@/lib/dashboard/library"
+import { inUse, isOn, notesInUse, rulesTold, setSwitch, tally } from "@/lib/dashboard/note-switches"
+import { isBusy, useStudio, type StudioState, type Run, type UpgradeBody } from "@/lib/dashboard/studio"
 import { headline, suggestTitle } from "@/lib/dashboard/titles"
-import { canUseMode, type PlanTier } from "@/lib/plans"
+import { canUseMode, CREDIT_COSTS, type PlanTier } from "@/lib/plans"
+import { fits } from "@/lib/shared"
 import { takeServerAnswer } from "@/lib/server-answer"
 import { Changes } from "@/ui/Changes"
 import { CopyButton } from "@/ui/CopyButton"
 import { Icon } from "@/ui/icons"
-import { fits } from "@/ui/lib/fits"
 import { count, shortDate } from "@/ui/lib/format"
 import { useOnline } from "@/ui/lib/hooks"
+import { MODE_KEYS, MODES } from "@/ui/lib/modes"
 import { STRATEGIES } from "@/ui/lib/strategies"
 import { TONES } from "@/ui/lib/tones"
 import { Menu } from "@/ui/Menu"
 import { Segments } from "@/ui/Segments"
-import { Star } from "@/ui/Star"
+import { LogoShader } from "@/ui/logo-shader"
 import { StateButton, useAction } from "@/ui/StateButton"
 import { SwitchRow } from "@/ui/Switch"
 import { useToast } from "@/ui/Toast"
+import { FindNotes } from "./find-notes"
+import { ModeChoice } from "./mode-choice"
 
 const PROMPT_MAX = 10_000
+/** With more notes than these, the strategy below them would be out of sight */
+const NOTES_SHOWN = 5
 const SITE = "Dashboard (Manual)" // how History knows Studio
-const WAYS = [...STRATEGIES, { value: "role", label: "Expert", emoji: "🎓", about: "Opens by naming the right expert." }]
-const wayOf = (strategy: string) => WAYS.find((w) => w.value === strategy) ?? WAYS[0]
+const wayOf = (strategy: string) => STRATEGIES.find((w) => w.value === strategy) ?? STRATEGIES[0]
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /** Your prompt, and beside it what became of it */
@@ -52,50 +55,64 @@ export function OptimizationClient({ first }: { first: Promise<Library | null> }
   const inspector = useInspector()
   const switches = useSwitches(userId)
   const studio = useStudio(userId, { db, refresh })
-  const { text, strategy, tone, noFluff, lowToken, run } = studio
+  const { text, tone, noFluff, lowToken, run } = studio
+  const { value: strategy } = wayOf(studio.strategy) // one that is no longer offered is Enhance
   const field = useRef<HTMLTextAreaElement>(null)
   const out = useRef<HTMLElement>(null)
   const { library, failed, again } = useLibrary(first)
+  const [opened, setOpened] = useState<string | null>(null) // the project with its whole list
 
   // A text on its way from another page
   const { now, set, leave, restore } = studio
-  const tools = useRef({ now, set, leave, restore, toast })
-  useEffect(() => { tools.current = { now, set, leave, restore, toast } })
+  /** Undo. What was written since can come back the same way. */
+  const putBack = (old: StudioState) => {
+    const since = now()
+    restore(old)
+    if (since.text.trim() && since.text !== old.text) toast("Your earlier prompt is back", () => putBack(since))
+  }
+  const tools = useRef({ now, set, leave, putBack, toast })
+  useEffect(() => { tools.current = { now, set, leave, putBack, toast } })
   useEffect(() => {
     const handed = takeDraft(userId)
     if (!handed) return
-    const { now, set, leave, restore, toast } = tools.current
+    const { now, set, leave, putBack, toast } = tools.current
     const old = now()
     leave()
     set({ text: handed.text, projectId: handed.projectId })
-    if (old.text.trim() && old.text !== handed.text && old.text.trim() !== old.run?.sent.text) toast("Your earlier prompt was replaced", () => restore(old))
+    if (old.text.trim() && old.text !== handed.text && old.text.trim() !== old.run?.sent.text) toast("Your earlier prompt was replaced", () => putBack(old))
   }, [userId])
 
   const wanted = studio.projectId === undefined ? (library ? readLastProject(userId) : null) : studio.projectId
   const project = library?.projects.find((p) => p.id === wanted)
   const projectId = project?.id ?? null // one that was deleted is General
   const place = project?.name ?? "General"
+  const where = projectId ?? "general"
   const using = library ? notesInUse(library.items, projectId, switches) : []
-  const read = fits(using)
-  const blocks = using.map((n, i) => ({ title: n.title.slice(0, 200), content: n.content.slice(0, read[i].used) })).filter((b) => b.content)
-
   const words = text.trim()
-  const body: UpgradeBody = { text: words, strategy, tone, noFluff, lowTokenEnabled: lowToken, site: SITE, ...(blocks.length && { contextBlocks: blocks }) }
+  const read = fits(words, using) // the same choice as in the extension
+  const blocks = read.map((f) => ({ title: f.title.slice(0, 200), content: f.content })).filter((b) => b.content)
+  const uses = library ? tally(inUse(library.items, projectId, switches).filter((_, i) => read[i].content)).words : ""
+  const notes = library ? notesOf(library.items, projectId) : []
+  const shown = notes.length > NOTES_SHOWN + 1 && opened !== where ? notes.slice(0, NOTES_SHOWN) : notes
+  const rules = library && rulesOf(library.items, projectId)
+
+  const admin = !!numbers?.isAdmin
+  const tier = numbers?.planTier as PlanTier | undefined
+  const last = !tier || admin ? "max" : MODE_KEYS.filter((m) => canUseMode(tier, m)).at(-1) ?? "quick"
+  const mode = MODE_KEYS[Math.min(MODE_KEYS.indexOf(studio.mode), MODE_KEYS.indexOf(last))] ?? "quick" // the plan may have changed
+
+  const body: UpgradeBody = { text: words, strategy, mode, tone, noFluff, lowTokenEnabled: lowToken, site: SITE, ...(blocks.length && { contextBlocks: blocks }) }
   const busy = isBusy(run)
   const fresh = run?.state === "done" && (same(run.sent, body) || (!library && run.sent.text === words)) // the notes may not be there yet
 
   const way = wayOf(strategy)
-  const admin = !!numbers?.isAdmin
-  const tier = numbers?.planTier as PlanTier | undefined
-  const locked = (value: string) => !!tier && !admin && !canUseMode(tier, modeFor(value))
-  const cost = upgradeCost(strategy)
+  const cost = CREDIT_COSTS[mode]
   const left = numbers?.creditsBalance
   const over = words.length - PROMPT_MAX
   const plans = <Go className="link" href="/dashboard/billing">See plans</Go>
   const blocked = !online ? "You’re offline. Your prompt stays here."
     : over > 0 ? `${count(over, "character")} too long.`
-    : locked(strategy) ? <>{way.label} needs Plus. {plans}</>
-    : left !== undefined && !admin && left < cost ? <>{left ? `${way.label} needs ${count(cost, "credit")} and you have ${left}.` : "No credits left."}{numbers?.creditsResetAt && ` More on ${shortDate(numbers.creditsResetAt)}.`} {plans}</>
+    : left !== undefined && !admin && left < cost ? <>{left ? `${MODES[mode].name} needs ${count(cost, "credit")} and you have ${left}.` : "No credits left."}{numbers?.creditsResetAt && ` More on ${shortDate(numbers.creditsResetAt)}.`} {plans}</>
     : null
   const waits = !library && !failed
   const can = !!words && !blocked && !busy && !waits
@@ -104,7 +121,7 @@ export function OptimizationClient({ first }: { first: Promise<Library | null> }
     if (!can) return
     // The same words that did not come through keep their id, so nobody pays twice
     if (run?.failure?.retry && same(run.sent, body)) studio.retry()
-    else studio.start(body, place)
+    else studio.start(body, place, uses)
     if (out.current && field.current && out.current.offsetTop > field.current.offsetTop) out.current.scrollIntoView({ behavior: "smooth", block: "start" })
   }
   const latest = useRef(upgrade)
@@ -124,10 +141,10 @@ export function OptimizationClient({ first }: { first: Promise<Library | null> }
     studio.leave()
     studio.set({ text: "" })
     field.current?.focus()
-    toast(busy ? "Started a new prompt. The other one goes to History." : "Started a new prompt", () => studio.restore(old))
+    toast(busy ? "Started a new prompt. The other one goes to History." : "Started a new prompt", () => putBack(old))
   }
 
-  const summary = [way.label, `${tone} tone`, blocks.length ? count(blocks.length, "note") : "no notes"].join(", ")
+  const summary = [way.label, MODES[mode].name, `${tone} tone`, uses || "no notes"].join(", ")
   return <>
     <Toolbar title="Studio" actions={<>
       {(text || run) && <Tools><Tool icon="plus" label="Start a new prompt" onClick={startNew} /></Tools>}
@@ -154,14 +171,18 @@ export function OptimizationClient({ first }: { first: Promise<Library | null> }
         <h2 className="lab">Notes</h2>
         {failed ? <div className="tell"><span>Couldn’t load your notes.</span><button type="button" className="ghost sm" onClick={again}>Try again</button></div> : (
           <div className="grp">
-            <Menu label="Project" trigger={<button type="button" className="row" disabled={!library} aria-label={`Project: ${place}. Change project`}><span className="tx"><b>{place}</b><small>{!library ? "Loading" : blocks.length ? `${count(blocks.length, "note")}, ${blocks.reduce((n, b) => n + b.content.length, 0).toLocaleString("en")} characters` : "No notes on"}</small></span><span className="ico"><Icon name="updown" size={15} /></span></button>}
+            <Menu label="Project" trigger={<button type="button" className="row" disabled={!library} aria-label={`Project: ${place}. Change project`}><span className="tx"><b>{place}</b><small>{!library ? "Loading" : blocks.length ? `${uses}, ${blocks.reduce((n, b) => n + b.content.length, 0).toLocaleString("en")} characters` : "No notes on"}</small></span><span className="ico"><Icon name="updown" size={15} /></span></button>}
               items={[{ id: null, name: "General" }, ...(library?.projects ?? [])].map((p) => ({ key: p.id ?? "general", title: p.name, checked: p.id === projectId, onPick: () => studio.set({ projectId: p.id }) }))} />
-            {library && notesOf(library.items, projectId).map((n) => <SwitchRow key={n.id} label={n.title || "Untitled"} checked={isOn(n, switches)} onChange={(on) => setSwitch(userId, n.id, on)} />)}
+            {rules && <SwitchRow label="Rules" note={rulesTold(rules, switches)} checked={isOn(rules, switches)} onChange={(on) => setSwitch(userId, rules.id, on)} />}
+            {shown.map((n) => <SwitchRow key={n.id} label={n.title || "Untitled"} checked={isOn(n, switches)} onChange={(on) => setSwitch(userId, n.id, on)} />)}
+            {shown.length < notes.length && <button type="button" className="row" onClick={() => setOpened(where)}><span className="tx"><b>Show all {notes.length} notes</b></span><span className="ico"><Icon name="down" size={16} /></span></button>}
           </div>
         )}
+        {projectId && <FindNotes prompt={words} notes={notes} place={place} onOpen={() => { if (!pane) inspector.toggle() }} onDone={() => setOpened(where)} />}
         <h2 className="lab">Strategy</h2>
-        <Segments label="Strategy" value={strategy} onChange={(value) => studio.set({ strategy: value })} options={WAYS.map(({ value, label, emoji }) => ({ value: value as string, label, emoji, note: locked(value) ? "Needs Plus" : admin ? undefined : count(upgradeCost(value), "credit") }))} />
+        <Segments label="Strategy" value={strategy} onChange={(value) => studio.set({ strategy: value })} options={STRATEGIES} />
         <p className="why">{way.about}</p>
+        <ModeChoice mode={mode} last={last} onMode={(m) => studio.set({ mode: m })} />
         <h2 className="lab">Writing</h2>
         <div className="grp">
           <Menu label="Tone" trigger={<button type="button" className="row"><span className="tx"><b>Tone</b></span><span className="val">{TONES.find((t) => t.toLowerCase() === tone) ?? tone}<Icon name="updown" size={15} /></span></button>}
@@ -169,7 +190,7 @@ export function OptimizationClient({ first }: { first: Promise<Library | null> }
           <SwitchRow label="No filler" checked={noFluff} onChange={(on) => studio.set({ noFluff: on })} />
           <SwitchRow label="Low token mode" checked={lowToken} onChange={(on) => studio.set({ lowToken: on })} />
         </div>
-        {read.some((f) => f.used < f.size) && <><h2 className="lab">What the AI gets</h2><Gets notes={using} /></>}
+        {read.some((f) => f.used < f.size) && <><h2 className="lab">What the AI gets</h2><Gets notes={using} query={words} /></>}
       </Inspector>
       <p className="sr" role="status">{run?.state === "done" ? "Your upgraded prompt is ready" : ""}</p>
     </div>
@@ -197,13 +218,12 @@ function useLibrary(first: Promise<Library | null>) {
   return { library, failed: failed && !library, again }
 }
 
-function Waiting({ run: { sent, state } }: { run: Run }) {
-  const notes = sent.contextBlocks?.length
+function Waiting({ run: { sent, state, uses } }: { run: Run }) {
   return <>
-    <Star place="upgrade" />
+    <LogoShader look="upgrade" />
     <p className="say">
       <span className="sweep" role="status">{state === "asking" ? "Looking for your upgrade" : "Upgrading your prompt"}</span>
-      <span className="fact">{state === "asking" ? "The connection broke off. This can take a minute." : `${wayOf(sent.strategy).label}, ${sent.tone} tone${notes ? `, ${count(notes, "note")}` : ""}`}</span>
+      <span className="fact">{state === "asking" ? "The connection broke off. This can take a minute." : `${wayOf(sent.strategy).label}, ${MODES[sent.mode ?? "quick"].name}, ${sent.tone} tone${uses ? `, ${uses}` : ""}`}</span>
     </p>
   </>
 }
@@ -230,13 +250,12 @@ function Result({ run, fresh, onSaveAgain }: { run: Run; fresh: boolean; onSaveA
   const original = run.sent.text
   const better = run.result ?? ""
   const shown = view === "old" ? original : better
-  const notes = run.sent.contextBlocks?.length
   const [state, save] = useAction(() => keep(suggestTitle(headline(original, better)), better, setSaved))
   return <>
     <div className="ph"><h2>{fresh ? "Result" : "Last result"}</h2><small>{count(better.length, "character")}</small></div>
     <Segments label="Version" value={view} onChange={setView} options={[{ value: "new", label: "Upgraded" }, { value: "diff", label: "Changes" }, { value: "old", label: "Original" }]} />
     {view === "diff" ? <Changes before={original} after={better} /> : <div className="paper">{shown}</div>}
-    {!!notes && <p className="why">Used {count(notes, "note")} from {run.from}.</p>}
+    {run.uses && <p className="why">Used {run.uses} from {run.from}.</p>}
     <div className="pf end">
       {run.logged === false && <div className="tell" role="alert"><span>This upgrade is not in your History.</span><button type="button" className="ghost sm" onClick={onSaveAgain}>Save again</button></div>}
       <CopyButton className={fresh ? "cta" : "ghost"} picture text={shown} />

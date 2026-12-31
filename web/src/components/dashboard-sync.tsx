@@ -62,11 +62,14 @@ export function DashboardSync({ userId }: { userId: string }) {
     }
     
     window.addEventListener("message", handleMessage)
+    // A deletion in another tab may not be told, so whoever comes back gets the news then
+    window.addEventListener("focus", refresh)
 
     return () => {
       clearTimeout(timer)
       if (channel) channel.unsubscribe()
       window.removeEventListener("message", handleMessage)
+      window.removeEventListener("focus", refresh)
     }
   }, [userId, router, getToken])
 

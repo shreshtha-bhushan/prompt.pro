@@ -28,4 +28,6 @@ export default [
   // The parts of the side panel keep their latest props in a ref while they draw. They have no compiler and no
   // concurrent drawing to fear, and their tests cover it.
   { files: ["src/ui/**"], rules: { "react-hooks/refs": "warn" } },
+  // bklit-ui's charts, kept as they come from its registry
+  { files: ["src/components/charts/**"], rules: { "react-hooks/refs": "warn" } },
 ];
