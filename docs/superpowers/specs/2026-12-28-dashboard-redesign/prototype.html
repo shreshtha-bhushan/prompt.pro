@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>PromptPro dashboard prototype</title>
+<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="dashboard.css">
+</head><body>
+<div class="demo"><b>Dashboard prototype, sample data</b>
+<span>Nothing here is sent or saved</span>
+<label>Show <select id="dState"><option value="">Plus plan</option><option value="free">Free plan</option><option value="ultra">Ultra plan</option><option value="empty">Nothing saved yet</option><option value="low">No credits left</option><option value="fail">Upgrade fails</option><option value="offline">Offline</option><option value="expired">Session ended</option><option value="noext">No extension</option><option value="loading">Loading</option></select></label></div>
+<div class="win" id="win">
+ <aside class="bar" id="bar" aria-label="Sidebar"></aside>
+ <main class="main" id="main">
+  <div class="sky" id="sky" hidden></div>
+  <header class="tool" id="tool"></header>
+  <div class="body" id="body"></div>
+ </main>
+ <nav class="nav" id="nav" aria-label="Sections"></nav>
+ <div class="dim" id="veil" hidden></div>
+ <section class="spot" id="spot" role="dialog" aria-modal="true" aria-label="Search" inert><label><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4 4"/></svg><input id="spotQ" type="text" placeholder="Search PromptPro" aria-label="Search pages, projects, notes, prompts and history" role="combobox" aria-expanded="true" aria-controls="spotR" autocomplete="off" spellcheck="false"></label><div class="res" id="spotR" role="listbox" aria-label="Results"></div></section>
+ <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT" tabindex="-1" inert></section>
+ <span class="live" id="live" role="status"></span><div class="toast" id="toast" role="status" hidden></div>
+</div>
+<script src="../2026-12-27-side-panel/heatmap.js"></script>
+<script src="../2026-12-27-side-panel/parts.js"></script>
+<script src="prototype.js"></script>
+</body></html>

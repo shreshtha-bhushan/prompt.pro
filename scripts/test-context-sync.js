@@ -63,6 +63,20 @@ const tests = {
     await s.refresh();
     assert.deepStrictEqual(await s.ticks(), { Voice: false, Shared: true, 'New here': true, 'New shared': false });
   },
+  async 'a rule that is switched off stays off on this device, through a refresh and a save, and is never sent'() {
+    const s = start({ accounts: { user_1: { projects: [ACME], blocks: [{ ...RULES, content: '- a\n- b' }] } }, projects: [ACME], blocks: [] });
+    await s.refresh();
+    const off = async () => (await s.state()).blocks.find((b) => b.id === RULES.id).off;
+    assert.strictEqual((await s.send('CONTEXT_SET_RULE', { id: RULES.id, rule: 'a', on: false })).ok, true);
+    await s.send('CONTEXT_SET_RULE', { id: RULES.id, rule: 'a', on: false }); // twice is once
+    assert.deepStrictEqual(await off(), ['a']);
+    await s.refresh(); assert.deepStrictEqual(await off(), ['a']);
+    await s.send('CONTEXT_SAVE_BLOCK', { id: RULES.id, title: 'Rules', content: '- a\n- b\n- c', projectId: ACME.id }); assert.deepStrictEqual(await off(), ['a']);
+    await s.send('CONTEXT_SAVE_BLOCK', { id: RULES.id, title: 'Rules', content: '- a2\n- b\n- c', projectId: ACME.id, off: ['a2'] }); assert.deepStrictEqual(await off(), ['a2']);
+    await s.send('CONTEXT_SET_RULE', { id: RULES.id, rule: 'a2', on: true }); assert.deepStrictEqual(await off(), []);
+    await s.send('CONTEXT_SAVE_BLOCK', { id: RULES.id, title: 'Rules', content: '- a2', projectId: ACME.id, off: [] }); assert.strictEqual(await off(), undefined);
+    assert(!s.writes().some((w) => 'off' in w));
+  },
   async 'a failed answer and an incomplete answer remove nothing'() {
     const s = start({ accounts: { user_1: { projects: [], blocks: [B(2, 'Kept')] } }, blocks: [{ ...B(1, 'Only here'), active: true }, B(2, 'Kept')] });
     s.cloud.hook = () => ({ status: 503, body: {} });

@@ -31,6 +31,30 @@ describe('Context', () => {
     expect(pane).toHaveTextContent('1 of 2 notes on');
   });
 
+  it('filters and sorts the notes for the eye', async () => {
+    const web = { id: 'n5', title: 'A guide', content: 'From the web, and long enough to be the longest.', projectId: 'p1', active: false, source: { site: 'web', url: 'https://example.com/a' } };
+    const { user, pane } = await open({ store: store([...NOTES, web]) });
+    const titles = () => within(pane).queryAllByRole('button', { name: /^Edit / }).map((b) => b.getAttribute('aria-label')!.slice(5));
+    const pick = async (group: string, choice: string) => {
+      await user.click(screen.getByRole('button', { name: /^Sort and filter/ }));
+      const box = within(screen.getByRole('dialog', { name: 'Sort and filter' }));
+      await user.click(within(box.getByRole('radiogroup', { name: group })).getByRole('radio', { name: choice }));
+      await user.click(box.getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    };
+    expect(titles()).toEqual(['React stack', 'Launch date', 'A guide']);
+    await pick('Sort', 'Name, A to Z');
+    expect(titles()).toEqual(['A guide', 'Launch date', 'React stack']);
+    await pick('On or off', 'Off');
+    expect(titles()).toEqual(['A guide', 'Launch date']);
+    await pick('Source', 'From a website');
+    expect(titles()).toEqual(['A guide']);
+    await pick('On or off', 'On');
+    expect(pane).toHaveTextContent('No note fits these filters.');
+    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(titles()).toEqual(['A guide', 'Launch date', 'React stack']);
+  });
+
   it('a switch tells the worker, and shows at once', async () => {
     const { c, user } = await open();
     await user.click(screen.getByRole('switch', { name: 'Launch date' }));
@@ -146,9 +170,25 @@ describe('A note', () => {
     const { c, user } = await open({ answers: { DELETE_LATER: { ok: true, key: 'k1' }, UNDO_DELETE: { ok: true } } });
     screen.getByRole('button', { name: 'Edit React stack' }).focus();
     await user.keyboard('{Delete}');
+    await user.click(within(await screen.findByRole('dialog', { name: 'Delete this note?' })).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(c.asked('DELETE_LATER')).toHaveLength(1));
     expect(c.asked('DELETE_LATER')).toEqual([{ kind: 'note', items: [{ id: 'n1', title: 'React stack', text: 'Next.js and TypeScript.' }], forAccount: 'user_a' }]);
     await user.click(await screen.findByRole('button', { name: 'Undo' }));
     expect(c.asked('UNDO_DELETE')).toEqual([{ key: 'k1', forAccount: 'user_a' }]);
+  });
+
+  it('asked from its editor, Keep goes back to what was typed', async () => {
+    const { c, user } = await open();
+    await user.click(screen.getByRole('button', { name: 'Edit React stack' }));
+    await user.type(screen.getByLabelText('Title'), ' 2');
+    await user.click(screen.getByRole('button', { name: 'Delete note' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete this note?' })).getByRole('button', { name: 'Keep' }));
+    expect(within(screen.getByRole('dialog', { name: 'Edit note' })).getByLabelText('Title')).toHaveValue('React stack 2');
+    expect(c.asked('DELETE_LATER')).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Delete note' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete this note?' })).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(c.asked('DELETE_LATER')).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('a right-click offers the same', async () => {

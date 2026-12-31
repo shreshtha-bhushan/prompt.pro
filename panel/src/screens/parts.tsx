@@ -1,13 +1,13 @@
 import { useRef, type ReactNode } from 'react';
 import { ask } from '../lib/chrome';
 import { useGo } from '../lib/go';
-import { useOnline } from '../lib/hooks';
+import { useOnline } from '@ui/lib/hooks';
 import { PLANS, planAfter, planName } from '../lib/plans';
 import { limitOf } from '../lib/shared';
 import { useStore } from '../lib/store';
-import { Icon, type IconName } from '../ui/icons';
-import { StateButton, useAction } from '../ui/StateButton';
-import { useSheet } from '../ui/surfaces';
+import { Icon, type IconName } from '@ui/icons';
+import { StateButton, useAction } from '@ui/StateButton';
+import { useSheet } from '@ui/surfaces';
 
 /** Grey bars in the shape of what is coming */
 export const Bones = ({ rows }: { rows: number }) => (

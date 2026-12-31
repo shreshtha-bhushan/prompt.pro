@@ -1,14 +1,21 @@
 import { useEffect, useRef } from 'react';
-import { count } from '../lib/format';
-import { useRules } from '../lib/rules';
+import { count } from '@ui/lib/format';
+import { useRules, type Rule } from '../lib/rules';
+import { useSoon } from '@ui/lib/hooks';
 import { isLimitReached, limitOf } from '../lib/shared';
 import { useStore } from '../lib/store';
-import { Icon } from '../ui/icons';
-import { Page, usePage, useSheet } from '../ui/surfaces';
-import { Switch } from '../ui/Switch';
+import { Icon } from '@ui/icons';
+import { Page, usePage, useSheet } from '@ui/surfaces';
+import { Switch } from '@ui/Switch';
 import { Empty, LimitSheet } from './parts';
 import { CheckButton } from './CheckSheet';
 import { RuleSheet } from './RuleSheet';
+
+/** “3 rules”, or “2 of 3 rules on” when some are switched off */
+const howMany = (rules: Rule[]) => {
+  const on = rules.filter((rule) => rule.on).length;
+  return on === rules.length ? count(on, 'rule') : `${on} of ${count(rules.length, 'rule')} on`;
+};
 
 /** The project's rules, above its notes */
 export function RulesRow() {
@@ -22,10 +29,21 @@ export function RulesRow() {
         <button type="button" className="row" onClick={open}>{row('What every reply must follow')}<span className="ico"><Icon name="next" size={16} /></span></button>
       ) : (
         <div className="row note">
-          <button type="button" onClick={open}>{row(`${count(rules.length, 'rule')}. ${rules[0].text}`)}</button>
+          <button type="button" onClick={open}>{row(`${howMany(rules)}. ${(rules.find((rule) => rule.on) ?? rules[0]).text}`)}</button>
           <Switch label="Rules" checked={on} onChange={setOn} />
         </div>
       )}
+    </div>
+  );
+}
+
+function One({ rule, onEdit }: { rule: Rule; onEdit: () => void }) {
+  const { setRule } = useRules();
+  const [on, setOn] = useSoon(rule.on);
+  return (
+    <div className="row note">
+      <button type="button" onClick={onEdit}><span className="tx wrap long"><b>{rule.text}</b><small>{rule.how}</small></span></button>
+      <Switch label={`Use “${rule.text}”`} checked={on} onChange={(to) => { setOn(to); setRule(rule.text, to); }} />
     </div>
   );
 }
@@ -55,13 +73,10 @@ export function Rules() {
       ) : <>
         <div className="grp" style={{ marginTop: 16 }}>
           {rules.map((rule) => (
-            <button type="button" className="row" key={`${rule.at} ${rule.text}`} onClick={() => sheet.open('Edit rule', <RuleSheet rule={rule} />)}>
-              <span className="tx wrap long"><b>{rule.text}</b><small>{rule.how}</small></span>
-              <span className="ico"><Icon name="next" size={16} /></span>
-            </button>
+            <One key={`${rule.at} ${rule.text}`} rule={rule} onEdit={() => sheet.open('Edit rule', <RuleSheet rule={rule} />)} />
           ))}
         </div>
-        <p className="why">Checked on this device, only when you press the button.</p>
+        <p className="why">A rule that is off stays here, but the AI doesn’t get it. Rules are checked on this device, only when you press the button.</p>
       </>}
     </Page>
   );

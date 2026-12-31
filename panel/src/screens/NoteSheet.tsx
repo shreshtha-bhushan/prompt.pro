@@ -1,16 +1,16 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { SITES, siteOf, type SiteId } from '../lib/chat';
 import { ask, type Answer, type Block } from '../lib/chrome';
-import { shortDate } from '../lib/format';
-import { useDelete } from '../lib/remove';
+import { shortDate } from '@ui/lib/format';
+import { useAskDelete, useDelete } from '../lib/remove';
 import { hostOf, isLimitReached, limitOf } from '../lib/shared';
 import { useStore } from '../lib/store';
-import { Field, Form, TextField } from '../ui/Form';
-import { Icon } from '../ui/icons';
-import { Menu } from '../ui/Menu';
-import { useSheet } from '../ui/surfaces';
-import { Swap } from '../ui/Swap';
-import { useToast } from '../ui/Toast';
+import { Field, Form, TextField } from '@ui/Form';
+import { Icon } from '@ui/icons';
+import { Menu } from '@ui/Menu';
+import { useSheet } from '@ui/surfaces';
+import { Swap } from '@ui/Swap';
+import { useToast } from '@ui/Toast';
 import { LimitSheet, useOnce } from './parts';
 
 /** A new note, or one to edit */
@@ -18,6 +18,7 @@ export function NoteSheet({ note }: { note?: Block }) {
   const { account, project } = useStore();
   const sheet = useSheet();
   const del = useDelete();
+  const sure = useAskDelete();
   // One id for every try, so that a second one can't save it twice
   const id = useMemo(() => note?.id ?? crypto.randomUUID(), [note]);
   const [projectId, setProjectId] = useState<string | null>(note ? note.projectId ?? null : project?.id ?? null);
@@ -25,8 +26,9 @@ export function NoteSheet({ note }: { note?: Block }) {
   const [content, setContent] = useState(note?.content);
   const places = usePlaces();
   const unsaved = !!note && (title !== note.title || content !== note.content || projectId !== (note.projectId ?? null));
+  // Its yes closes the drawer
   const remove = useOnce(async () => {
-    if (await del('note', [{ id: note!.id, title: note!.title, text: note!.content }], 'Note deleted')) sheet.close();
+    if (await sure('note', note!.title, places.find((p) => p.id === (note!.projectId ?? null))?.name)) await del('note', [{ id: note!.id, title: note!.title, text: note!.content }], 'Note deleted');
   });
   return (
     <Form
@@ -40,7 +42,7 @@ export function NoteSheet({ note }: { note?: Block }) {
       note={note?.source && <From note={note} />}
       after={note && <>
         <CopyTo note={note} places={places.filter((p) => p.id !== (note.projectId ?? null))} disabled={unsaved} />
-        <button type="button" className="ghost wide next red" onClick={remove}>Delete note</button>
+        <button type="button" className="ghost wide next red" onClick={remove}><Icon name="bin" size={18} />Delete note</button>
       </>}
     >
       <Field label="Title" name="title" maxLength={200} placeholder="Brand voice" defaultValue={note?.title} onChange={(e) => setTitle(e.target.value)} />

@@ -28,20 +28,20 @@ export function SupportButton({
 }: SupportButtonProps) {
   const sizeStyles =
     size === "sm"
-      ? "h-[36px] px-3.5 text-[13px] rounded-xl"
+      ? "h-[40px] px-4 text-[15px] rounded-full"
       : size === "lg"
-      ? "h-[46px] px-6 text-[15px] rounded-[14px]"
-      : "h-[42px] px-5 text-[14px] rounded-xl"
+      ? "h-[52px] px-7 text-[17px] rounded-full"
+      : "h-[48px] px-6 text-[16px] rounded-full"
 
   const variantStyles = {
     primary:
-      "bg-gradient-to-b from-[#F5F5F7] to-[#E2E2E5] text-[#0A0A0C] font-semibold hover:brightness-105 hover:-translate-y-0.5 active:scale-[0.985] shadow-[0_2px_10px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,1)] border border-white/30",
+      "bg-white text-[#0a0a0c] font-semibold hover:bg-[#e5e5ea] active:scale-[0.985]",
     secondary:
-      "bg-white/[0.04] text-[#F5F5F7] font-medium hover:bg-white/[0.08] hover:border-white/[0.16] hover:-translate-y-0.5 active:scale-[0.985] border border-white/[0.08] shadow-sm",
+      "bg-[#2c2c2e] text-[#fafafa] font-semibold hover:bg-[#3a3a3c] active:scale-[0.985]",
     danger:
       "bg-rose-500/15 text-rose-400 font-medium hover:bg-rose-500/25 hover:border-rose-500/30 active:scale-[0.985] border border-rose-500/20 shadow-sm",
     ghost:
-      "bg-transparent text-white/50 font-medium hover:text-white hover:bg-white/[0.04] active:scale-[0.985] border border-transparent",
+      "bg-transparent text-[#aeaeb2] font-medium hover:text-white hover:bg-white/[0.04] active:scale-[0.985] border border-transparent",
   }[variant]
 
   const baseStyles = `inline-flex items-center justify-center gap-2 tracking-tight transition-all duration-150 select-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30 disabled:opacity-40 disabled:pointer-events-none disabled:active:scale-100 ${

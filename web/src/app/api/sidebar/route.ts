@@ -2,7 +2,7 @@
  * PromptPro — /api/sidebar — Current sidebar numbers for the signed-in user.
  *
  * A click inside the dashboard keeps the sidebar on screen, so it asks here for its
- * counts, credits and streak instead of getting them from a page reload.
+ * counts and credits instead of getting them from a page reload.
  */
 
 import { NextResponse } from "next/server"

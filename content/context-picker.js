@@ -449,7 +449,7 @@
 
     const drawNote = (row, block) => {
       const [title, line] = row.firstElementChild.children;
-      const text = block.content?.replace(/\s+/g, ' ').trim().slice(0, 120) || '';
+      const text = RULES.asGiven({ ...block, source: null }).content?.replace(/\s+/g, ' ').trim().slice(0, 120) || (block.kind === 'rules' ? 'All rules are off' : '');
       write(title, { text: block.title });
       write(line, { text });
       write(row, { 'aria-label': block.title, 'aria-description': text, 'aria-checked': String(!!block.active) });

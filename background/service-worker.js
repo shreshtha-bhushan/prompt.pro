@@ -1284,7 +1284,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // Projects and blocks belong to the account and are saved on the server first; ticks and
 // the current project stay on this device.
 //
-// Storage: promptDb.contextBlocks [{ id, title, content, projectId, active, createdAt, source?, pending? }]
+// Storage: promptDb.contextBlocks [{ id, title, content, projectId, active, createdAt, source?, pending?, off? }]
+//          `off` has the words of the rules that are switched off on this device. The account never gets it
 //          projects, currentProjectId
 //          contextMeta { ownerId, checkedAt, failed }  whose data this is, and the last refresh
 //          parkedAccounts [{ ownerId, at, blocks, history, library }]  what an account has only here, while
@@ -1354,6 +1355,7 @@ function mergeContext(local, server) {
     return {
       ...b,
       active: moved ? !!b.projectId : !!mine.active,
+      ...(!moved && mine.off?.length ? { off: mine.off } : {}),
       ...(mine && mine.id !== b.id ? { oldId: mine.id } : {})
     };
   });
@@ -1617,6 +1619,16 @@ const ContextStore = {
     });
   },
 
+  /** One rule of a project's rules, by its words */
+  setRule({ id, rule, on }) {
+    return withContext((s) => {
+      const block = s.promptDb.contextBlocks.find((b) => b.id === id || b.oldId === id);
+      if (!block || typeof rule !== 'string' || !rule) return;
+      const others = (block.off || []).filter((words) => words !== rule);
+      block.off = on ? others : [...others, rule];
+    });
+  },
+
   /** Callers make the id of a new project or block, so that repeating a save can't add a second one. */
   async saveProject({ id, name }) {
     const clean = String(name || '').trim();
@@ -1653,8 +1665,8 @@ const ContextStore = {
     });
   },
 
-  /** `kind: 'rules'` marks the one note that holds a project's rules. It is given when the note is made. */
-  async saveBlock({ id, title, content, projectId = null, source, kind, active, forAccount }) {
+  /** `kind: 'rules'` marks the one note that holds a project's rules. It is given when the note is made. `off`: as in setRule, when the words of a rule change. */
+  async saveBlock({ id, title, content, projectId = null, source, kind, active, off, forAccount }) {
     const text = String(content || '').trim();
     if (!text) return contextError('INVALID', 'Add some text first.');
     if (text.length > CONTEXT_MAX_CONTENT) return contextError('INVALID', 'Context can be up to 20,000 characters.');
@@ -1699,6 +1711,8 @@ const ContextStore = {
         const moved = !now || (now.projectId ?? null) !== block.projectId;
         if (typeof active === 'boolean') block.active = active;
         else block.active = moved ? !!block.projectId : !!now.active;
+        const without = Array.isArray(off) ? off.map(String) : moved ? [] : now.off || [];
+        if (without.length) block.off = without;
         if (now) blocks[index] = block;
         else blocks.push(block);
       });
@@ -1747,6 +1761,7 @@ const CONTEXT_MESSAGES = {
   GET_CONTEXT: 'get',
   CONTEXT_SET_PROJECT: 'setProject',
   CONTEXT_SET_ACTIVE: 'setActive',
+  CONTEXT_SET_RULE: 'setRule',
   CONTEXT_SAVE_PROJECT: 'saveProject',
   CONTEXT_DELETE_PROJECT: 'deleteProject',
   CONTEXT_SAVE_BLOCK: 'saveBlock',
@@ -1857,6 +1872,8 @@ importScripts('../shared/find-notes.js', '../shared/save-rules.js', 'account-syn
 // ═══════════════════════════════════════════════════════════════
 // MESSAGE HANDLER
 // ═══════════════════════════════════════════════════════════════
+
+let settingsTurn = Promise.resolve();
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!isTrustedSender(sender)) {
@@ -2289,13 +2306,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'UPDATE_SETTINGS') {
     const updates = message.payload || {};
-    chrome.storage.local.get(['settings'], (res) => {
-      const current = res.settings || {};
-      const newSettings = { ...current, ...updates };
-      chrome.storage.local.set({ settings: newSettings, ...updates }, () => {
-        sendResponse({ success: true, settings: newSettings });
-      });
-    });
+    // One after another: two changes at the same moment would undo each other
+    settingsTurn = settingsTurn.then(async () => {
+      const res = await chrome.storage.local.get(['settings']);
+      const newSettings = { ...res.settings, ...updates };
+      await chrome.storage.local.set({ settings: newSettings, ...updates });
+      sendResponse({ success: true, settings: newSettings });
+    }).catch((e) => sendResponse({ success: false, error: e.message }));
     return true;
   }
 

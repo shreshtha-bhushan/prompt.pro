@@ -1,26 +1,26 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { SITES, type SiteId } from '../lib/chat';
 import { ask, type Answer, type Upgraded } from '../lib/chrome';
-import { changes } from '../lib/diff';
-import { ago, count } from '../lib/format';
-import { move, prefersCalm } from '../lib/motion';
-import { useDelete } from '../lib/remove';
-import { STRATEGIES } from '../lib/settings';
+import { changes } from '@ui/lib/diff';
+import { ago, count } from '@ui/lib/format';
+import { move, prefersCalm } from '@ui/lib/motion';
+import { useAskDelete, useDelete } from '../lib/remove';
+import { STRATEGIES } from '@ui/lib/strategies';
 import { isLimitReached, limitOf, suggestTitle } from '../lib/shared';
-import { sound } from '../lib/sound';
+import { sound } from '@ui/lib/sound';
 import { useStore } from '../lib/store';
 import { useInsert } from '../lib/write';
-import { Collapse } from '../ui/Collapse';
-import { flyStar } from '../ui/fly';
-import { stage } from '../ui/stage';
-import { CopyButton } from '../ui/CopyButton';
-import { Icon, Mark } from '../ui/icons';
-import { Menu } from '../ui/Menu';
-import { Segments } from '../ui/Segments';
-import { StateButton } from '../ui/StateButton';
-import type { State } from '../ui/Status';
-import { Page, usePage, useSheet } from '../ui/surfaces';
-import { useToast } from '../ui/Toast';
+import { Collapse } from '@ui/Collapse';
+import { flyStar } from '@ui/fly';
+import { stage } from '@ui/stage';
+import { CopyButton } from '@ui/CopyButton';
+import { Icon, Mark } from '@ui/icons';
+import { Menu } from '@ui/Menu';
+import { Segments } from '@ui/Segments';
+import { StateButton } from '@ui/StateButton';
+import type { State } from '@ui/Status';
+import { Page, usePage, useSheet } from '@ui/surfaces';
+import { useToast } from '@ui/Toast';
 import { LimitSheet, useOnce } from './parts';
 
 /** Quick changes are sent as a directive below the text. That line is not something the user wrote. */
@@ -55,12 +55,13 @@ export function ResultView({ item, text = item.text, onText, wait, notes = [], t
   const [view, setView] = useState<View>('new');
   const page = usePage();
   const del = useDelete();
+  const sure = useAskDelete();
   const original = item.originalText && withoutDirective(item.originalText);
   const title = headline(item);
   const shown = view === 'old' && original ? original : text;
   const scored = item.score !== undefined && item.scoreBefore !== undefined;
   const facts = [siteName(item.site), strategyName(item.strategy), fresh ? '' : ago(item.timestamp)].filter(Boolean);
-  const remove = useOnce(async () => { if (await del('upgrade', [{ id: item.id, title, text: item.text }], 'Deleted from history')) page.close(); });
+  const remove = useOnce(async () => { if (await sure('upgrade', title) && await del('upgrade', [{ id: item.id, title, text: item.text }], 'Deleted from history')) page.close(); });
   return (
     <Page title="Upgrade" actions={
       <Menu label="More" trigger={<button type="button" className="rd bare" aria-label="More"><Icon name="more" /></button>}

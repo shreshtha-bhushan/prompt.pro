@@ -2,28 +2,30 @@ import { useState, type ReactNode } from 'react';
 import { SITES, useChat, type SiteId } from '../lib/chat';
 import type { Mode } from '../lib/chrome';
 import { upgradeCost } from '../lib/cost';
-import { count, greeting, resets, shortDate } from '../lib/format';
+import { count, greeting, resets, shortDate } from '@ui/lib/format';
 import { useGo } from '../lib/go';
-import { useOnline, useSoon } from '../lib/hooks';
-import { MODES, MODE_KEYS } from '../lib/modes';
+import { useOnline, useSoon } from '@ui/lib/hooks';
+import { MODES, MODE_KEYS } from '@ui/lib/modes';
 import { PLANS, planWith } from '../lib/plans';
-import { choicesFor, saveSettings, STRATEGIES, TONES } from '../lib/settings';
+import { choicesFor, saveSettings } from '../lib/settings';
+import { STRATEGIES } from '@ui/lib/strategies';
+import { TONES } from '@ui/lib/tones';
 import { blocksInUse, tally } from '../lib/shared';
 import { backLabel, useSignIn } from '../lib/signIn';
 import { useStore } from '../lib/store';
 import { useWrite } from '../lib/write';
-import { Collapse } from '../ui/Collapse';
-import { Icon, type IconName } from '../ui/icons';
-import { Menu } from '../ui/Menu';
-import { ModeSlider } from '../ui/ModeSlider';
-import { Segments } from '../ui/Segments';
-import { Star } from '../ui/Star';
-import { useSheet } from '../ui/surfaces';
-import { useToast } from '../ui/Toast';
-import { Swap } from '../ui/Swap';
-import { Ticker } from '../ui/Ticker';
-import { Reveal } from '../ui/Reveal';
-import { SwitchRow } from '../ui/Switch';
+import { Collapse } from '@ui/Collapse';
+import { Icon, type IconName } from '@ui/icons';
+import { Menu } from '@ui/Menu';
+import { ModeSlider } from '@ui/ModeSlider';
+import { Segments } from '@ui/Segments';
+import { LogoShader } from '@ui/logo-shader';
+import { useSheet } from '@ui/surfaces';
+import { useToast } from '@ui/Toast';
+import { Swap } from '@ui/Swap';
+import { Ticker } from '@ui/Ticker';
+import { Reveal } from '@ui/Reveal';
+import { SwitchRow } from '@ui/Switch';
 import { useNotes } from './notes';
 import { Bones } from './parts';
 import { ProjectSheet } from './ProjectSheet';
@@ -66,7 +68,7 @@ export function Home({ active }: { active: boolean }) {
   const waiting = store.loading || chat.loading;
   return <>
     <div className={`hero${small ? ' small' : ''}`}>
-      <Star place="home" ready={!waiting} active={active} />
+      <LogoShader look="home" ready={!waiting} active={active} />
       <h1>{store.loading ? <span style={{ visibility: 'hidden' }}>{greeting()}</span> : <>
         <Reveal text={`${greeting()}${first ? ',' : '.'}`} />{first && <><br /> <Reveal text={`${first}.`} from={2} /></>}
       </>}</h1>

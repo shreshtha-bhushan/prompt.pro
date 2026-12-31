@@ -19,6 +19,8 @@ import { findOrCreateProfile } from "./profile-store";
 export type EntitlementSnapshot = {
   tier: PlanTier;
   isAdmin: boolean;
+  /** False when no profile could be read: the plan and the credits below are then only the defaults */
+  found: boolean;
   creditsBalance: number;
   creditsResetAt: string | null;
   planStatus: string;
@@ -56,6 +58,7 @@ export async function getEntitlement(): Promise<EntitlementSnapshot | null> {
   return {
     tier,
     isAdmin,
+    found: Boolean(data),
     creditsBalance: isAdmin ? 999999 : (data?.credits_balance ?? 50),
     creditsResetAt: data?.credits_reset_at ?? null,
     planStatus: data?.plan_status ?? "none",

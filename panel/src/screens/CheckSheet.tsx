@@ -1,13 +1,13 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ask } from '../lib/chrome';
 import { SITES, useChat } from '../lib/chat';
-import { count } from '../lib/format';
+import { count } from '@ui/lib/format';
 import { around, checkRule, useRules, type Checked, type Rule } from '../lib/rules';
 import { useStore } from '../lib/store';
 import { bare, useWrite, type Place } from '../lib/write';
-import { Icon, type IconName } from '../ui/icons';
-import { usePage, useSheet } from '../ui/surfaces';
-import { useToast } from '../ui/Toast';
+import { Icon, type IconName } from '@ui/icons';
+import { usePage, useSheet } from '@ui/surfaces';
+import { useToast } from '@ui/Toast';
 import { useOnce } from './parts';
 
 interface Reply { text: string; from: 'reply' | 'selection'; url: string }
@@ -35,7 +35,7 @@ const PROBLEMS: Record<string, [title: string, text: string]> = {
 
 /** Reads the reply when the button is pressed, and never before. It stays in this panel. */
 export function CheckButton() {
-  const { rules } = useRules();
+  const rules = useRules().rules.filter((rule) => rule.on);
   const { project, analytics } = useStore();
   const chat = useChat();
   const page = usePage();
@@ -67,7 +67,7 @@ export function CheckButton() {
     sheet.open(titleOf(results), <While><Results results={results} reply={reply} place={{ tabId, url: reply.url, site }} /></While>);
   });
 
-  const why = !chat.site ? 'Open a chat to check' : chat.state === 'reload' ? `${SITES[chat.site]} needs a reload` : '';
+  const why = !rules.length ? 'Turn on a rule to check' : !chat.site ? 'Open a chat to check' : chat.state === 'reload' ? `${SITES[chat.site]} needs a reload` : '';
   return <button type="button" className="cta" disabled={!!why || chat.state !== 'ready'} onClick={check}>{why || 'Check the last reply'}</button>;
 }
 

@@ -3,12 +3,12 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { sound } from './lib/sound';
+import { sound } from '@ui/lib/sound';
 import { CHAT_URL, chatPage, fakeChrome, signedIn } from './test/chrome';
-import { finger, size } from './test/gesture';
+import { finger, size } from '@ui/test/gesture';
 import { moves } from './test/setup';
-import { ModeSlider } from './ui/ModeSlider';
-import { SwitchRow } from './ui/Switch';
+import { ModeSlider } from '@ui/ModeSlider';
+import { SwitchRow } from '@ui/Switch';
 
 const PROMPT = { id: 'l1', owner: 'user_a', title: 'Code reviewer', text: 'Review the code below.', tags: [] };
 const DONE = {

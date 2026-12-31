@@ -1,429 +1,265 @@
 "use client"
 
-import * as React from "react"
-import { useState, useMemo } from "react"
-import { createClerkSupabaseClient } from "@/lib/supabase/client"
-import {
-  Copy,
-  Check,
-  Save,
-  RotateCcw,
-  Sliders,
-  Wand2,
-  ArrowRight,
-  Terminal,
-  AlertCircle,
-  ShieldCheck,
-  RefreshCw,
-} from "lucide-react"
-import { PromptSparkleIcon } from "@/components/shared/PromptSparkleIcon"
-import { toast } from "sonner"
-import { Skeleton } from "@/components/ui/skeleton"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { useNumbersLater, useRefreshNumbers } from "@/components/workspace/data"
+import { useDb } from "@/components/workspace/db"
+import { useRoom, useShortcut } from "@/components/workspace/frame"
+import { Gets } from "@/components/workspace/Gets"
+import { Go } from "@/components/workspace/Go"
+import { Inspector, useInspector } from "@/components/workspace/Inspector"
+import { Tool, Toolbar, Tools } from "@/components/workspace/Toolbar"
+import { useSaveToLibrary } from "@/components/workspace/useSaveToLibrary"
+import { takeDraft } from "@/lib/dashboard/draft"
+import { useSwitches } from "@/lib/dashboard/edits"
+import { readLastProject } from "@/lib/dashboard/last-project"
+import { notesOf, readLibrary, rulesOf, type Library } from "@/lib/dashboard/library"
+import { inUse, isOn, notesInUse, rulesTold, setSwitch, tally } from "@/lib/dashboard/note-switches"
+import { isBusy, useStudio, type StudioState, type Run, type UpgradeBody } from "@/lib/dashboard/studio"
+import { headline, suggestTitle } from "@/lib/dashboard/titles"
+import { canUseMode, CREDIT_COSTS, type PlanTier } from "@/lib/plans"
+import { fits } from "@/lib/shared"
+import { takeServerAnswer } from "@/lib/server-answer"
+import { Changes } from "@/ui/Changes"
+import { CopyButton } from "@/ui/CopyButton"
+import { Icon } from "@/ui/icons"
+import { count, shortDate } from "@/ui/lib/format"
+import { useOnline } from "@/ui/lib/hooks"
+import { MODE_KEYS, MODES } from "@/ui/lib/modes"
+import { STRATEGIES } from "@/ui/lib/strategies"
+import { TONES } from "@/ui/lib/tones"
+import { Menu } from "@/ui/Menu"
+import { Segments } from "@/ui/Segments"
+import { LogoShader } from "@/ui/logo-shader"
+import { StateButton, useAction } from "@/ui/StateButton"
+import { SwitchRow } from "@/ui/Switch"
+import { useToast } from "@/ui/Toast"
+import { FindNotes } from "./find-notes"
+import { ModeChoice } from "./mode-choice"
 
-const STRATEGIES = [
-  {
-    id: "enhance",
-    title: "Clarity & Structure",
-    desc: "Removes ambiguity and formats inputs cleanly",
-  },
-  {
-    id: "cot",
-    title: "Chain-of-Thought",
-    desc: "Forces step-by-step reasoning before answers",
-  },
-  {
-    id: "role",
-    title: "Expert Role-Play",
-    desc: "Assigns authoritative persona and constraints",
-  },
-  {
-    id: "fewshot",
-    title: "Few-Shot Examples",
-    desc: "Injects structured input/output patterns",
-  },
-]
+const PROMPT_MAX = 10_000
+/** With more notes than these, the strategy below them would be out of sight */
+const NOTES_SHOWN = 5
+const SITE = "Dashboard (Manual)" // how History knows Studio
+const wayOf = (strategy: string) => STRATEGIES.find((w) => w.value === strategy) ?? STRATEGIES[0]
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-export function OptimizationClient({
-  userId,
-  clerkToken,
-}: {
-  userId: string
-  clerkToken: string | null
-}) {
-  const supabase = useMemo(
-    () => createClerkSupabaseClient(clerkToken),
-    [clerkToken]
-  )
+/** Your prompt, and beside it what became of it */
+export function OptimizationClient({ first }: { first: Promise<Library | null> }) {
+  const { db, userId } = useDb()
+  const refresh = useRefreshNumbers()
+  const numbers = useNumbersLater()
+  const online = useOnline()
+  const toast = useToast()
+  const shortcut = useShortcut()
+  const { pane } = useRoom()
+  const inspector = useInspector()
+  const switches = useSwitches(userId)
+  const studio = useStudio(userId, { db, refresh })
+  const { text, tone, noFluff, lowToken, run } = studio
+  const { value: strategy } = wayOf(studio.strategy) // one that is no longer offered is Enhance
+  const field = useRef<HTMLTextAreaElement>(null)
+  const out = useRef<HTMLElement>(null)
+  const { library, failed, again } = useLibrary(first)
+  const [opened, setOpened] = useState<string | null>(null) // the project with its whole list
 
-  const [inputPrompt, setInputPrompt] = useState("")
-  const [outputPrompt, setOutputPrompt] = useState("")
-  const [strategy, setStrategy] = useState("enhance")
-  const [tone, setTone] = useState("professional")
-  const [lowToken, setLowToken] = useState(false)
-  const [isOptimizing, setIsOptimizing] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const [saved, setSaved] = useState(false)
-  const [optError, setOptError] = useState<{ code?: string; message: string } | null>(null)
+  // A text on its way from another page
+  const { now, set, leave, restore } = studio
+  /** Undo. What was written since can come back the same way. */
+  const putBack = (old: StudioState) => {
+    const since = now()
+    restore(old)
+    if (since.text.trim() && since.text !== old.text) toast("Your earlier prompt is back", () => putBack(since))
+  }
+  const tools = useRef({ now, set, leave, putBack, toast })
+  useEffect(() => { tools.current = { now, set, leave, putBack, toast } })
+  useEffect(() => {
+    const handed = takeDraft(userId)
+    if (!handed) return
+    const { now, set, leave, putBack, toast } = tools.current
+    const old = now()
+    leave()
+    set({ text: handed.text, projectId: handed.projectId })
+    if (old.text.trim() && old.text !== handed.text && old.text.trim() !== old.run?.sent.text) toast("Your earlier prompt was replaced", () => putBack(old))
+  }, [userId])
 
-  const handleOptimize = async () => {
-    if (!inputPrompt.trim()) {
-      toast.error("Please enter a prompt to optimize")
-      return
+  const wanted = studio.projectId === undefined ? (library ? readLastProject(userId) : null) : studio.projectId
+  const project = library?.projects.find((p) => p.id === wanted)
+  const projectId = project?.id ?? null // one that was deleted is General
+  const place = project?.name ?? "General"
+  const where = projectId ?? "general"
+  const using = library ? notesInUse(library.items, projectId, switches) : []
+  const words = text.trim()
+  const read = fits(words, using) // the same choice as in the extension
+  const blocks = read.map((f) => ({ title: f.title.slice(0, 200), content: f.content })).filter((b) => b.content)
+  const uses = library ? tally(inUse(library.items, projectId, switches).filter((_, i) => read[i].content)).words : ""
+  const notes = library ? notesOf(library.items, projectId) : []
+  const shown = notes.length > NOTES_SHOWN + 1 && opened !== where ? notes.slice(0, NOTES_SHOWN) : notes
+  const rules = library && rulesOf(library.items, projectId)
+
+  const admin = !!numbers?.isAdmin
+  const tier = numbers?.planTier as PlanTier | undefined
+  const last = !tier || admin ? "max" : MODE_KEYS.filter((m) => canUseMode(tier, m)).at(-1) ?? "quick"
+  const mode = MODE_KEYS[Math.min(MODE_KEYS.indexOf(studio.mode), MODE_KEYS.indexOf(last))] ?? "quick" // the plan may have changed
+
+  const body: UpgradeBody = { text: words, strategy, mode, tone, noFluff, lowTokenEnabled: lowToken, site: SITE, ...(blocks.length && { contextBlocks: blocks }) }
+  const busy = isBusy(run)
+  const fresh = run?.state === "done" && (same(run.sent, body) || (!library && run.sent.text === words)) // the notes may not be there yet
+
+  const way = wayOf(strategy)
+  const cost = CREDIT_COSTS[mode]
+  const left = numbers?.creditsBalance
+  const over = words.length - PROMPT_MAX
+  const plans = <Go className="link" href="/dashboard/billing">See plans</Go>
+  const blocked = !online ? "You’re offline. Your prompt stays here."
+    : over > 0 ? `${count(over, "character")} too long.`
+    : left !== undefined && !admin && left < cost ? <>{left ? `${MODES[mode].name} needs ${count(cost, "credit")} and you have ${left}.` : "No credits left."}{numbers?.creditsResetAt && ` More on ${shortDate(numbers.creditsResetAt)}.`} {plans}</>
+    : null
+  const waits = !library && !failed
+  const can = !!words && !blocked && !busy && !waits
+
+  const upgrade = () => {
+    if (!can) return
+    // The same words that did not come through keep their id, so nobody pays twice
+    if (run?.failure?.retry && same(run.sent, body)) studio.retry()
+    else studio.start(body, place, uses)
+    if (out.current && field.current && out.current.offsetTop > field.current.offsetTop) out.current.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+  const latest = useRef(upgrade)
+  useEffect(() => { latest.current = upgrade })
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.repeat || document.querySelector("dialog[open]")) return
+      e.preventDefault()
+      latest.current()
     }
+    addEventListener("keydown", key)
+    return () => removeEventListener("keydown", key)
+  }, [])
 
-    setIsOptimizing(true)
-    setOutputPrompt("")
-    setOptError(null)
-
-    try {
-      const res = await fetch("/api/upgrade", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          text: inputPrompt,
-          strategy,
-          tone: tone === "none" ? null : tone,
-          lowTokenEnabled: lowToken,
-          noFluff: true,
-        }),
-      })
-
-      const data = await res.json()
-
-      if (!res.ok) {
-        const errCode = data.code || "UPGRADE_FAILED"
-        let friendlyMessage = data.message || data.error || "Failed to optimize prompt"
-        if (errCode === "RATE_LIMITED") {
-          friendlyMessage = "Too many requests. Please wait a moment before trying again."
-        } else if (errCode === "INSUFFICIENT_CREDITS") {
-          friendlyMessage = "You have used all available optimization credits for this billing period."
-        } else if (errCode === "UPGRADE_FAILED" || errCode === "AI_PROVIDER_ERROR") {
-          friendlyMessage = "The AI model provider was temporarily unreachable. Your credits were preserved."
-        }
-        setOptError({ code: errCode, message: friendlyMessage })
-        throw new Error(friendlyMessage)
-      }
-
-      setOutputPrompt(data.rewritten)
-
-      // Log to Supabase silently
-      await supabase.from("optimization_logs").insert({
-        user_id: userId,
-        site: "Dashboard (Manual)",
-        strategy: strategy,
-        tone: tone === "none" ? null : tone,
-        original_prompt: inputPrompt,
-        upgraded_prompt: data.rewritten,
-      })
-    } catch (err: any) {
-      toast.error(err.message || "Something went wrong")
-    } finally {
-      setIsOptimizing(false)
-    }
+  const startNew = () => {
+    const old = studio.now()
+    studio.leave()
+    studio.set({ text: "" })
+    field.current?.focus()
+    toast(busy ? "Started a new prompt. The other one goes to History." : "Started a new prompt", () => putBack(old))
   }
 
-  const handleCopy = () => {
-    if (!outputPrompt) return
-    navigator.clipboard.writeText(outputPrompt)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
-
-  const handleSaveSnippet = async () => {
-    if (!outputPrompt) return
-    const { error } = await supabase.from("snippets").insert({
-      user_id: userId,
-      title: inputPrompt.slice(0, 36) + "...",
-      content: outputPrompt,
-      type: "general",
-    })
-
-    if (!error) {
-      setSaved(true)
-      toast.success("Saved to Prompt Library")
-      setTimeout(() => setSaved(false), 2000)
-    }
-  }
-
-  return (
-    <div className="flex-1 pt-6 px-8 pb-12 max-w-[1440px] mx-auto">
-      {/* Studio Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-        <div>
-          <h1 className="text-[32px] font-semibold tracking-tight text-white mb-1">
-            Optimization Studio
-          </h1>
-          <p className="text-[14px] text-white/50">
-            Figma-like 3-column workspace to architect, test, and upgrade your prompts live.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setInputPrompt("")
-              setOutputPrompt("")
-            }}
-            className="inline-flex items-center gap-1.5 h-[34px] px-3.5 rounded-xl border border-white/[0.08] bg-white/[0.03] text-[12px] font-medium text-white/70 hover:bg-white/[0.06] hover:text-white transition-all"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Clear Studio</span>
+  const summary = [way.label, MODES[mode].name, `${tone} tone`, uses || "no notes"].join(", ")
+  return <>
+    <Toolbar title="Studio" actions={<>
+      {(text || run) && <Tools><Tool icon="plus" label="Start a new prompt" onClick={startNew} /></Tools>}
+      <Tools><Tool icon="insp" label="Settings for this upgrade" pressed={inspector.open} onClick={inspector.toggle} /></Tools>
+    </>} />
+    <div className="split studio">
+      <section className="pn st1" aria-label="Your prompt">
+        <div className="ph"><h2>Your prompt</h2><small className={over > 0 ? "warn" : undefined}>{text.length.toLocaleString("en")} of {PROMPT_MAX.toLocaleString("en")}</small></div>
+        <textarea ref={field} className="write" name="prompt" aria-label="Your prompt" placeholder="Write or paste a prompt" value={text} onChange={(e) => studio.set({ text: e.target.value })} />
+        <div className="pf">
+          {!(pane && inspector.open) && <button type="button" className="link sum" onClick={inspector.toggle}>{summary}</button>}
+          <button type="button" className={fresh || blocked ? "ghost" : "cta"} disabled={!words || !!blocked} aria-disabled={busy || waits || undefined} aria-busy={busy || undefined} onClick={upgrade}>
+            <span>{busy ? "Upgrading" : "Upgrade"}</span>{!admin && <>{" "}<small>{count(cost, "credit")}</small></>}
           </button>
+          {blocked ? <p className="why warn" role="status">{blocked}</p> : failed ? <p className="why warn">This upgrade uses no notes.</p> : <kbd>{shortcut("Enter")}</kbd>}
         </div>
-      </div>
-
-      {/* Signature 3-Column Figma-Like Studio Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* Column 1 (4/12): Source Prompt Input */}
-        <div className="lg:col-span-4 card p-6 border border-white/[0.05] bg-[#1A1A1C] flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-3 mb-4 border-b border-white/[0.06]">
-              <div className="flex items-center gap-2">
-                <Terminal className="w-4 h-4 text-white/40" />
-                <span className="text-[12px] font-mono uppercase tracking-wider text-white/70">
-                  1. Source Prompt
-                </span>
-              </div>
-              <span className="text-[11px] font-mono text-white/40">
-                {inputPrompt.length} chars
-              </span>
-            </div>
-
-            <textarea
-              rows={14}
-              placeholder="Paste your raw draft prompt here... e.g. Write a marketing post about our new feature."
-              value={inputPrompt}
-              onChange={(e) => setInputPrompt(e.target.value)}
-              className="w-full p-4 rounded-2xl bg-[#151515] border border-white/[0.06] text-[13px] text-white/90 placeholder:text-white/30 focus:outline-none focus:border-white/20 font-mono leading-relaxed resize-none"
-            />
+      </section>
+      <section ref={out} className={`pn st2${busy ? " busy" : ""}`} aria-label="Result">
+        {busy ? <Waiting run={run!} /> : run?.state === "done" ? <Result key={run.requestId} run={run} fresh={fresh} onSaveAgain={studio.saveAgain} />
+          : run ? <Failed run={run} onRetry={studio.retry} />
+          : <><div className="ph"><h2>Result</h2></div><div className="mid"><p className="soft">Your upgraded prompt shows here, next to the original.</p></div></>}
+      </section>
+      <Inspector label="Settings for this upgrade" open={inspector.open} onToggle={inspector.toggle}>
+        <h2 className="lab">Notes</h2>
+        {failed ? <div className="tell"><span>Couldn’t load your notes.</span><button type="button" className="ghost sm" onClick={again}>Try again</button></div> : (
+          <div className="grp">
+            <Menu label="Project" trigger={<button type="button" className="row" disabled={!library} aria-label={`Project: ${place}. Change project`}><span className="tx"><b>{place}</b><small>{!library ? "Loading" : blocks.length ? `${uses}, ${blocks.reduce((n, b) => n + b.content.length, 0).toLocaleString("en")} characters` : "No notes on"}</small></span><span className="ico"><Icon name="updown" size={15} /></span></button>}
+              items={[{ id: null, name: "General" }, ...(library?.projects ?? [])].map((p) => ({ key: p.id ?? "general", title: p.name, checked: p.id === projectId, onPick: () => studio.set({ projectId: p.id }) }))} />
+            {rules && <SwitchRow label="Rules" note={rulesTold(rules, switches)} checked={isOn(rules, switches)} onChange={(on) => setSwitch(userId, rules.id, on)} />}
+            {shown.map((n) => <SwitchRow key={n.id} label={n.title || "Untitled"} checked={isOn(n, switches)} onChange={(on) => setSwitch(userId, n.id, on)} />)}
+            {shown.length < notes.length && <button type="button" className="row" onClick={() => setOpened(where)}><span className="tx"><b>Show all {notes.length} notes</b></span><span className="ico"><Icon name="down" size={16} /></span></button>}
           </div>
-
-          <div className="pt-4 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() =>
-                setInputPrompt(
-                  "Analyze our onboarding funnel metrics and propose 3 retention experiments with clear hypothesis testing criteria."
-                )
-              }
-              className="text-[11px] font-mono text-white/40 hover:text-white transition-colors underline underline-offset-4"
-            >
-              Paste Sample Prompt
-            </button>
-          </div>
+        )}
+        {projectId && <FindNotes prompt={words} notes={notes} place={place} onOpen={() => { if (!pane) inspector.toggle() }} onDone={() => setOpened(where)} />}
+        <h2 className="lab">Strategy</h2>
+        <Segments label="Strategy" value={strategy} onChange={(value) => studio.set({ strategy: value })} options={STRATEGIES} />
+        <p className="why">{way.about}</p>
+        <ModeChoice mode={mode} last={last} onMode={(m) => studio.set({ mode: m })} />
+        <h2 className="lab">Writing</h2>
+        <div className="grp">
+          <Menu label="Tone" trigger={<button type="button" className="row"><span className="tx"><b>Tone</b></span><span className="val">{TONES.find((t) => t.toLowerCase() === tone) ?? tone}<Icon name="updown" size={15} /></span></button>}
+            items={TONES.map((t) => ({ key: t, title: t, checked: t.toLowerCase() === tone, onPick: () => studio.set({ tone: t.toLowerCase() }) }))} />
+          <SwitchRow label="No filler" checked={noFluff} onChange={(on) => studio.set({ noFluff: on })} />
+          <SwitchRow label="Low token mode" checked={lowToken} onChange={(on) => studio.set({ lowToken: on })} />
         </div>
-
-        {/* Column 2 (3/12): Strategy Inspector & Controls */}
-        <div className="lg:col-span-3 card p-6 border border-white/[0.05] bg-[#1A1A1C] flex flex-col justify-between">
-          <div className="space-y-6">
-            <div className="flex items-center gap-2 pb-3 border-b border-white/[0.06]">
-              <Sliders className="w-4 h-4 text-white/40" />
-              <span className="text-[12px] font-mono uppercase tracking-wider text-white/70">
-                2. Strategy Inspector
-              </span>
-            </div>
-
-            {/* Strategy Selector */}
-            <div className="space-y-2">
-              <label className="text-[11px] font-mono uppercase tracking-wider text-white/40 block">
-                Reasoning Architecture
-              </label>
-              <div className="space-y-2">
-                {STRATEGIES.map((item) => {
-                  const active = strategy === item.id
-                  return (
-                    <div
-                      key={item.id}
-                      onClick={() => setStrategy(item.id)}
-                      className={`p-3 rounded-xl border cursor-pointer transition-all ${
-                        active
-                          ? "bg-white/[0.07] border-white/30 shadow-[0_0_0_1px_rgba(255,255,255,0.1)]"
-                          : "bg-white/[0.02] border-white/[0.05] hover:bg-white/[0.04]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-0.5">
-                        <span className="text-[13px] font-medium text-white">
-                          {item.title}
-                        </span>
-                        <span className="text-[10px] font-mono text-white/40">
-                          {active ? "● ACTIVE" : "○"}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-white/50 leading-snug">
-                        {item.desc}
-                      </p>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-
-            {/* Output Tone Dropdown */}
-            <div>
-              <label className="text-[11px] font-mono uppercase tracking-wider text-white/40 block mb-1.5">
-                Output Tone
-              </label>
-              <select
-                value={tone}
-                onChange={(e) => setTone(e.target.value)}
-                className="w-full h-[38px] px-3 rounded-xl bg-[#151515] border border-white/[0.07] text-[13px] text-white focus:outline-none"
-              >
-                <option value="professional">Professional &amp; Precise</option>
-                <option value="concise">Direct &amp; Concise</option>
-                <option value="academic">Rigorous &amp; Analytical</option>
-                <option value="creative">Creative &amp; Engaging</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Primary Action Button */}
-          <div className="pt-6">
-            <button
-              type="button"
-              onClick={handleOptimize}
-              disabled={isOptimizing || !inputPrompt.trim()}
-              className="w-full h-[44px] rounded-xl bg-white text-[#111111] text-[13px] font-semibold flex items-center justify-center gap-2 hover:bg-white/90 transition-all disabled:opacity-50 shadow-[0_4px_20px_rgba(255,255,255,0.2)]"
-            >
-              <PromptSparkleIcon size={16} className="text-[#111111]" />
-              <span>{isOptimizing ? "Optimizing Prompt..." : "Upgrade Prompt"}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Column 3 (5/12): Live Output & Score Comparison */}
-        <div className="lg:col-span-5 card p-6 border border-white/[0.05] bg-[#1A1A1C] flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-3 mb-4 border-b border-white/[0.06]">
-              <div className="flex items-center gap-2">
-                <Wand2 className="w-4 h-4 text-white/40" />
-                <span className="text-[12px] font-mono uppercase tracking-wider text-white/70">
-                  3. Live Output
-                </span>
-              </div>
-            </div>
-
-            {isOptimizing ? (
-              /* Shimmer Loading Skeleton */
-              <div className="p-6 rounded-2xl bg-[#151515] border border-white/[0.06] min-h-[340px] space-y-4 animate-fade-up">
-                <div className="flex items-center gap-2 text-white/50 text-[12px] font-mono pb-2 border-b border-white/[0.04]">
-                  <PromptSparkleIcon size={14} className="animate-spin text-white/70" />
-                  <span>Decomposing &amp; Restructuring Prompt...</span>
-                </div>
-                <div className="space-y-3 pt-2">
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-3 w-28 bg-white/[0.06] rounded" />
-                    <Skeleton className="h-4 w-full bg-white/[0.04] rounded" />
-                    <Skeleton className="h-4 w-4/5 bg-white/[0.04] rounded" />
-                  </div>
-                  <div className="space-y-1.5 pt-2">
-                    <Skeleton className="h-3 w-36 bg-white/[0.06] rounded" />
-                    <Skeleton className="h-4 w-full bg-white/[0.04] rounded" />
-                    <Skeleton className="h-4 w-11/12 bg-white/[0.04] rounded" />
-                  </div>
-                  <div className="space-y-1.5 pt-2">
-                    <Skeleton className="h-3 w-32 bg-white/[0.06] rounded" />
-                    <Skeleton className="h-4 w-3/4 bg-white/[0.04] rounded" />
-                  </div>
-                </div>
-              </div>
-            ) : optError ? (
-              /* Inline Error & Credit Guarantee Card */
-              <div className="min-h-[340px] rounded-2xl border border-white/[0.08] bg-[#151515] p-6 flex flex-col justify-between animate-fade-up">
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2.5 text-white/80">
-                    <div className="w-8 h-8 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-white/70">
-                      <AlertCircle className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h4 className="text-[14px] font-semibold text-white">
-                        Optimization Interrupted
-                      </h4>
-                      {optError.code && (
-                        <span className="text-[11px] font-mono text-white/40 uppercase">
-                          Code: {optError.code}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <p className="text-[13px] text-white/60 leading-relaxed font-sans">
-                    {optError.message}
-                  </p>
-
-                  {/* Credit Refund Guarantee Badge */}
-                  <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center gap-2.5 text-[12px] font-mono text-white/80">
-                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>Zero credits consumed · Transaction safely refunded</span>
-                  </div>
-                </div>
-
-                <div className="pt-4">
-                  <button
-                    type="button"
-                    onClick={handleOptimize}
-                    className="inline-flex items-center justify-center gap-2 h-[36px] px-5 rounded-xl bg-white text-[#111111] text-[12px] font-semibold hover:bg-white/90 transition-all"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Retry Optimization</span>
-                  </button>
-                </div>
-              </div>
-            ) : outputPrompt ? (
-              <div className="p-5 rounded-2xl bg-[#151515] border border-white/[0.06] text-[13px] text-white/95 font-mono leading-relaxed min-h-[340px] whitespace-pre-wrap">
-                {outputPrompt}
-              </div>
-            ) : (
-              /* Apple-Grade Empty State */
-              <div className="min-h-[340px] rounded-2xl border border-dashed border-white/[0.08] bg-[#151515]/50 flex flex-col items-center justify-center text-center p-8">
-                <div className="w-12 h-12 rounded-2xl bg-white/[0.03] border border-white/[0.05] flex items-center justify-center text-white/40 mb-4">
-                  <PromptSparkleIcon size={20} />
-                </div>
-                <h3 className="text-[16px] font-semibold text-white mb-1">
-                  Paste a prompt to experiment.
-                </h3>
-                <p className="text-[13px] text-white/50 max-w-xs">
-                  Your upgraded system prompt with structured reasoning will generate here live.
-                </p>
-              </div>
-            )}
-          </div>
-
-          {/* Footer Action Strip */}
-          <div className="pt-6 flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={handleSaveSnippet}
-              disabled={!outputPrompt}
-              className="inline-flex items-center gap-1.5 h-[38px] px-4 rounded-xl border border-white/[0.08] bg-white/[0.03] text-[12px] font-medium text-white/80 hover:bg-white/[0.06] hover:text-white transition-all disabled:opacity-30"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>{saved ? "Saved to Library" : "Save to Library"}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCopy}
-              disabled={!outputPrompt}
-              className="inline-flex items-center gap-2 h-[38px] px-5 rounded-xl bg-white text-[#111111] text-[12px] font-semibold hover:bg-white/90 transition-all disabled:opacity-30"
-            >
-              {copied ? (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Copied to Clipboard</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copy Upgraded Prompt</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
+        {read.some((f) => f.used < f.size) && <><h2 className="lab">What the AI gets</h2><Gets notes={using} query={words} /></>}
+      </Inspector>
+      <p className="sr" role="status">{run?.state === "done" ? "Your upgraded prompt is ready" : ""}</p>
     </div>
-  )
+  </>
+}
+
+/** Notes and projects: the server's answer, or our own question when it had none */
+function useLibrary(first: Promise<Library | null>) {
+  const { db, userId } = useDb()
+  const [library, setLibrary] = useState<Library | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
+  useEffect(() => {
+    let stale = false
+    const load = async () => {
+      const got = (await takeServerAnswer(first)) ?? (await readLibrary(db, userId))
+      if (stale) return
+      if (got) setLibrary(got)
+      setFailed(!got)
+    }
+    load().catch(() => { if (!stale) setFailed(true) })
+    return () => { stale = true }
+  }, [db, userId, first, tries])
+  const again = useCallback(() => { setFailed(false); setTries((n) => n + 1) }, [])
+  return { library, failed: failed && !library, again }
+}
+
+function Waiting({ run: { sent, state, uses } }: { run: Run }) {
+  return <>
+    <LogoShader look="upgrade" />
+    <p className="say">
+      <span className="sweep" role="status">{state === "asking" ? "Looking for your upgrade" : "Upgrading your prompt"}</span>
+      <span className="fact">{state === "asking" ? "The connection broke off. This can take a minute." : `${wayOf(sent.strategy).label}, ${MODES[sent.mode ?? "quick"].name}, ${sent.tone} tone${uses ? `, ${uses}` : ""}`}</span>
+    </p>
+  </>
+}
+
+function Failed({ run: { failure }, onRetry }: { run: Run; onRetry: () => void }) {
+  if (!failure) return null
+  return <>
+    <div className="ph"><h2>Result</h2></div>
+    <div className="mid"><div className="none" role="alert">
+      <h3>{failure.title}</h3>
+      <p>{failure.text}</p>
+      {failure.retry ? <button type="button" className="ghost" onClick={onRetry}>Try again</button>
+        : failure.code === "AUTH_REQUIRED" ? <Go className="ghost" href="/login?redirect_url=/dashboard/optimization">Sign in</Go>
+        : ["INSUFFICIENT_CREDITS", "TIER_LOCKED", "SUBSCRIPTION_INACTIVE", "PROMPT_TOO_LONG"].includes(failure.code ?? "") && <Go className="ghost" href="/dashboard/billing">See plans</Go>}
+    </div></div>
+  </>
+}
+
+type View = "new" | "diff" | "old"
+function Result({ run, fresh, onSaveAgain }: { run: Run; fresh: boolean; onSaveAgain: () => void }) {
+  const [view, setView] = useState<View>("new")
+  const [saved, setSaved] = useState(false)
+  const keep = useSaveToLibrary()
+  const original = run.sent.text
+  const better = run.result ?? ""
+  const shown = view === "old" ? original : better
+  const [state, save] = useAction(() => keep(suggestTitle(headline(original, better)), better, setSaved))
+  return <>
+    <div className="ph"><h2>{fresh ? "Result" : "Last result"}</h2><small>{count(better.length, "character")}</small></div>
+    <Segments label="Version" value={view} onChange={setView} options={[{ value: "new", label: "Upgraded" }, { value: "diff", label: "Changes" }, { value: "old", label: "Original" }]} />
+    {view === "diff" ? <Changes before={original} after={better} /> : <div className="paper">{shown}</div>}
+    {run.uses && <p className="why">Used {run.uses} from {run.from}.</p>}
+    <div className="pf end">
+      {run.logged === false && <div className="tell" role="alert"><span>This upgrade is not in your History.</span><button type="button" className="ghost sm" onClick={onSaveAgain}>Save again</button></div>}
+      <CopyButton className={fresh ? "cta" : "ghost"} picture text={shown} />
+      <StateButton className="ghost" state={saved ? "" : state} disabled={saved} words={{ busy: "Saving", bad: "Try again" }} icon={<Icon name={saved ? "saved" : "save"} size={16} />} onClick={() => void save()}>{saved ? "In your Library" : "Save to Library"}</StateButton>
+    </div>
+  </>
 }

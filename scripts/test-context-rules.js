@@ -95,6 +95,16 @@ const tests = {
     const language = block('Language', 'acme', true, 'English');
     assert.deepStrictEqual(titles(blocksNotInText([language], 'Compare English and French verbs.')), ['Language']);
   },
+  'a rule that is off is left out, and with none on there are no rules'() {
+    const rules = { ...block('Rules', 'acme', true, '- No emojis\n- Never say “cheap”\n- Be warm'), kind: 'rules' };
+    const given = (off, more = {}) => blocksInUse([{ ...rules, off, ...more }, voice], 'acme').map((b) => b.content);
+    assert.deepStrictEqual(given(['Never say “cheap”']), ['- No emojis\n- Be warm', voice.content]);
+    assert.deepStrictEqual(given(['No emojis', 'Never say “cheap”', 'Be warm']), [voice.content]);
+    assert.deepStrictEqual(given(['A rule that is gone']), [rules.content, voice.content]);
+    assert.deepStrictEqual(given(undefined), [rules.content, voice.content]);
+    assert.deepStrictEqual(given(['No emojis'], { active: false }), [voice.content]);
+    assert.deepStrictEqual(blocksInUse([{ ...voice, off: ['Warm'], content: 'Warm' }], 'acme').map((b) => b.content), ['Warm']); // a note has no such lines
+  },
   'rules are counted apart from notes, one for each line'() {
     const rules = { ...block('Rules', 'acme', true, '- No emojis\n\n- Never say "cheap"\n'), kind: 'rules' };
     assert.deepStrictEqual(tally([rules, voice]), { notes: 1, rules: 2, words: '1 note and 2 rules' });

@@ -63,7 +63,7 @@ async function inspect(colours) {
     const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     if (!hit || !(el.contains(hit) || hit.contains(el) || hit.closest('label')?.contains(el) || hit.closest('.modes'))) bad.add(`out of reach: ${label(el)}, under ${hit ? label(hit) : 'nothing'}`);
     if (!el.matches('button') || el.matches('.link,.modeT')) continue;
-    const need = el.closest('.row,.caps,.acts,.chips,.card,.tell,.bar,.big,.seg,.head,.sheet,.nav,.toast,.stat,article') ? 32 : 44;
+    const need = el.closest('.row,.caps,.acts,.chips,.card,.tell,.sheetbar,.big,.seg,.head,.sheet,.nav,.toast,.stat,article') ? 32 : 44;
     // As high as a finger finds it: some have more room than they show. A day in the calendar is small by its nature
     const x = r.left + r.width / 2; const y = r.top + r.height / 2; const finds = (at) => el.contains(document.elementFromPoint(x, at));
     let up = 0; let down = 0; while (up < 30 && finds(y - up - 1)) up++; while (down < 30 && finds(y + down + 1)) down++;
@@ -120,6 +120,12 @@ function inEveryState({ until, pressUpgrade, gate }) {
     'A change of the message meanwhile': [{}, async (w, p) => { await pressUpgrade(p, LONG); await p.button('Replace message').waitFor(); await w.tabs[0].more(' more'); await p.press('Replace message'); await p.sees('Your message changed'); }],
     'An upgrade that failed': [{ refuse: { status: 413, body: { code: 'TOO_LONG', message: 'This prompt is too long for this mode on your plan.' } } }, async (w, p) => { await pressUpgrade(p, LONG); await p.sees("The upgrade didn't work"); }],
     History: [home, async (w, p) => { await p.tab('History'); await p.page.locator('#p-history .swipe').first().waitFor(); }],
+    'History, filtered': [home, async (w, p) => { await p.tab('History'); await p.press('Sort and filter'); for (const choice of ['Last 30 days', 'Biggest improvement']) await p.page.getByRole('radio', { name: choice }).click(); await p.press('Done'); await p.button('Remove the filter Last 30 days').waitFor(); await p.page.getByRole('dialog').waitFor({ state: 'detached' }); }],
+    'How History is sorted': [home, async (w, p) => { await p.tab('History'); await p.press('Sort and filter'); await p.page.getByRole('radio', { name: 'Last 7 days' }).click(); }],
+    'How Library is sorted': [home, async (w, p) => { await p.tab('Library'); await p.press('Sort'); await p.button('Done').waitFor(); }],
+    'How notes are filtered': [home, async (w, p) => { await p.tab('Context'); await p.press('Sort and filter'); await p.button('Done').waitFor(); }],
+    'Delete an upgrade': [home, async (w, p) => { await p.tab('History'); await p.page.locator('#p-history .swipe button.row').first().press('Delete'); await p.button('Keep').waitFor(); }],
+    'Delete a note, from its editor': [home, async (w, p) => { await p.tab('Context'); await p.press('Edit Brand voice'); await p.press('Delete note'); await p.button('Keep').waitFor(); }],
     'History, empty': [{}, async (w, p) => { await p.tab('History'); await p.sees('No upgrades yet'); }],
     'Clear history': [home, async (w, p) => { await p.tab('History'); await p.menu('History options', 'Clear history'); await p.button('Keep history').waitFor(); }],
     'An old upgrade': [home, async (w, p) => { await p.tab('History'); await p.page.locator('#p-history .swipe button.row').first().click(); await p.button('Insert in ChatGPT').waitFor(); }],

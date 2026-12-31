@@ -1,10 +1,4 @@
-import { PageTransition } from "@/components/layout/PageTransition"
-
-/** Next.js mounts a template again for every page, which replays the fade */
+/** Next.js mounts a template again for every page. So each page starts at its top, and comes in with a short fade. */
 export default function DashboardTemplate({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="h-full">
-      <PageTransition>{children}</PageTransition>
-    </div>
-  )
+  return <div className="view">{children}</div>
 }

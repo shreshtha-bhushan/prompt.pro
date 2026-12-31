@@ -3,8 +3,7 @@
 import { useAuth } from "@clerk/nextjs"
 import { useEffect } from "react"
 import { useRouter } from "next/navigation"
-import { SupportPageShell } from "@/components/support/SupportPageShell"
-import { LoadingState } from "@/components/support/LoadingState"
+import { LogoWait } from "@/components/logo/LogoWait"
 
 export default function SignOutPage() {
   const { signOut, isLoaded } = useAuth()
@@ -23,13 +22,6 @@ export default function SignOutPage() {
     }
   }, [isLoaded, signOut, router])
 
-  return (
-    <SupportPageShell showFooter={false}>
-      <LoadingState
-        title="Signing Out"
-        description="Securing your session and clearing local tokens..."
-      />
-    </SupportPageShell>
-  )
+  return <LogoWait says="Signing you out" told />
 }
 
