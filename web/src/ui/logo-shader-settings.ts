@@ -23,7 +23,7 @@ export interface LogoSettings {
   few: number; pictures: number;
 }
 
-/** Our trademark: the settings of the first dashboard's heatmap, to the letter. A place changes only what its size and its ground need. */
+/** Our trademark: the settings of the first dashboard's heatmap, to the letter. A place may change them. */
 export const TRADEMARK: LogoSettings = {
   noise: 1, contour: 1, angle: 90, innerGlow: 0.75, outerGlow: 0.25, open: 0, back: '#111111', scale: 2, x: 0, y: 0, speed: 0.25,
   frame: 3500, points: 2, most: 1920 * 1080 * 4, after: 350, rests: false, few: 5e5, pictures: 20
@@ -33,9 +33,9 @@ const PANEL: LogoSettings = { ...TRADEMARK, open: 1, back: '#080808', most: 1.5e
 
 export const LOOKS = {
   /** Behind the greeting of the dashboard, on black. It fills the whole card, so that the grain goes from edge to edge; the logo is above the numbers. */
-  dashboard: { ...TRADEMARK, open: 1, back: '#000000', scale: 1.52, y: -0.12 },
+  dashboard: { ...TRADEMARK, speed: 0.1, contour: 2, open: 1, back: '#000000', scale: 1.45, y: -0.08 },
   /** Beside sign in and sign up. Its box is a square, so the logo is smaller to be seen whole. */
-  door: { ...TRADEMARK, scale: 1.4 },
+  door: { ...TRADEMARK, scale: 1.4, contour: 2, outerGlow: 0.15, innerGlow: 0.85, angle: 270 },
   /** The side panel's Home, with room for the greeting at the left */
   home: { ...PANEL, x: 0.24 },
   /** The side panel's Welcome */

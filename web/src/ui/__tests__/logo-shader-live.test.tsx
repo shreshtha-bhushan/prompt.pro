@@ -47,9 +47,9 @@ describe('LiveLogo', () => {
 
   it('gives the shader our picture and the settings of its place', () => {
     render(show('card', true, 'door'));
-    expect(props().uniforms).toMatchObject({ u_image: '/star.png', u_noise: 1, u_scale: 1.4, u_contour: 1, u_angle: 90 });
+    expect(props().uniforms).toMatchObject({ u_image: '/star.png', u_noise: 1, u_scale: 1.4, u_contour: 2, u_angle: 270 });
     render(show('card', true, 'dashboard'));
-    expect(props().uniforms).toMatchObject({ u_image: '/star-open.png', u_noise: 1, u_scale: 1.52, u_offsetY: -0.12 });
+    expect(props().uniforms).toMatchObject({ u_image: '/star-open.png', u_noise: 1, u_scale: 1.45, u_offsetY: -0.08 });
     expect(props().minPixelRatio).toBe(2);
   });
 

@@ -38,7 +38,7 @@ describe('LogoShader', () => {
   it('has its own settings in each place, and any of them can be changed there', async () => {
     const { rerender } = render(<LogoShader look="door" />);
     await wait(500);
-    expect(last().settings).toMatchObject({ noise: 1, scale: 1.4, back: '#111111', angle: 90 });
+    expect(last().settings).toMatchObject({ noise: 1, scale: 1.4, back: '#111111', angle: 270 });
     const before = last().settings;
     rerender(<LogoShader look="door" />);
     expect(last().settings).toBe(before); // the same object, or the shader would be set again with every change of the page
@@ -48,10 +48,11 @@ describe('LogoShader', () => {
     expect(prepare).toHaveBeenCalledOnce();
   });
 
-  it('is the heatmap of the first dashboard in every place', () => {
+  it('is the heatmap of the first dashboard, with what the owner tuned', () => {
     const trademark = { noise: 1, contour: 1, angle: 90, innerGlow: 0.75, outerGlow: 0.25, points: 2 };
-    for (const look of Object.values(LOOKS)) expect(look).toMatchObject(trademark);
-    expect(LOOKS.dashboard).toMatchObject({ ...trademark, back: '#000000', scale: 1.52, x: 0, y: -0.12, speed: 0.25 }); // its ground, size and place are the card's
+    for (const look of [LOOKS.home, LOOKS.welcome, LOOKS.upgrade]) expect(look).toMatchObject(trademark);
+    expect(LOOKS.door).toMatchObject({ ...trademark, contour: 2, innerGlow: 0.85, outerGlow: 0.15, angle: 270 });
+    expect(LOOKS.dashboard).toMatchObject({ ...trademark, contour: 2, back: '#000000', scale: 1.45, x: 0, y: -0.08, speed: 0.1 });
   });
 
   it.each(['dashboard', 'door', 'home', 'upgrade'] as const)('moves without a graphics card too: %s', async (place) => {
