@@ -1,6 +1,8 @@
 # Landing page plan: promptpro.one
 
-31 December 2026. **Status: draft for approval. Nothing is changed on the live site.** The complete page exists as a local [prototype](prototype/index.html).
+31 December 2026. **Status: built on 1 January 2027** in the `PromptProLanding` repository, pull request 2. The design was approved as a [prototype](prototype/index.html), and the site follows it.
+
+The build has `/`, `/your-data`, a 404 page, sitemap, robots, a share picture and structured data. `/privacy` and `/terms` go to the app, where the final texts live in `web/content/legal/`. The search pages in section 7 are not built yet.
 
 Source of the live page: the `PromptProLanding` repository. Product facts were checked in the code that is now on `main`, including the new dashboard (merged 31 December, pull request 48).
 
@@ -413,7 +415,7 @@ Motion has one job here: to show what the product does. Where it explains nothin
 | Width | Every section and the footer run from edge to edge. The name in the footer grows with the screen |
 | Light | Light stays behind the dashboard and inside its own card. It never lies over the content |
 | Corners | Squircle where the browser can draw it (Chrome and Edge). Others show normal round corners |
-| Motion that never stops | **To do when building:** a visible pause button for the moving pictures. Accessibility rules ask for one when motion lasts over 5 seconds |
+| Motion that never stops | **Built:** a "Pause motion" button in the footer. Accessibility rules ask for one when motion lasts over 5 seconds |
 | Hero text | On the page from the first moment, but behind the opening for about 2 seconds. **Measure this before launch:** it can make the page count as slower for Google |
 | Reduced motion setting | Every scene shows its finished state, nothing drifts, and Lenis and ShaderGradient don't load |
 | Tools | GSAP with ScrollTrigger, SplitText and DrawSVG; Lenis; ShaderGradient in Uses; Paper's shaders for the final rays, the dashboard logo and the footer heatmap. GSAP is free for commercial use under its own licence; the others are open source. The tilted sentence, the blurred list and the squircle corners follow ideas from Skiper UI 28, 44 and 63, written again for this page. The free version of Skiper UI asks for credit; it is in the code comments |

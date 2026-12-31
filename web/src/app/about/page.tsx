@@ -102,18 +102,13 @@ export default function AboutPage() {
 
             {/* Links */}
             <GlassCard className="flex flex-col gap-2 py-4">
-              <a href="#" className="flex items-center justify-between py-2 text-[var(--text-secondary)] hover:text-white transition-colors group">
-                <span className="text-[var(--text-subhead)] font-medium">Documentation</span>
-                <ExternalLink size={16} className="text-[var(--text-tertiary)] group-hover:text-white transition-colors" />
-              </a>
-              <Separator className="bg-[rgba(255,255,255,0.04)]" />
-              <a href="#" className="flex items-center justify-between py-2 text-[var(--text-secondary)] hover:text-white transition-colors group">
+              <a href="/privacy" className="flex items-center justify-between py-2 text-[var(--text-secondary)] hover:text-white transition-colors group">
                 <span className="text-[var(--text-subhead)] font-medium">Privacy Policy</span>
                 <ExternalLink size={16} className="text-[var(--text-tertiary)] group-hover:text-white transition-colors" />
               </a>
               <Separator className="bg-[rgba(255,255,255,0.04)]" />
-              <a href="#" className="flex items-center justify-between py-2 text-[var(--text-secondary)] hover:text-white transition-colors group">
-                <span className="text-[var(--text-subhead)] font-medium">Beta Feedback</span>
+              <a href="mailto:support@promptpro.one" className="flex items-center justify-between py-2 text-[var(--text-secondary)] hover:text-white transition-colors group">
+                <span className="text-[var(--text-subhead)] font-medium">support@promptpro.one</span>
                 <MessageSquare size={16} className="text-[var(--text-tertiary)] group-hover:text-white transition-colors" />
               </a>
             </GlassCard>

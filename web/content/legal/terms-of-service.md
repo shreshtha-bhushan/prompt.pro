@@ -1,10 +1,19 @@
 # PromptPro Terms of Service
 
-**Last updated:** December 25, 2026
+**Last updated:** January 1, 2027
 
-These terms are an agreement between you and **[LEGAL NAME]**, based in **[COUNTRY]** ("PromptPro", "we", "us"). They cover our website (promptpro.one), our web app (app.promptpro.one) and our Chrome extension. Together we call these the "Service".
+These terms are an agreement between you and **Shreshtha Bhushan**, an individual based in **India** ("PromptPro", "we", "us"). They cover our website (promptpro.one), our web app (app.promptpro.one) and our Chrome extension. Together we call these the "Service".
 
-By creating an account or using the Service, you agree to these terms. If you don't agree, please don't use it. Our [Privacy Policy](privacy-policy.md) explains how we handle your data.
+By creating an account or using the Service, you agree to these terms. If you don't agree, please don't use it. Our [Privacy Policy](/privacy) explains how we handle your data.
+
+## The short version
+
+- Paid plans renew automatically until you cancel. You can cancel at any time and keep the plan until the end of the period you paid for.
+- You can get your first payment back within 7 days, if you've used no more than 50 credits.
+- Your prompts and notes stay yours.
+- AI makes mistakes. Check a result before you rely on it.
+
+This summary helps you find your way. The sections below are the agreement.
 
 ## 1. Who can use PromptPro
 
@@ -12,13 +21,15 @@ You must be at least 18 years old and legally able to enter into this agreement.
 
 ## 2. What PromptPro does
 
-PromptPro helps you write better prompts for AI tools. It can rewrite and score prompts, suggest text as you type, and save your prompts and context notes.
+PromptPro helps you write better prompts for AI tools. It can rewrite and score prompts, suggest text as you type, save your prompts and context notes, add notes to your messages, and check a reply against your rules.
 
-PromptPro is independent. It isn't affiliated with, endorsed by or sponsored by OpenAI, Anthropic, Google or Perplexity. Your use of ChatGPT, Claude, Gemini and Perplexity is covered by their own terms, and they may change in ways that affect how PromptPro works with them.
+PromptPro is in **beta**. Some parts may be missing, change or stop working while we improve it.
+
+PromptPro is independent. It isn't affiliated with, endorsed by or sponsored by OpenAI, Anthropic, Google or xAI. Your use of ChatGPT, Claude, Gemini and Grok is covered by their own terms, and they may change in ways that affect how PromptPro works with them.
 
 ## 3. Your account
 
-Give us accurate information and keep your sign-in details safe. You're responsible for what happens in your account. If you think someone else has used it, tell us right away at **shreshthabhushan19@gmail.com**.
+Give us accurate information and keep your sign-in details safe. You're responsible for what happens in your account. If you think someone else has used it, tell us right away at **support@promptpro.one**.
 
 Use one account per person. Don't create extra accounts to get more free credits.
 
@@ -28,7 +39,7 @@ Use one account per person. Don't create extra accounts to get more free credits
 |---|---|---|---|
 | Free | $0 | 50 | Quick |
 | Plus | $10 per month | 500 | Quick, Advanced |
-| Max | $25 per month | 2,000 | Quick, Advanced, Max |
+| Ultra | $25 per month | 2,000 | Quick, Advanced, Max |
 
 Prices are in US dollars, and taxes may be added. We may also offer annual billing, and credits still refill every 30 days on an annual plan. The price and billing period shown at checkout are the ones that apply to your purchase.
 
@@ -39,7 +50,7 @@ Prices are in US dollars, and taxes may be added. We may also offer annual billi
 - If an upgrade fails because of a problem on our side, we return the credits.
 - Credits have no cash value and can't be sold or transferred.
 
-Plans may also limit the number of saved items or how quickly you can send requests. Whatever your plan, we delete prompt history after 180 days, so keep your own copy of anything important.
+Plans may also limit the number of saved items or how quickly you can send requests. We delete prompt history after 180 days, or after 365 days on the Ultra plan. When an Ultra plan ends, the older history stays for another 30 days. Keep your own copy of anything important.
 
 ## 5. Payment and renewal
 
@@ -55,13 +66,15 @@ You can cancel at any time from your Whop account at [whop.com/hub](https://whop
 
 Deleting the extension doesn't cancel your subscription.
 
+**Switching plans:** when you buy a different paid plan, your previous subscription ends right away. Unused time on it isn't refunded.
+
 ## 7. Refunds
 
 - **First purchase:** if PromptPro isn't right for you, ask for a full refund within **7 days** of your first payment for a paid plan, as long as you've used no more than 50 credits since paying.
 - **Our mistakes:** if you were charged twice, or charged after cancelling, we'll refund the incorrect charge.
 - **Renewals and partly used periods** aren't refundable, unless the law says otherwise.
 
-To ask for a refund, email **shreshthabhushan19@gmail.com** with the email address you used to pay. We'll reply within 5 business days. Please contact us before you dispute a charge with your bank, as we can usually fix it faster.
+To ask for a refund, email **support@promptpro.one** with the email address you used to pay. We'll reply within 5 business days. Please contact us before you dispute a charge with your bank, as we can usually fix it faster.
 
 These rules don't limit any refund or cancellation rights you have under your local law.
 
@@ -72,6 +85,8 @@ You own the prompts, notes and other text you put into PromptPro. As between you
 You give us permission to store, process and send your content only as needed to provide, secure and support the Service. This includes sending it to AI providers, as our Privacy Policy describes. This permission ends when your content is deleted, except for backup copies that haven't yet expired and records the law requires us to keep.
 
 You confirm that you have the right to use the content you submit.
+
+If you think something in PromptPro infringes your copyright or another right, email **support@promptpro.one**. Tell us what it is, where it is and why the right is yours, and we'll look into it.
 
 ## 9. AI results
 
@@ -127,7 +142,7 @@ If you use PromptPro for a business, you agree to cover reasonable losses we suf
 
 Please contact us first. Most problems can be solved by email, and we'll try in good faith to settle any dispute within 30 days.
 
-If we can't, the laws of **[COUNTRY]** apply, and its courts will handle the dispute. If you're a consumer, you keep any protections your home country's law gives you, including any right to bring a claim in your local courts.
+If we can't, the laws of **India** apply, and its courts will handle the dispute. If you're a consumer, you keep any protections your home country's law gives you, including any right to bring a claim in your local courts.
 
 ## 17. Changes to these terms
 
@@ -143,4 +158,6 @@ We may update these terms. If a change is significant, we'll tell you by email o
 
 ## 19. Contact
 
-**shreshthabhushan19@gmail.com**
+Questions, complaints and legal notices: **support@promptpro.one**
+
+**Grievance Officer (India):** Shreshtha Bhushan, support@promptpro.one. We'll confirm a complaint within 48 hours and settle it within one month.

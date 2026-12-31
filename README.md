@@ -5,11 +5,11 @@
 # PromptPro ✦ Upgrade your prompts. Everywhere.
 The first native prompt optimization layer that lives inside AI tools—right where you type.
 
-[![Website](https://img.shields.io/badge/Website-PromptPro-8B5CF6?style=flat-square&logo=vercel&logoColor=white)](https://promptpro-beta.vercel.app/)
-[![Get for Chrome](https://img.shields.io/badge/Chrome-Extension-4285F4?style=flat-square&logo=google-chrome&logoColor=white)](https://promptpro-beta.vercel.app/#install)
+[![Website](https://img.shields.io/badge/Website-PromptPro-8B5CF6?style=flat-square&logo=vercel&logoColor=white)](https://promptpro.one)
+[![Get for Chrome](https://img.shields.io/badge/Chrome-Extension-4285F4?style=flat-square&logo=google-chrome&logoColor=white)](https://promptpro.one)
 [![Privacy Policy](https://img.shields.io/badge/Privacy-Policy-34D399?style=flat-square&logo=privacyguides&logoColor=white)](https://app.promptpro.one/privacy)
 
-[**Visit Landing Page →**](https://promptpro-beta.vercel.app/) | [**Get for Chrome →**](https://promptpro-beta.vercel.app/#install)
+[**Visit Landing Page →**](https://promptpro.one) | [**Get for Chrome →**](https://promptpro.one)
 
 </div>
 
@@ -65,7 +65,7 @@ Click the PromptPro icon in your toolbar. The panel opens beside the chat and st
 **Prerequisites:** Google Chrome, Brave, Arc, or Microsoft Edge.
 
 ### Option 1: Direct Link (Recommended)
-Visit the [**PromptPro Install Page**](https://promptpro-beta.vercel.app/#install) to get the latest version for Chrome.
+Visit the [**PromptPro Install Page**](https://promptpro.one) to get the latest version for Chrome.
 
 ### Option 2: Developer Mode (Local Setup)
 1. **Clone or Download:** Pull this repository to your local machine.
@@ -92,6 +92,6 @@ Visit the [**PromptPro Install Page**](https://promptpro-beta.vercel.app/#instal
 <div align="center">
   <img src="./assets/images/promptpro.png" alt="PromptPro Logo" width="300px" />
   <p>Built with 🤍 for maximum productivity.</p>
-  <p><a href="https://promptpro-beta.vercel.app/">promptpro-beta.vercel.app</a></p>
+  <p><a href="https://promptpro.one">promptpro.one</a> · <a href="mailto:support@promptpro.one">support@promptpro.one</a></p>
 </div>
 

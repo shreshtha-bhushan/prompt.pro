@@ -55,10 +55,10 @@ export function CookieConsentBanner() {
           </div>
           <div className="space-y-1">
             <h4 className="text-[13.5px] font-semibold text-white font-sans">
-              Privacy &amp; Telemetry
+              Analytics cookies
             </h4>
             <p className="text-[12.5px] text-white/60 leading-relaxed font-sans">
-              We use telemetry (via PostHog) to improve PromptPro. Your prompts are never tracked or used for model training. See our{" "}
+              With your OK, PostHog shows us which pages and features people use. It may record your screen, which can include a prompt. See our{" "}
               <Link
                 href="/privacy"
                 className="text-white hover:underline underline-offset-4 font-medium"
