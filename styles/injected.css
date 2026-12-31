@@ -224,9 +224,6 @@ html[data-theme="light"] .promptpro-btn:hover,
   animation: promptpro-spin 0.6s linear infinite;
 }
 
-.promptpro-btn--loading .promptpro-btn__icon { display: none; }
-.promptpro-btn--loading .promptpro-btn__spinner { display: inline-block; }
-
 @keyframes promptpro-spin {
   to { transform: rotate(360deg); }
 }
@@ -346,19 +343,6 @@ html[data-theme="light"] .promptpro-btn:hover,
   user-select: none !important;
 }
 
-.promptpro-library-btn {
-  display: inline-flex;
-  cursor: pointer;
-  margin-right: 6px;
-  filter: grayscale(1) opacity(0.5);
-  transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.1);
-  font-size: 14px;
-}
-.promptpro-library-btn:hover {
-  filter: grayscale(0) opacity(1);
-  transform: scale(1.15);
-}
-
 .promptpro-header-right {
   display: flex !important;
   align-items: center !important;
@@ -424,18 +408,6 @@ html[data-theme="light"] .promptpro-btn:hover,
   height: 6px;
 }
 
-.promptpro-score-ring__segment {
-  width: 14px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.08);
-  transition: all 400ms cubic-bezier(0.25, 0.1, 0.25, 1);
-}
-
-.promptpro-score-ring__segment--active {
-  background: rgba(255, 255, 255, 0.85);
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.4);
-}
-
 /* ── Preview Pane / Editor ───────────────────────────── */
 
 .promptpro-preview {
@@ -491,23 +463,6 @@ html[data-theme="light"] .promptpro-btn:hover,
 }
 
 /* ── Tone Selector ──────────────────────────────────── */
-
-.promptpro-section-title {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #94a3b8 !important;
-  margin-top: 14px;
-  margin-bottom: 8px;
-}
-
-.promptpro-tone-section {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 4px;
-  width: 100%;
-}
 
 .promptpro-dropdown {
   position: relative;
@@ -748,62 +703,6 @@ html[data-theme="light"] .promptpro-btn:hover,
   pointer-events: none !important;
 }
 
-/* ── Collapsible Style & Preferences ────────────────── */
-
-.promptpro-style-prefs {
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  margin-top: 8px;
-  padding-top: 6px;
-  box-sizing: border-box;
-}
-
-.promptpro-style-prefs__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  cursor: pointer;
-  user-select: none;
-  padding: 4px 0;
-  border-radius: 6px;
-  transition: opacity 150ms ease;
-}
-
-.promptpro-style-prefs__header:hover {
-  opacity: 0.85;
-}
-
-.promptpro-style-prefs__title-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.promptpro-style-prefs__chevron {
-  color: rgba(255, 255, 255, 0.5);
-  transition: transform 200ms ease;
-  display: flex;
-  align-items: center;
-}
-
-.promptpro-style-prefs--open .promptpro-style-prefs__chevron {
-  transform: rotate(180deg);
-}
-
-.promptpro-style-prefs__badge {
-  font-size: 11px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.7);
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 999px;
-  padding: 2px 8px;
-}
-
-.promptpro-style-prefs__body {
-  margin-top: 8px;
-  margin-bottom: 4px;
-}
-
 /* ── Actions & Apple-Style Action Bar ───────────────── */
 
 .promptpro-actions {
@@ -877,59 +776,6 @@ html[data-theme="light"] .promptpro-btn:hover,
   cursor: not-allowed !important;
   transform: none !important;
   box-shadow: none !important;
-}
-
-
-/* ── Auth Error Banner (Apple Minimal Metallic Card) ── */
-
-.promptpro-auth-error-banner {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 16px 14px;
-  background: linear-gradient(180deg, rgba(38, 38, 42, 0.88) 0%, rgba(20, 20, 24, 0.92) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 14px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.22), inset 0 -1px 1px rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  gap: 8px;
-}
-
-.promptpro-auth-error-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #ffffff;
-  letter-spacing: -0.01em;
-}
-
-.promptpro-auth-error-desc {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.72);
-  line-height: 1.45;
-}
-
-.promptpro-auth-login-link {
-  margin-top: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6px 14px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.08) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 6px rgba(0, 0, 0, 0.25);
-  color: #ffffff;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: all 180ms ease;
-}
-
-.promptpro-auth-login-link:hover {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.14) 100%);
-  border-color: rgba(255, 255, 255, 0.38);
 }
 
 
@@ -1094,96 +940,7 @@ html.light .promptpro-btn:hover,
   color: #111827 !important;
 }
 
-
-/* ── Granular Score Diagnostics Card ── */
-
-.promptpro-diagnostics-card {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 12px;
-  padding: 12px;
-  margin-top: 0px;
-  margin-bottom: 12px;
-  max-height: 0;
-  overflow: hidden;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(-8px);
-  transition: all 300ms cubic-bezier(0.25, 0.8, 0.25, 1);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
-}
-
-.promptpro-diagnostics-card--open {
-  margin-top: 12px;
-  max-height: 240px;
-  overflow-y: auto;
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(0);
-}
-
-.promptpro-diagnostics-axis {
-  margin-bottom: 10px;
-}
-.promptpro-diagnostics-axis:last-child {
-  margin-bottom: 0;
-}
-
-.promptpro-diagnostics-axis-title {
-  font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: rgba(255, 255, 255, 0.5);
-  margin-bottom: 4px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.promptpro-diagnostics-bullets {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-left: 2px;
-}
-
-.promptpro-diagnostic-bullet {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  font-size: 11px;
-  line-height: 1.4;
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.promptpro-diagnostic-bullet svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.promptpro-diagnostic-bullet--success svg {
-  color: #30d158;
-}
-
-.promptpro-diagnostic-bullet--tip svg {
-  color: #ff9f0a;
-}
-
 /* Light mode support for diagnostics card */
-@media (prefers-color-scheme: light) {
-  .promptpro-diagnostics-card {
-    background: rgba(0, 0, 0, 0.03);
-    border-color: rgba(0, 0, 0, 0.06);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
-  }
-  .promptpro-diagnostics-axis-title {
-    color: rgba(0, 0, 0, 0.5);
-  }
-  .promptpro-diagnostic-bullet {
-    color: rgba(0, 0, 0, 0.75);
-  }
-}
 
 /* ── Inline Predictive Ghost Text ── */
 

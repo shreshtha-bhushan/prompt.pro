@@ -112,11 +112,6 @@ test('CSS styles secondary dark cancel button',
   css.includes('background: rgba(255, 255, 255, 0.08)')
 );
 
-test('CSS has collapsible style preferences styling', 
-  css.includes('.promptpro-style-prefs') && 
-  css.includes('.promptpro-style-prefs__header')
-);
-
 // ─────────────────────────────────────────────────────────────
 // 3. Functional Logic: Change Summary & Contextual Refinements
 // ─────────────────────────────────────────────────────────────
