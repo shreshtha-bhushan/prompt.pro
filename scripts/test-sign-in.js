@@ -7,6 +7,8 @@ const { boot, tick, jwt, expired, PROD } = require('./lib/boot-worker');
 const { cloud, session, uuid } = require('./lib/fake-cloud');
 
 const MINUTE = 60 * 1000;
+const LOCAL = 'http://localhost:3000';
+const LOCAL_SITE = { origin: LOCAL, url: `${LOCAL}/dashboard`, tab: { id: 1002 } };
 const SITE = { origin: PROD, url: `${PROD}/dashboard`, tab: { id: 1001 } };
 /** A session that outlives the minutes the tests skip */
 const as = (id) => session(id, jwt({ sub: id, exp: Math.floor(Date.now() / 1000) + 1e7 }));
@@ -15,13 +17,13 @@ const upgrade = (id, owner = null) => ({ id, text: `text ${id}`, originalText: `
 const prompt = (id, owner = null) => ({ id, title: `Title ${id}`, text: `text ${id}`, tags: [], owner });
 const lists = (db = {}) => ({ historyLimit: 50, history: [], library: [], contextBlocks: [], ...db });
 
-function work({ store = {}, server = cloud(), refresh, old = null, tabs } = {}) {
-  const b = boot({ clock: true, ahead: old ? old.now() - Date.now() : 0, store: old?.store ?? store, server: (call) => server.server(call), refresh, tabs });
+function work({ store = {}, server = cloud(), refresh, old = null, tabs, storeBuild } = {}) {
+  const b = boot({ clock: true, ahead: old ? old.now() - Date.now() : 0, store: old?.store ?? store, server: (call) => server.server(call), refresh, tabs, storeBuild });
   return {
     ...b, server,
     start: (more = {}) => b.send('START_SIGN_IN', { windowId: 3, backTo: 5, ...more }, { url: 'chrome-extension://ext/panel/dist/index.html' }),
     cancel: () => b.send('CANCEL_SIGN_IN', {}, { url: 'chrome-extension://ext/panel/dist/index.html' }),
-    website: async (id, more = {}) => { const { token, user } = as(id); const res = await b.send('SYNC_CLERK_TOKEN', { token, user, ...more }, SITE); await settle(); return res; },
+    website: async (id, more = {}, from = SITE) => { const { token, user } = as(id); const res = await b.send('SYNC_CLERK_TOKEN', { token, user, ...more }, from); await settle(); return res; },
     sync: async () => { const res = await b.send('SYNC_ACCOUNT'); await settle(); return res; },
     restart: () => { b.stop(); return work({ server, old: { store: b.store, now: b.now } }); },
     /** Requests to our server, without the anonymous usage numbers */
@@ -182,6 +184,40 @@ const tests = {
     assert.deepStrictEqual([w.store.authSession, w.store.promptDb.history.map((h) => h.owner)], [undefined, ['user_1']]);
     await w.website('user_1'); await w.sync();
     assert.deepStrictEqual(w.server.of('user_1').history.map((h) => h.text), ['text a']);
+  },
+  async 'two websites are open with an account each: the extension stays with the one it has'() {
+    for (const [mine, other] of [[SITE, LOCAL_SITE], [LOCAL_SITE, SITE]]) {
+      const w = work({ storeBuild: false }); await w.website('user_1', {}, mine);
+      const seen = [];
+      for (let i = 0; i < 3; i++) for (const [id, from] of [['user_2', other], ['user_1', mine]]) {
+        await w.website(id, {}, from); seen.push(`${w.store.authSession.user.id} ${w.store.authSession.apiBase}`);
+      }
+      assert.deepStrictEqual([...new Set(seen)], [`user_1 ${mine.origin}`]);
+      assert.strictEqual((await w.website('user_2', {}, other)).success, false);
+    }
+  },
+  async 'signing out on the other website does not sign the extension out'() {
+    const w = work({ storeBuild: false }); await w.website('user_1');
+    await w.send('CLEAR_AUTH_SESSION', {}, LOCAL_SITE); await settle();
+    assert.strictEqual(w.store.authSession?.user.id, 'user_1');
+    await w.send('CLEAR_AUTH_SESSION', {}, SITE); await settle();
+    assert.strictEqual(w.store.authSession, undefined);
+  },
+  async 'after signing out, the other website can sign in'() {
+    const w = work({ storeBuild: false }); await w.website('user_1'); await w.send('CLEAR_AUTH_SESSION', {}, SITE); await settle();
+    await w.website('user_2', {}, LOCAL_SITE);
+    assert.deepStrictEqual([w.store.authSession.user.id, w.store.authSession.apiBase], ['user_2', LOCAL]);
+  },
+  async 'another account on the same website still replaces the one before'() {
+    const w = work({ storeBuild: false }); await w.website('user_1'); await w.website('user_2');
+    assert.strictEqual(w.store.authSession.user.id, 'user_2');
+  },
+  async 'when a session has ended, the live website can take over from a local one, never the other way round'() {
+    for (const [mine, other, then] of [[SITE, LOCAL_SITE, 'user_1'], [LOCAL_SITE, SITE, 'user_2']]) {
+      const w = work({ storeBuild: false, store: { authSession: { ...session('user_1', expired('user_1')), apiBase: mine.origin }, authExpired: true, promptDb: lists() } });
+      await w.website('user_2', {}, other);
+      assert.strictEqual(w.store.authSession.user.id, then);
+    }
   },
   async 'an address with a token in it does nothing'() {
     const w = work(); const other = jwt({ sub: 'attacker', exp: Math.floor(Date.now() / 1000) + 3600 });
