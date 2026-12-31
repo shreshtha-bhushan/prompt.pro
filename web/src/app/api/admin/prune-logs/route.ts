@@ -10,6 +10,7 @@
  *   4. Zero user data leakage
  */
 
+import crypto from "node:crypto";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { auth, clerkClient } from "@clerk/nextjs/server";
@@ -25,11 +26,14 @@ export async function OPTIONS(request: NextRequest) {
   return handleOptions(request);
 }
 
+/** Compared by their hashes, so that neither the time nor the length tells anything about the secret */
+const same = (a: string, b: string) => crypto.timingSafeEqual(crypto.createHash("sha256").update(a).digest(), crypto.createHash("sha256").update(b).digest());
+
 async function authorizeRequest(request: NextRequest): Promise<{ authorized: boolean; reason?: string }> {
   // 1. Check CRON_SECRET (Vercel Cron / Automated Jobs)
   const cronSecret = process.env.CRON_SECRET;
   const authHeader = request.headers.get("authorization") || "";
-  if (cronSecret && authHeader.trim() === `Bearer ${cronSecret}`) {
+  if (cronSecret && same(authHeader.trim(), `Bearer ${cronSecret}`)) {
     return { authorized: true };
   }
 

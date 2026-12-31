@@ -4,10 +4,8 @@
  * Scopes Cross-Origin Resource Sharing exclusively to:
  *   1. Chrome Extension origins (`chrome-extension://<id>`)
  *   2. The configured application domain (`NEXT_PUBLIC_APP_URL` / Vercel deployment URL)
- *   3. Localhost development environments
+ *   3. Localhost, but never in production
  */
-
-import { NextResponse } from "next/server";
 
 export function getCorsHeaders(request?: Request): Record<string, string> {
   const defaultHeaders: Record<string, string> = {
@@ -26,7 +24,7 @@ export function getCorsHeaders(request?: Request): Record<string, string> {
   }
 
   const isAllowedExtension = origin.startsWith("chrome-extension://");
-  const isLocalhost = origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:");
+  const isLocalhost = process.env.NODE_ENV !== "production" && (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:"));
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.promptpro.one";
   const isAppDomain = origin === appUrl;
 
@@ -43,7 +41,7 @@ export function getCorsHeaders(request?: Request): Record<string, string> {
 }
 
 export function handleOptions(request: Request) {
-  return new NextResponse(null, {
+  return new Response(null, {
     status: 204,
     headers: getCorsHeaders(request),
   });
