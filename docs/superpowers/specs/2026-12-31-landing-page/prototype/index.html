@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Reusable Context for ChatGPT, Claude &amp; Gemini | PromptPro</title>
+<meta name="description" content="PromptPro keeps your notes and rules beside the chat, and adds the ones you pick to your message in ChatGPT, Claude, Gemini and Grok.">
+<meta name="theme-color" content="#080808">
+<link rel="preload" href="Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="lenis.css">
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-star" viewBox="0 0 32 32"><path fill="currentColor" stroke="none" d="M16 2C16 12 21 16 30 16 21 16 16 20 16 30 16 20 11 16 2 16 11 16 16 12 16 2Z"/></symbol>
+  <symbol id="i-get" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+  <symbol id="i-context" viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></symbol>
+  <symbol id="i-updown" viewBox="0 0 24 24"><path d="m7.500 9.500 4.500-4.500 4.500 4.500M7.500 14.500l4.500 4.500 4.500-4.500"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8.500" r="3.500"/><path d="M5.500 19.500c.8-3.500 3.300-5 6.500-5s5.700 1.500 6.500 5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></symbol>
+  <symbol id="i-find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4 4"/></symbol>
+  <symbol id="i-studio" viewBox="0 0 24 24"><path d="M20 13.500V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5.500"/><path d="m9 15 .8-3.600L18.500 2.700l2.800 2.800-8.700 8.700z"/></symbol>
+  <symbol id="i-analytics" viewBox="0 0 24 24"><path d="M4 20V11M10 20V4M16 20v-6M21 20H3"/></symbol>
+  <symbol id="i-bar" viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="15" rx="3.500"/><path d="M9.500 4.500v15"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <filter id="swoosh" x="-40%" width="180%" y="-10%" height="120%"><feGaussianBlur stdDeviation="22 0"/></filter>
+</svg>
+
+<div class="veil" aria-hidden="true"><p class="lockup" translate="no"><svg><use href="#i-star"/></svg><i class="comet"></i><span><b data-word="PromptPro">PromptPro</b></span></p></div>
+<script>
+/* The opening plays on a fresh visit or a reload. Not on the way back, not for a link into the page, not with reduced motion. Any input ends it. */
+(() => {
+  const root = document.documentElement, how = performance.getEntriesByType('navigation')[0]?.type;
+  const within = how === 'navigate' && location.protocol !== 'file:' && document.referrer.startsWith(location.origin + '/');
+  if (location.hash || within || how === 'back_forward' || new URLSearchParams(location.search).has('still') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  root.classList.add('opening');
+  const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+  const open = () => {
+    clearTimeout(timer);
+    inputs.forEach((n) => removeEventListener(n, open));
+    root.classList.add('off');
+    dispatchEvent(new Event('opened'));
+    setTimeout(() => root.classList.remove('opening', 'off'), 1100);
+  };
+  const timer = setTimeout(open, 1700);
+  inputs.forEach((n) => addEventListener(n, open, { passive: true }));
+})();
+</script>
+
+<a class="skip" href="#notes">Skip to content</a>
+<header class="nav">
+  <a class="name" href="#top" translate="no"><svg><use href="#i-star"/></svg><bdi class="pp" translate="no">Prompt<bdi>Pro</bdi></bdi></a>
+  <nav aria-label="Main"><a href="#notes">Features</a><a href="#uses">Uses</a><a href="#pricing">Pricing</a><a href="#questions">Questions</a></nav>
+  <a class="get" href="#start" aria-label="Get PromptPro">Get <svg><use href="#i-get"/></svg></a>
+</header>
+
+<main id="top">
+  <section class="hero" id="hero">
+    <div class="scene">
+      <div class="sky" aria-hidden="true"><div class="sun" id="sun"><i class="mist"></i><i class="haze"></i><i class="halo"></i><i class="dome"></i><i class="under"></i></div></div>
+      <div class="say" id="say">
+        <h1>PromptPro for ChatGPT, Claude, Gemini and Grok</h1>
+        <p class="display xl">Say it <span class="key">once.</span></p>
+        <p class="intro">PromptPro keeps your notes and rules beside the chat, and adds the ones you pick to your message.</p>
+        <p class="acts"><a class="get big" href="#start" aria-label="Get PromptPro">Get <svg><use href="#i-get"/></svg></a><a class="more" href="#notes">See how it works <svg><use href="#i-next"/></svg></a></p>
+        <p class="small">In private beta for Chrome. Free plan included.</p>
+      </div>
+      <div class="lift" id="lift"><div class="reel">
+      <div class="window app" id="app" role="img" aria-label="Shortened example. Beside ChatGPT, the PromptPro side panel is open. Someone types Write a cover letter for this advert, adds three notes from the project Applying for jobs, changes the strategy from Concise to Enhance, slides the AI mode from Quick to Max and presses Upgrade. The longer, clearer message appears in the ChatGPT message box.">
+        <div class="set" id="set">
+          <div class="bar">ChatGPT</div>
+          <div class="talk" id="talk">
+            <p class="me">Which of these two jobs fits me better?</p>
+            <p class="it">The second one. It asks for the client work you did for four years, and it lets you stay in Pune.</p>
+            <p class="me">Good. I’ll apply today.</p>
+            <div class="box" id="entry" data-s="new">
+              <div class="chips" id="chips"><i>My experience</i><i>Roles I want</i><i>How I write</i></div>
+              <div class="typed"><span id="typed"></span><i class="caret" id="caret"></i></div>
+              <div class="fresh" id="fresh"><p>Write a cover letter for the job advert below, in my own voice.</p><p><b>Open</b> with the experience that fits this role best.</p><p><b>Match</b> my work to three things the advert asks for.</p><p><b>Close</b> with why I want this job. Keep it under 250 words.</p></div>
+              <i class="send"><svg><use href="#i-up"/></svg></i>
+            </div>
+          </div>
+          <div class="panel" id="panel">
+            <div class="pane" id="pane">
+              <div class="ph"><b><svg><use href="#i-star"/></svg>PromptPro</b><h3>Good evening.</h3><small><i class="dot"></i>Ready in ChatGPT</small></div>
+              <div class="pc" id="card">
+                <b>Your message</b>
+                <p id="draft">Write a cover letter for the job advert below, in my own voice.</p>
+                <div class="caps"><svg><use href="#i-context"/></svg><span>Applying for jobs</span><svg class="s"><use href="#i-updown"/></svg><small>3 notes</small><i id="plus" class="in"><svg><use href="#i-plus"/></svg><svg><use href="#i-ok"/></svg></i></div>
+                <div class="cta" id="cta">Upgrade <small id="cost">10 credits</small></div>
+              </div>
+              <h4>Strategy</h4>
+              <div class="strat" id="strat"><i></i><span class="on"><em>🚀</em>Enhance</span><span><em>📝</em>Elaborate</span><span><em>⚡</em>Concise</span></div>
+              <p class="why" id="why">Clearer, with better structure.</p>
+              <div class="ai" id="ai">
+                <div class="duo"><span><b>AI optimization</b><small>Rewrites with an AI model</small></span><i class="flip"></i></div>
+                <div class="pickmode"><b id="mode">Max</b> <span id="price">10 credits</span><svg><use href="#i-next"/></svg></div>
+                <div class="rail" id="rail"><i class="fill" id="fill"></i><em>⚡</em><em>🚀</em><em>👑</em><i class="knob" id="knob"><em id="face">👑</em></i></div>
+                <div class="duo tone"><b>Tone</b><span>Professional<svg><use href="#i-updown"/></svg></span></div>
+              </div>
+              <div class="cred"><p><b><span id="credits">1,990</span> of 2,000 credits left</b><small>Resets in 27 days</small></p><i><i id="spent"></i></i></div>
+            </div>
+            <div class="tabs"><span class="on"><svg><use href="#i-home"/></svg>Home</span><svg><use href="#i-history"/></svg><svg><use href="#i-library"/></svg><svg><use href="#i-context"/></svg></div>
+          </div>
+          <i class="flare" id="flare"></i>
+        </div>
+        <div class="tip" id="tip"><i id="ring"></i><svg viewBox="0 0 24 24"><path d="M3 2l6.4 17.6 2.7-7.1 7.1-2.7z"/></svg></div>
+      </div>
+      <div class="below"><p class="cap"><b>Applying for jobs.</b> Your notes go in, your rough line comes out clear. A shortened example.</p><button type="button" class="again" id="again" hidden>Pause</button></div>
+      </div></div>
+    </div>
+  </section>
+
+  <section class="problem" id="problem">
+    <div class="hold"><h2 class="display words" id="words">You’ve explained this <span class="key">before.</span> Just not to this chat.</h2></div>
+  </section>
+
+  <section class="notes" id="notes">
+      <div class="walk">
+        <div class="told">
+        <div class="lead">
+          <p class="feature">Notes</p>
+          <h2 class="display">A <span class="key">head start</span> for every new chat.</h2>
+        </div>
+        <ol class="steps" id="steps">
+          <li><h3>Write it down once.</h3><p>Put what someone new would need to know into short notes: your experience, the roles you want, how you write.</p></li>
+          <li><h3>Pick what this message needs.</h3><p>Turn notes on or off. PromptPro shows what the AI gets, word for word.</p></li>
+          <li><h3>Read it, then send it yourself.</h3><p>PromptPro puts the text in the message box. You press send.</p></li>
+        </ol>
+        </div>
+        <div class="stand">
+          <div class="window device" id="device" data-step="2" role="img" aria-label="Example: the project Applying for jobs has four notes. Three are turned on. Their text and the message Write a cover letter for this advert are in the ChatGPT message box, ready to send.">
+            <div class="bar"><span>Applying for jobs</span></div>
+            <ul class="list">
+              <li class="yes"><b>My experience</b><span>Four years of client work in a design studio</span><i class="switch"></i></li>
+              <li class="yes"><b>Roles I want</b><span>Product design, small teams, based in Pune</span><i class="switch"></i></li>
+              <li class="yes"><b>How I write</b><span>Short sentences. No buzzwords.</span><i class="switch"></i></li>
+              <li><b>Salary</b><span>What I earn now and what I ask for</span><i class="switch"></i></li>
+            </ul>
+            <div class="gets">
+              <i class="frame"></i>
+              <p class="tag"><span>What the AI gets</span><span>ChatGPT</span></p>
+              <p class="none">Nothing yet. Turn on a note and it shows here, word for word.</p>
+              <div class="given"><p>Four years of client work in a design studio</p><p>Product design, small teams, based in Pune</p><p>Short sentences. No buzzwords.</p></div>
+              <p class="ask">Write a cover letter for this advert</p>
+              <i class="send"><svg><use href="#i-up"/></svg></i>
+            </div>
+          </div>
+          <p class="cap"><b>Applying for jobs.</b> The salary note stays off, so it stays out of the message.</p>
+        </div>
+      </div>
+  </section>
+
+  <section class="projects" id="projects">
+    <div class="wipe" id="wipe">
+      <div class="sheet" id="bakery">
+        <div class="topic"><p class="feature">Projects</p><h2 class="display"><span class="key">Playful</span> for the bakery.</h2><p class="intro">Each project uses only its own notes. Change the project and the notes change with it.</p></div>
+        <div class="answer"><p class="me">Write a post about our new opening hours</p><blockquote>Warm bread from seven now. Come early, the cinnamon buns never wait.</blockquote></div>
+        <div class="own"><p class="tag">Notes in this project</p><ul><li>Warm, a little cheeky</li><li>Open from seven</li><li>Never say “artisan”</li></ul></div>
+      </div>
+      <div class="sheet paper" id="lawfirm">
+        <div class="topic"><p class="feature">Projects</p><h2 class="display"><span class="key">Formal</span> for the law firm.</h2><p class="intro">Each project uses only its own notes. Change the project and the notes change with it.</p></div>
+        <div class="answer"><p class="me">Write a post about our new opening hours</p><blockquote>From Monday, our office opens at 8:30. Appointments remain available by phone.</blockquote></div>
+        <div class="own"><p class="tag">Notes in this project</p><ul><li>Plain and formal</li><li>Open from 8:30</li><li>No humour</li></ul></div>
+      </div>
+      <i class="edge" id="edge"></i>
+      <div class="seg" role="group" aria-label="Example project"><button type="button" aria-pressed="true">Bakery</button><button type="button" aria-pressed="false">Law firm</button></div>
+    </div>
+  </section>
+
+  <section class="track" id="continue">
+    <div class="hold">
+        <div class="head wrap">
+          <p class="feature">Continue in another AI</p>
+          <h2 class="display"><span>Start in ChatGPT.</span> <span>Finish in <span class="key">Claude.</span></span></h2>
+          <p class="intro">Your next step, your rules, your notes and the last reply go into a new chat. Read it, change it, then press send.</p>
+        </div>
+        <div class="stage two" id="move" role="img" aria-label="Example: the next step, two rules, a note and the last reply move from ChatGPT into a new chat in Claude. A file and the rest of the chat stay behind.">
+          <svg class="trails" id="trails" aria-hidden="true"></svg>
+          <div class="window from">
+            <div class="bar">ChatGPT</div>
+            <div class="stays" id="stays">
+              <p class="me"><svg><use href="#i-file"/></svg>login-sketch.png</p>
+              <p class="it">Thanks, I can see the sketch. Let’s plan the login page first.</p>
+            </div>
+            <div class="slots" id="from"></div>
+          </div>
+          <div class="window to" id="to">
+            <i class="frame" id="glow"></i>
+            <div class="bar">Claude</div>
+            <div class="box tall">
+              <span class="hint" id="hint">New chat</span>
+              <p class="line" id="line">I am continuing work from ChatGPT.</p>
+              <div class="slots" id="into"></div>
+              <div class="toast" id="toast">Ready in Claude. You send it.</div>
+              <i class="send"><svg><use href="#i-up"/></svg></i>
+            </div>
+          </div>
+        </div>
+        <p class="cap"><b>Building an app.</b> Plan the login page in one, write the code in the other. Files and the rest of the chat stay behind.</p>
+    </div>
+  </section>
+
+  <section class="track" id="check">
+    <div class="hold">
+      <div class="slab">
+        <div class="window reply" id="reply" role="img" aria-label="Example: a reply of 70 words with the word leverage and one emoji, checked against four rules.">
+          <div class="count"><b id="count">70</b><span id="unit">words</span></div>
+          <p id="text">Hi all, quick update on the new booking page. We finished the calendar on Tuesday and fixed the bug that hid Sunday slots. Next we will leverage the test results to improve the payment step. Priya is checking the emails, and Tom is writing the help page. If nothing breaks, we open it to the first fifty customers on Friday morning. Thank you all for the hard work this week! 🎉</p>
+        </div>
+        <div class="side"><i class="rise" id="heat"></i>
+          <p class="feature">Check the reply</p>
+          <h2 class="display">Sixty words means <span class="key">sixty words.</span></h2>
+          <p class="intro">Write your rules in plain words. One press shows which ones the reply broke, and marks the exact words.</p>
+          <div class="rules" id="rules">
+            <p class="sum"><span id="ask">4 rules</span><span id="sum">3 of 4 rules broken</span></p>
+            <div class="rule"><i><svg><use href="#i-x"/></svg></i><b>No more than 60 words</b><small>70 words</small></div>
+            <div class="rule"><i><svg><use href="#i-x"/></svg></i><b>No emojis</b><small>this week! <mark>🎉</mark></small></div>
+            <div class="rule"><i><svg><use href="#i-x"/></svg></i><b>Never say “leverage”</b><small>we will <mark>leverage</mark> the test</small></div>
+            <div class="rule you"><i><svg><use href="#i-person"/></svg></i><b>Sound friendly</b><small>You check this one</small></div>
+          </div>
+          <p class="cap"><b>A team lead’s weekly update.</b> Whether it sounds friendly is still your call.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pair pin" id="save">
+    <div class="hold"><div class="slab">
+      <div class="words-side">
+        <p class="feature">Save from any website</p>
+        <h2 class="display"><span>Right click.</span> <span>Right <span class="key">project.</span></span></h2>
+        <p class="intro">Select a line on a web page and send it to the project you want. The note remembers which site it came from.</p>
+        <p class="cap"><b>A student’s thesis.</b> An example page and an example finding.</p>
+      </div>
+      <div class="show clip" id="clip" role="img" aria-label="Example: a sentence is selected on a journal page. Save to PromptPro is chosen from the right click menu, and the sentence becomes a note in the project Thesis.">
+        <div class="web">
+          <div class="bar"><span>journal.example</span></div>
+          <h3>Learning by explaining</h3>
+          <p>Forty students read the same chapter. Half of them read it twice. The other half closed the book and told a friend what it said. <span class="pickup" id="pickup">Those who explained it in their own words remembered more a week later.</span> Both groups spent the same time.</p>
+          <p>The chapter was about tides. None of the students had read about them before, and nobody was told that a test would follow.</p>
+        </div>
+        <div class="menu" id="menu"><span>Copy</span><span>Search the web</span><span class="on" id="item"><svg><use href="#i-star"/></svg>Save to PromptPro</span></div>
+        <i class="hand" id="hand"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6.200 1.600L9.500 18.500z"/></svg></i>
+        <div class="kept" id="kept"><i class="rise"></i><p class="tag"><span>Thesis</span><small>Saved</small></p><p>Those who explained it in their own words remembered more a week later.</p><small>From journal.example</small></div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="look pin" id="find">
+    <div class="hold">
+    <div class="head wrap">
+      <p class="feature">Find notes</p>
+      <h2 class="display"><span>You wrote it down.</span> <span><span class="key">Here it is.</span></span></h2>
+      <p class="intro">Ask about a late delivery and PromptPro finds your refund policy and delivery times. It compares words on your device, without AI.</p>
+    </div>
+    <div class="shelf" id="shelf" role="img" aria-label="Example: the message Reply to a customer whose delivery is late and who wants a refund. Of nine notes, Delivery times and Refund policy are found.">
+      <svg class="threads" id="threads" aria-hidden="true"><path/><path/></svg>
+      <p class="me" id="query"><span>Reply to a customer whose <mark id="q-0">delivery</mark> is late and who wants a <mark id="q-1">refund</mark></span></p>
+      <ul><li><b>How we sound</b></li><li><b>Opening hours</b></li><li class="hit" id="n-0"><i class="rise"></i><b>Delivery times</b></li><li><b>Sizes</b></li><li><b>Wholesale</b></li><li><b>Gift wrapping</b></li><li class="hit" id="n-1"><i class="rise"></i><b>Refund policy</b></li><li><b>Care tips</b></li><li><b>Suppliers</b></li></ul>
+    </div>
+    <p class="cap wrap"><b>A small shop.</b> Nine notes, two found. Starts at 8 notes in a project. Free holds 5.</p>
+    </div>
+  </section>
+
+  <section class="better pin" id="upgrade">
+    <div class="hold">
+      <div class="head wrap">
+        <p class="feature">Upgrade</p>
+        <h2 class="display">Go ahead, type it <span class="key">badly.</span></h2>
+        <p class="intro">PromptPro writes a clearer version and shows both. Use the new one, or keep yours.</p>
+      </div>
+      <div class="window versus" id="versus"><i class="rise" id="beam"></i>
+        <div class="tally"><p><span id="was">21</span><svg><use href="#i-next"/></svg><b id="now">89</b></p><small>prompt score</small>
+          <div class="seg" role="group" aria-label="Version"><button type="button" aria-pressed="false">Original</button><button type="button" aria-pressed="true">Upgraded</button></div>
+        </div>
+        <div class="texts">
+          <p class="rough" id="rough">plan 4 days in lisbon</p>
+          <div class="clean" id="clean"><p>You are a local guide in Lisbon.</p><p>Create a 4-day plan for a first visit. Specifically, for each day give me:</p><ol><li>A morning, an afternoon and an evening</li><li>One place to eat nearby, for example a small family restaurant</li><li>How to get from one stop to the next</li></ol><p>Each day must stay in one part of the city. Format it as a table. First, ask me about dates and budget.</p></div>
+        </div>
+      </div>
+      <p class="cap wrap"><b>Planning a trip.</b> An example rewrite. Both scores come from PromptPro’s own scoring.</p>
+    </div>
+  </section>
+
+  <section class="uses pin" id="uses">
+    <div class="hold">
+    <i class="flood" id="flood"></i>
+    <div class="wrap split">
+      <div class="left">
+        <svg class="spark" id="spark" viewBox="-110 -110 220 220" aria-hidden="true"></svg>
+        <div class="views">
+          <div class="view" id="use-0"><p class="k">You keep</p><ul><li>My experience</li><li>Roles I want</li><li>How I write</li></ul><p class="k">You type</p><p class="v">Write a cover letter for this advert</p></div>
+          <div class="view" id="use-1"><p class="k">You keep</p><ul><li>My thesis question</li><li>Sources so far</li><li>How we cite</li></ul><p class="k">You type</p><p class="v">Explain this finding in plain words</p></div>
+          <div class="view" id="use-2"><p class="k">You keep</p><ul><li>Login page plan</li><li>TypeScript only</li><li>No new packages</li></ul><p class="k">You type</p><p class="v">Write the code for the login page</p></div>
+          <div class="view" id="use-3"><p class="k">You keep</p><ul><li>Four days, two people</li><li>Our budget</li><li>Food we avoid</li></ul><p class="k">You type</p><p class="v">Plan 4 days in Lisbon</p></div>
+          <div class="view" id="use-4"><p class="k">You keep</p><ul><li>Refund policy</li><li>Delivery times</li><li>How we sound</li></ul><p class="k">You type</p><p class="v">Reply to a customer whose delivery is late</p></div>
+          <div class="view" id="use-5"><p class="k">You keep</p><ul><li>The bakery’s voice</li><li>Words they avoid</li><li>Slogans they approved</li></ul><p class="k">You type</p><p class="v">Write a post about the new opening hours</p></div>
+        </div>
+      </div>
+      <div class="right">
+        <h2 class="feature">Start with what you <span class="key">explain most.</span></h2>
+        <ul class="names" id="names">
+          <li><button type="button" aria-controls="use-0">Job search</button></li>
+          <li><button type="button" aria-controls="use-1">University</button></li>
+          <li><button type="button" aria-controls="use-2">Coding</button></li>
+          <li><button type="button" aria-controls="use-3">Travel</button></li>
+          <li><button type="button" aria-controls="use-4">Small shop</button></li>
+          <li><button type="button" aria-controls="use-5">Client work</button></li>
+        </ul>
+      </div>
+    </div>
+    </div>
+  </section>
+
+  <section class="room" id="dashboard">
+    <div class="head wrap">
+      <p class="feature">Dashboard</p>
+      <h2 class="display">Room to <span class="key">spread out.</span></h2>
+      <p class="intro">Your projects, saved prompts and history on a full page, when the side panel feels small.</p>
+    </div>
+    <div class="desk" id="desk"><div class="stick"><div class="aura" id="aura" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="dash" id="dash" role="img" aria-label="The PromptPro dashboard of an example account, Harvey Specter. Seven projects: General, McKernon Motors, Hessington Oil, Sanders International, Versalife, Coastal Motors, Clifford Danner. 25 upgrades this week, an average score of 88, 25 active days of 30 and 12 saved prompts, with recent upgrades and an activity chart.">
+        <div class="ds">
+          <p class="db"><svg><use href="#i-star"/></svg>PromptPro<i>Ultra</i><svg class="x"><use href="#i-bar"/></svg></p>
+          <p class="dq"><svg><use href="#i-find"/></svg><span>Search</span>Ctrl K</p>
+          <ul><li class="on"><svg><use href="#i-home"/></svg><span>Home</span></li><li><svg><use href="#i-studio"/></svg><span>Studio</span></li><li><svg><use href="#i-history"/></svg><span>History</span><small>412</small></li><li><svg><use href="#i-library"/></svg><span>Library</span><small>12</small></li><li><svg><use href="#i-analytics"/></svg><span>Analytics</span></li></ul>
+          <p class="dh">Projects<svg><use href="#i-plus"/></svg></p>
+          <ul class="clients"><li><svg><use href="#i-context"/></svg><span>General</span><small>3</small></li><li><svg><use href="#i-context"/></svg><span>McKernon Motors</span><small>6</small></li><li><svg><use href="#i-context"/></svg><span>Hessington Oil</span><small>9</small></li><li><svg><use href="#i-context"/></svg><span>Sanders International</span><small>4</small></li><li><svg><use href="#i-context"/></svg><span>Versalife</span><small>5</small></li><li><svg><use href="#i-context"/></svg><span>Coastal Motors</span><small>7</small></li><li><svg><use href="#i-context"/></svg><span>Clifford Danner</span><small>4</small></li></ul>
+          <p class="dc"><b><span data-n="1342">1,342</span> credits</b><span>Resets in 12 days</span></p>
+          <p class="dm"><i id="meter"></i></p>
+          <p class="da"><i>HS</i><b>Harvey Specter</b><svg><use href="#i-updown"/></svg></p>
+        </div>
+        <div class="dv" id="page">
+          <div class="dg"><div class="star" id="star"></div><p class="hi" id="hi"><span>Good evening,</span><span>Harvey.</span></p><p>Ready to improve your next prompt?</p></div>
+          <div class="stats">
+            <div class="stat"><p>Upgrades this week<svg><use href="#i-studio"/></svg></p><b><span data-n="25">25</span></b><small>5 more than last week</small><svg class="mini" id="m-bars" viewBox="0 0 208 44" preserveAspectRatio="xMinYMax"></svg></div>
+            <div class="stat"><p>Average score<svg><use href="#i-analytics"/></svg></p><b><span data-n="88">88</span> <small>/ 100</small></b><small>Up from 33, last 30 days</small><svg class="mini good" id="m-score" viewBox="0 0 208 44" preserveAspectRatio="xMinYMax"></svg></div>
+            <div class="stat"><p>Active days<svg><use href="#i-history"/></svg></p><b><span data-n="25">25</span> <small>of 30</small></b><small>5 days in a row</small><svg class="mini" id="m-days" viewBox="0 0 208 44" preserveAspectRatio="xMinYMax"></svg></div>
+            <div class="stat"><p>Library<svg><use href="#i-library"/></svg></p><b><span data-n="12">12</span> <small>prompts</small></b><small>And 38 notes for the AI</small><svg class="mini" id="m-shelf" viewBox="0 0 208 44" preserveAspectRatio="xMinYMax"></svg></div>
+          </div>
+          <div class="dl"><p class="dt">Recent upgrades<small>All</small></p><ul><li><p><b>Write a settlement letter for McKernon Motors</b><small>ChatGPT · 1 h ago</small></p><span>34<svg><use href="#i-next"/></svg><b data-n="91">91</b></span></li><li><p><b>Put the Hessington Oil merger terms on one page</b><small>Claude · 3 h ago</small></p><span>41<svg><use href="#i-next"/></svg><b data-n="88">88</b></span></li><li><p><b>Say no to Sanders International, politely</b><small>Gemini · 5 h ago</small></p><span>29<svg><use href="#i-next"/></svg><b data-n="86">86</b></span></li><li><p><b>Explain the antitrust risk for Versalife in plain words</b><small>Claude · 30 Dec</small></p><span>38<svg><use href="#i-next"/></svg><b data-n="90">90</b></span></li><li><p><b>Shorten this memo to Louis</b><small>ChatGPT · 30 Dec</small></p><span>22<svg><use href="#i-next"/></svg><b data-n="84">84</b></span></li></ul></div>
+          <div class="dr"><p class="dt">Activity</p><div class="cal"><p><b data-n="193">193</b> upgrades in 13 weeks</p><p class="mo"><span>Oct</span><span>Nov</span><span>Dec</span></p><div class="gd" id="days"></div></div><div class="dj"><p class="dt">Projects</p><ul><li><svg><use href="#i-context"/></svg><span>McKernon Motors</span><small>6 notes</small></li><li><svg><use href="#i-context"/></svg><span>Hessington Oil</span><small>9 notes</small></li><li><svg><use href="#i-context"/></svg><span>Sanders International</span><small>4 notes</small></li><li><svg><use href="#i-context"/></svg><span>Versalife</span><small>5 notes</small></li><li><svg><use href="#i-context"/></svg><span>Coastal Motors</span><small>7 notes</small></li><li><svg><use href="#i-context"/></svg><span>Clifford Danner</span><small>4 notes</small></li></ul></div></div>
+        </div>
+        <p class="face" aria-hidden="true">HS</p>
+        <div class="tabs" aria-hidden="true"><span class="on"><svg><use href="#i-home"/></svg>Home</span><svg><use href="#i-history"/></svg><svg><use href="#i-library"/></svg><svg><use href="#i-context"/></svg></div>
+      </div>
+    </div></div>
+    <p class="cap wrap"><b>An example account.</b> The names come from the TV series Suits. The numbers are made up.</p>
+  </section>
+
+  <section class="pricing" id="pricing">
+      <div class="head wrap">
+        <h2 class="display"><span><span class="key">Free</span> to start.</span> <span>$10 a month if it sticks.</span></h2>
+        <p class="intro">The side panel works the same on every plan. You pay for more AI credits, room for more notes and the stronger AI modes.</p>
+        <div class="seg" id="period" role="group" aria-label="Billing"><button type="button" aria-pressed="true">Monthly</button><button type="button" aria-pressed="false">Yearly <small>2 months free</small></button></div>
+      </div>
+      <div class="plans" id="plans">
+        <article><h3>Free</h3><p class="pitch">Five notes and a fair try.</p><p class="price"><b>$0</b> <span>a month</span></p><a class="pickplan" href="#start">Start free</a>
+          <dl><div><dt>AI credits a month</dt><dd>50</dd></div><div><dt>Notes</dt><dd>5</dd></div><div><dt>Saved prompts</dt><dd>25</dd></div><div><dt>AI modes</dt><dd>Quick</dd></div></dl></article>
+        <article class="plus"><i class="rise"></i><h3>Plus</h3><p class="pitch">For the chats you’re in every day.</p><p class="price"><b data-month="10" data-year="100">$10</b> <span>a month</span></p><a class="pickplan main" href="#start">Choose Plus</a>
+          <dl><div><dt>AI credits a month</dt><dd>500</dd></div><div><dt>Notes</dt><dd>50</dd></div><div><dt>Saved prompts</dt><dd>250</dd></div><div><dt>AI modes</dt><dd>Quick, Advanced</dd></div></dl></article>
+        <article><h3>Ultra</h3><p class="pitch">For long days and the strongest mode.</p><p class="price"><b data-month="25" data-year="250">$25</b> <span>a month</span></p><a class="pickplan" href="#start">Choose Ultra</a>
+          <dl><div><dt>AI credits a month</dt><dd>2,000</dd></div><div><dt>Notes</dt><dd>Unlimited</dd></div><div><dt>Saved prompts</dt><dd>Unlimited</dd></div><div><dt>AI modes</dt><dd>Quick, Advanced, Max</dd></div></dl></article>
+      </div>
+      <p class="terms">Quick uses 1 credit, Advanced 5 and Max 10. Adding notes, checking rules and finding notes use none. Full refund within 7 days of your first payment if you’ve used no more than 50 credits since paying.</p>
+  </section>
+
+  <section class="faq" id="questions">
+    <div class="wrap split">
+      <h2 class="display"><span class="key">Fair</span> questions.</h2>
+      <div class="qa">
+        <details name="qa" open><summary><h3>What is PromptPro?</h3></summary><p>PromptPro is a Chrome extension that keeps your notes and rules in projects and adds the ones you choose to your messages in ChatGPT, Claude, Gemini and Grok. It also rewrites rough messages and checks replies against your rules.</p></details>
+        <details name="qa"><summary><h3>Who is it for?</h3></summary><p>Anyone who keeps giving AI the same background: people applying for jobs, students, developers, teams, small shops and freelancers. If you use one AI for one-off questions, you probably don’t need it.</p></details>
+        <details name="qa"><summary><h3>How is it different from ChatGPT Projects?</h3></summary><p>A ChatGPT project works inside ChatGPT. A PromptPro project works in ChatGPT, Claude, Gemini and Grok. If you only use ChatGPT, its own projects may be all you need.</p></details>
+        <details name="qa"><summary><h3>Can I move a ChatGPT chat to Claude?</h3></summary><p>You can take the task across: your next step, your rules, the notes you chose and the last reply. The full conversation and its files stay in ChatGPT.</p></details>
+        <details name="qa"><summary><h3>Does it remember things automatically?</h3></summary><p>No. You choose what to save and what to add to each message.</p></details>
+        <details name="qa"><summary><h3>Can notes from one project end up in another?</h3></summary><p>A project uses only its own notes, and you see them before sending. Check that the right project is selected.</p></details>
+        <details name="qa"><summary><h3>Does PromptPro read my chats?</h3></summary><p>Checking a reply or continuing in another AI reads the last reply on your device when you press the button. Autocomplete sends your draft while you type, unless you turn it off.</p></details>
+        <details name="qa"><summary><h3>Do I need an account?</h3></summary><p>You can start without one. You need a free account for separate projects and rules, and to sync your work.</p></details>
+        <details name="qa"><summary><h3>Does it work on a phone?</h3></summary><p>No. It needs Chrome 116 or newer on a computer.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="final" id="start">
+    <div class="rays" id="rays" aria-hidden="true"></div>
+    <div class="call">
+      <h2 class="display xl"><span>Say it once.</span> <span><span class="key">Start here.</span></span></h2>
+      <p class="intro">Three notes are enough for your first project. Free holds five.</p>
+      <a class="get big" href="#top" aria-label="Get PromptPro">Get <svg><use href="#i-get"/></svg></a>
+      <p class="small">In private beta for Chrome. Free plan included.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="foot">
+    <div class="brand">
+      <div class="heatmap" id="heatmap" aria-hidden="true"></div>
+      <div class="top"><p class="mark" translate="no"><i><svg><use href="#i-star"/></svg></i><bdi class="pp" translate="no">Prompt<bdi>Pro</bdi></bdi></p><p class="claim">Your notes and rules, beside the chat.</p></div>
+      <p class="works"><span>Works in</span> ChatGPT, Claude, Gemini and Grok</p>
+    </div>
+    <div class="links">
+      <div class="cols">
+        <div><h3>Product</h3><ul><li><a href="#notes">Notes</a></li><li><a href="#projects">Projects</a></li><li><a href="#continue">Continue in another AI</a></li><li><a href="#check">Check the reply</a></li><li><a href="#save">Save from any website</a></li><li><a href="#upgrade">Upgrade</a></li></ul></div>
+        <div><h3>More</h3><ul><li><a href="#pricing">Pricing</a></li><li><a href="#questions">Questions</a></li><li><a href="privacy.html">What leaves your computer</a></li><li>Privacy policy</li><li>Terms of service</li></ul></div>
+      </div>
+      <div>
+        <div class="last"><div><h2><bdi class="pp" translate="no">Prompt<bdi>Pro</bdi></bdi> for Chrome</h2><p>In private beta. Free plan included.</p></div><a class="get big" href="#top" aria-label="Get PromptPro">Get <svg><use href="#i-get"/></svg></a></div>
+        <p class="copy">© 2026 <bdi class="pp" translate="no">Prompt<bdi>Pro</bdi></bdi></p>
+      </div>
+    </div>
+  </div>
+  <p class="wordmark" id="wordmark" aria-hidden="true">PROMPT <span>PRO</span></p>
+</footer>
+
+<script src="gsap.min.js"></script>
+<script src="ScrollTrigger.min.js"></script>
+<script src="SplitText.min.js"></script>
+<script src="DrawSVGPlugin.min.js"></script>
+<script src="lenis.min.js"></script>
+<script src="page.js"></script>
+</body>
+</html>
