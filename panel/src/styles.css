@@ -61,6 +61,8 @@ html,body,#root{height:100%}
 .next{margin-top:8px}
 .card .reload{display:block;margin:4px 0 12px}
 .ghost.next.red{background:none}
+.find-notes{margin-top:12px}
+.find-notes+.grp{margin-top:12px}
 .sites{margin:10px -14px -14px;border-radius:0 0 20px 20px}
 .row.credits{display:block;padding-bottom:14px}
 .credits .line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px}

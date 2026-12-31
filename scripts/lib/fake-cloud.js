@@ -48,8 +48,11 @@ function cloud(accounts = {}) {
     if (a.action === 'saveBlock') {
       if (a.projectId && !mine.projects.some((p) => p.id === a.projectId)) return { status: 409, body: { code: 'PROJECT_GONE' } };
       assert.match(a.id, UUID); assert(a.title && a.content);
-      const isNew = !mine.blocks.some((b) => b.id === a.id); // the source is written on create only
-      put(mine.blocks, { id: a.id, title: a.title, content: a.content, projectId: a.projectId, ...(isNew ? { source: a.source ?? null } : {}) });
+      const old = mine.blocks.find((b) => b.id === a.id); // the source and the kind are written on create only
+      if (a.kind && !a.projectId) return { status: 400, body: {} };
+      if (!old && a.kind === 'rules' && mine.blocks.some((b) => b.kind === 'rules' && b.projectId === a.projectId)) return { status: 409, body: { code: 'RULES_EXIST' } };
+      const kind = !old ? a.kind ?? null : old.projectId === a.projectId ? old.kind ?? null : null; // a moved rules note becomes a normal one
+      put(mine.blocks, { id: a.id, title: a.title, content: a.content, projectId: a.projectId, kind, ...(old ? {} : { source: a.source ?? null }) });
     }
     if (a.action === 'deleteProject') { mine.projects = mine.projects.filter((p) => p.id !== a.id); mine.blocks = mine.blocks.filter((b) => b.projectId !== a.id); }
     if (a.action === 'deleteBlock') mine.blocks = mine.blocks.filter((b) => b.id !== a.id);

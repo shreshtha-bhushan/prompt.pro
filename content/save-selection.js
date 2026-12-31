@@ -6,15 +6,12 @@
  */
 (() => {
   const RULES = globalThis.PromptProSaveRules;
-  const MIN_SELECTION = 10;
   const UPGRADE_LIMIT = 4000; // of one block
   const MAX_TEXT = 20000;
   const GAP = 8;
   const EDGE = 12; // between the form and the window
   const BAR_HEIGHT = 44;
   const DONE_MS = 6000; // how long Undo stays
-  /** Text the user is writing, and our own panels. Replies may hold checkboxes, in a list of tasks. */
-  const NOT_CHAT = 'textarea, input:not([type="checkbox"]), [contenteditable]:not([contenteditable="false"]), #promptpro-host, .promptpro-container';
   const OTHER_PANELS = '.promptpro-picker.promptpro-glass--open, .promptpro-popover--visible, .promptpro-slash-menu, .promptpro-vars-modal';
   const PLANS = { free: 'Free', plus: 'Plus', max: 'Ultra' };
   const FAILED = "Couldn't save. Check your connection and try again.";
@@ -143,17 +140,12 @@
 
     // ── The selection and its bar ──
 
-    /** The selected chat text, or null when it is short, being written, or ours. */
+    /** The selected chat text, and its last character. */
     function selected() {
-      const selection = window.getSelection();
-      if (!selection?.rangeCount || selection.isCollapsed) return null;
-      const range = selection.getRangeAt(0);
-      const text = selection.toString().trim();
-      if (range.collapsed || text.length < MIN_SELECTION) return null;
-      const around = range.commonAncestorContainer;
-      const el = around.nodeType === Node.ELEMENT_NODE ? around : around.parentElement;
-      if (!el || el.closest(NOT_CHAT) || [...el.querySelectorAll(NOT_CHAT)].some((n) => range.intersectsNode(n))) return null;
-      return { text, range: range.cloneRange(), end: lastCharacter(range, el) };
+      const found = PromptProReply.chatRange();
+      if (!found) return null;
+      const around = found.range.commonAncestorContainer;
+      return { ...found, end: lastCharacter(found.range, around.nodeType === Node.ELEMENT_NODE ? around : around.parentElement) };
     }
 
     /** A range's own end can be at the start of the next paragraph, far from the text. */

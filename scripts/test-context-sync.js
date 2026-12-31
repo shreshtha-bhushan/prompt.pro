@@ -11,6 +11,8 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 const B = (n, title, projectId = null, more = {}) => ({ id: uuid(n), title, content: `${title} text`, projectId, createdAt: `2026-01-0${n % 9 + 1}T00:00:00Z`, ...more });
 const db = (contextBlocks) => ({ history: [], library: [], historyLimit: 50, contextBlocks });
 const ACME = { id: uuid(100), name: 'Acme Co', createdAt: '2026-01-01T00:00:00Z' };
+const BETA = { id: uuid(101), name: 'Beta', createdAt: '2026-01-02T00:00:00Z' };
+const RULES = { id: uuid(300), title: 'Rules', content: '- No more than 60 words', projectId: ACME.id, kind: 'rules' };
 const SOURCE = { site: 'claude', url: 'https://claude.ai/chat/abc' };
 
 /** Starts signed in as user_1 unless `who` is null. */
@@ -551,6 +553,91 @@ const tests = {
     const s = start({ who: 'user_2', blocks: [] });
     await s.send('ADD_HISTORY', { text: 'Private', forAccount: 'user_1' });
     assert(!JSON.stringify(s.store).includes('Private'));
+  },
+  async 'a rules note is stored and sent with its mark, switched on, and an edit keeps it'() {
+    const s = start({ accounts: { user_1: { projects: [ACME], blocks: [] } }, projects: [ACME], blocks: [] });
+    const res = await s.send('CONTEXT_SAVE_BLOCK', { ...RULES, forAccount: 'user_1' });
+    assert.deepStrictEqual([res.ok, res.state.blocks[0].kind, res.state.blocks[0].active, s.writes()[0].kind], [true, 'rules', true, 'rules']);
+    const edited = await s.send('CONTEXT_SAVE_BLOCK', { id: RULES.id, title: 'Rules', content: '- a\n- b', projectId: ACME.id });
+    assert.deepStrictEqual([edited.state.blocks[0].kind, edited.state.blocks[0].content], ['rules', '- a\n- b']);
+    assert.strictEqual((await s.refresh()).blocks[0].kind, 'rules');
+    const note = await s.send('CONTEXT_SAVE_BLOCK', { title: 'Voice', content: 'x', projectId: ACME.id });
+    assert.strictEqual(note.state.blocks.find((b) => b.title === 'Voice').kind, null);
+    assert(!('kind' in s.writes().at(-1)));
+  },
+  async 'rules need a project and an account'() {
+    const s = start({ accounts: { user_1: { projects: [ACME], blocks: [] } }, projects: [ACME], blocks: [] });
+    const res = await s.send('CONTEXT_SAVE_BLOCK', { ...RULES, projectId: null });
+    assert.deepStrictEqual([res.code, s.calls.length, (await s.state()).blocks], ['INVALID', 0, []]);
+    const out = start({ who: null, blocks: [] });
+    assert.deepStrictEqual([(await out.send('CONTEXT_SAVE_BLOCK', RULES)).code, (await out.state()).blocks], ['SIGNED_OUT', []]);
+  },
+  async 'a rules note moved to another project is a normal note, here and in the account'() {
+    const s = start({ accounts: { user_1: { projects: [ACME, BETA], blocks: [B(7, 'Rules', BETA.id, { kind: 'rules' })] } }, projects: [ACME, BETA], blocks: [B(7, 'Rules', BETA.id, { kind: 'rules', active: true })] });
+    await s.send('CONTEXT_SAVE_BLOCK', RULES);
+    const res = await s.send('CONTEXT_SAVE_BLOCK', { id: RULES.id, title: 'Rules', content: RULES.content, projectId: BETA.id });
+    const kinds = (blocks) => blocks.map((b) => [b.id, b.projectId, b.kind]).sort();
+    const want = [[uuid(7), BETA.id, 'rules'], [RULES.id, BETA.id, null]];
+    assert.deepStrictEqual(kinds(plain(res.state.blocks)), want);
+    assert.deepStrictEqual(kinds((await s.refresh()).blocks), want);
+  },
+  async 'rules made on another device first: nothing is added, and theirs appear'() {
+    const s = start({ accounts: { user_1: { projects: [ACME], blocks: [B(7, 'Rules', ACME.id, { kind: 'rules' })] } }, projects: [ACME], blocks: [] });
+    const res = await s.send('CONTEXT_SAVE_BLOCK', RULES);
+    assert.deepStrictEqual([res.ok, res.code, res.message], [false, 'RULES_EXIST', 'Rules were added on another device. Check them, then save yours again.']);
+    await s.settle();
+    assert.deepStrictEqual((await s.state()).blocks.map((b) => [b.id, b.kind, b.active]), [[uuid(7), 'rules', true]]);
+  },
+  async 'before a change to the rules the account is asked, and an old copy is never answered'() {
+    const old = B(7, 'Rules', ACME.id, { kind: 'rules' }); const newer = { ...old, content: '- one\n- from A' };
+    const s = start({ accounts: { user_1: { projects: [ACME], blocks: [newer] } }, projects: [ACME], blocks: [{ ...old, active: true }] });
+    const now = () => s.send('GET_CONTEXT', { refresh: 'now' });
+    assert.deepStrictEqual((await now()).state.blocks.map((b) => [b.content, b.active]), [[newer.content, true]]);
+    s.cloud.hook = () => { throw new Error('offline'); };
+    assert.deepStrictEqual(plain(await now()), { ok: false, code: 'OFFLINE', message: "Couldn't save. Check your connection and try again." });
+    const over = start({ accounts: { user_1: { projects: [ACME], blocks: [newer] } }, projects: [ACME], blocks: [{ ...old, active: true }], authSession: session('user_1', expired()) });
+    assert.deepStrictEqual([(await over.send('GET_CONTEXT', { refresh: 'now' })).code], ['SIGNED_OUT']);
+  },
+  async 'a change made elsewhere while a refresh is under way is seen too'() {
+    const s = start({ accounts: { user_1: { projects: [ACME], blocks: [B(7, 'Rules', ACME.id, { kind: 'rules' })] } }, projects: [ACME], blocks: [] });
+    let go; let first = true;
+    s.cloud.hook = async (call) => {
+      if (call.body || !first) return;
+      first = false;
+      const then = structuredClone(s.cloud.of('user_1'));
+      await new Promise((r) => { go = r; });
+      return { status: 200, body: { ...then, complete: true } };
+    };
+    await s.send('GET_CONTEXT', { refresh: 'always' }); await s.settle();
+    s.cloud.of('user_1').blocks[0].content = '- from A';
+    const answer = s.send('GET_CONTEXT', { refresh: 'now' }); await s.settle(); go();
+    assert.strictEqual((await answer).state.blocks[0].content, '- from A');
+  },
+  async 'rules made while the session had ended go up after signing in'() {
+    const s = start({ accounts: { user_1: { projects: [ACME], blocks: [] } }, projects: [ACME], blocks: [], authSession: session('user_1', expired()) });
+    const res = await s.send('CONTEXT_SAVE_BLOCK', RULES);
+    assert.deepStrictEqual([res.ok, res.state.blocks[0].pending, res.state.blocks[0].kind], [true, true, 'rules']);
+    await s.signIn('user_1');
+    assert.deepStrictEqual((await s.refresh()).blocks.map((b) => [b.kind, b.pending]), [['rules', undefined]]);
+    assert.strictEqual(s.cloud.of('user_1').blocks[0].kind, 'rules');
+  },
+  async 'waiting rules keep their words when the project has rules by then, or is gone'() {
+    const waiting = () => ({ ...B(1, 'Rules', ACME.id), ...RULES, active: true, pending: true });
+    const taken = start({ accounts: { user_1: { projects: [ACME], blocks: [B(7, 'Rules', ACME.id, { kind: 'rules' })] } }, projects: [ACME], blocks: [waiting()] });
+    const both = (await taken.refresh()).blocks.map((b) => [b.id, b.content, b.kind, b.projectId, b.active]).sort();
+    assert.deepStrictEqual(both, [[uuid(7), 'Rules text', 'rules', ACME.id, true], [RULES.id, RULES.content, null, ACME.id, true]]);
+    const gone = start({ accounts: { user_1: { projects: [], blocks: [] } }, projects: [ACME], blocks: [waiting()] });
+    assert.deepStrictEqual((await gone.refresh()).blocks.map((b) => [b.content, b.kind, b.projectId, b.active]), [[RULES.content, null, null, false]]);
+  },
+  async 'waiting rules of one account are never shown to or sent by another'() {
+    const s = start({ accounts: { user_1: { projects: [ACME], blocks: [] } }, projects: [ACME], blocks: [], authSession: session('user_1', expired()) });
+    await s.send('CONTEXT_SAVE_BLOCK', RULES);
+    await s.signIn('user_2');
+    assert.deepStrictEqual((await s.refresh()).blocks, []);
+    assert(!JSON.stringify([s.writes(), s.cloud.of('user_2')]).includes('60 words'));
+    waitsFor(s, 'user_1', '60 words');
+    await s.signIn('user_1');
+    assert.deepStrictEqual((await s.refresh()).blocks.map((b) => [b.content, b.kind]), [[RULES.content, 'rules']]);
   },
   async 'Upgrade sends no source'() {
     const s = start({ blocks: [] });

@@ -26,9 +26,14 @@ const SITE_NAMES = new Map([
   ["grok", "Grok"],
 ]);
 
+/** "example.com", as the extension says it in shared/context-rules.js */
+function hostOf(url: string | null | undefined): string {
+  try { return new URL(url ?? "").host.replace(/^www\./, ""); } catch { return "a web page"; }
+}
+
 /** "From ChatGPT, 26 Dec", on the viewer's own day like the other Library dates. Null without a known site. */
 export function sourceLabel(note: Note): { text: string; href: string | null } | null {
-  const site = SITE_NAMES.get(note.source_site ?? "");
+  const site = note.source_site === "web" ? hostOf(note.source_url) : SITE_NAMES.get(note.source_site ?? "");
   if (!site) return null;
   const saved = new Date(note.created_at || Date.now());
   const month = saved.toLocaleDateString("en-US", { month: "short" });

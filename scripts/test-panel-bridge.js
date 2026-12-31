@@ -7,6 +7,7 @@ const assert = require('assert');
 const { boot } = require('./lib/boot-worker');
 const { cloud, session, uuid } = require('./lib/fake-cloud');
 const { sites, launch, openSite, connectWorker } = require('./lib/open-site');
+const { SITES, withChat, REPLY, lines, WRITING, unanswered } = require('./lib/open-chat');
 
 require('../shared/prompt-variables.js');
 const { parse, fill } = globalThis.PromptProVariables;
@@ -52,16 +53,49 @@ const everywhere = {
     await p.page.keyboard.type(' Now'); await p.page.waitForTimeout(500);
     assert.strictEqual((await p.last()).text, `${PROMPT} Now`);
   }],
-  'Add notes and Remove notes leave the words as they were': [{}, async (p) => {
+  'Add notes and Remove notes leave the words as they were': [{}, async (p, site) => {
     assert.deepStrictEqual(await p.tell('PANEL_ADD_NOTES'), { ok: true });
     same(await p.text(), NOTES + PROMPT);
     await p.page.waitForTimeout(500);
     assert.deepStrictEqual([(await p.last()).text, (await p.last()).notes], [PROMPT, 'added']);
     const read = await p.read();
-    assert.deepStrictEqual(read, { ok: true, text: PROMPT, attached: true, url: p.url, blocks: BLOCKS.slice(0, 2).map(({ title, content }) => ({ title, content })) });
+    assert.deepStrictEqual(read, { ok: true, text: PROMPT, attached: true, url: p.url, site: siteId(site), hasBox: true, blocks: BLOCKS.slice(0, 2).map(({ title, content }) => ({ title, content })) });
     assert.deepStrictEqual(await p.tell('PANEL_ADD_NOTES'), { ok: true }); same(await p.text(), NOTES + PROMPT); // once
     assert.deepStrictEqual(await p.tell('PANEL_REMOVE_NOTES'), { ok: true });
     assert.strictEqual((await p.read()).text, PROMPT); same(await p.text(), PROMPT);
+  }],
+  'work continued from another AI never reaches Autocomplete': [{ prompt: '' }, async (p) => {
+    const sent = () => p.worker.calls.filter((c) => c.url.endsWith('/api/autocomplete'));
+    const read = await p.read(); assert.deepStrictEqual([read.hasBox, read.text], [true, '']);
+    const { ok } = await p.write('I am continuing work from Claude.\n\nLast reply in Claude\nThe zebra opens on Monday', '', { quiet: true });
+    assert.strictEqual(ok, true); await p.more(' and more'); await p.page.waitForTimeout(900); assert.deepStrictEqual(sent(), []);
+    // The site put it back after a reload: nothing told the page to be quiet
+    assert.strictEqual(await p.page.evaluate(() => PromptProBridge.quiet('x I am continuing work from another chat.\n\nzebra')), true);
+  }],
+  'a request with the text of a reply never reaches Autocomplete': [{}, async (p) => {
+    const ASK = 'Rewrite the text below. Keep these rules:\n- No emojis\n\nThe zebra opens on Monday';
+    const sent = () => p.worker.calls.filter((c) => c.url.endsWith('/api/autocomplete')).map((c) => c.body.text);
+    const rest = () => p.page.waitForTimeout(900); // longer than Autocomplete waits
+    const quiet = async (when) => { await rest(); assert.doesNotMatch(JSON.stringify(sent()), /zebra|emojis/, when); };
+    const heard = async (words) => { await p.more(words); for (let i = 0; i < 50 && !sent().at(-1)?.endsWith(words.trim()); i++) await p.page.waitForTimeout(100); assert(sent().at(-1)?.endsWith(words.trim()), `${sent().at(-1)} after ${words}`); };
+    const asked = await p.write(`${ASK}\n\n${PROMPT}`, PROMPT, { quiet: true });
+    assert.deepStrictEqual([asked.ok, asked.quiet], [true, false]); await quiet('written');
+    await p.more(' and more'); await quiet('typed below it');
+    // Without its first line it is still the text of the reply
+    const cut = await p.write('The zebra opens on Monday', (await p.read()).text);
+    assert.deepStrictEqual([cut.ok, cut.quiet], [true, true]); await p.more(' or later'); await quiet('cut');
+    const undone = await p.write(PROMPT, (await p.read()).text, { quiet: asked.quiet });
+    assert.strictEqual(undone.ok, true); await heard(' with my own words');
+    // A new message after this one
+    await p.write(ASK, (await p.read()).text, { quiet: true });
+    await p.page.keyboard.press('Control+A'); await p.page.waitForTimeout(150); // Lexical hears of a selection a moment later
+    await p.page.keyboard.press('Backspace'); await quiet('emptied'); assert.strictEqual(await p.text(), '');
+    await heard('Plan a small garden');
+  }],
+  'a request that was in the box when the page loaded never reaches Autocomplete': [{ prompt: '' }, async (p) => {
+    await p.write('Rewrite the text below. Keep these rules:\n- No emojis\n\nThe zebra opens on Monday', ''); // as the site puts a draft back
+    await p.more(' please'); await p.page.waitForTimeout(900);
+    assert.deepStrictEqual(p.worker.calls.filter((c) => c.url.endsWith('/api/autocomplete')), []);
   }],
   '[R] Replace, then Undo': [{}, async (p) => {
     const done = await p.write(NEW, PROMPT);
@@ -108,6 +142,39 @@ const everywhere = {
     assert.deepStrictEqual([(await p.last()).text, (await p.last()).score], ['', 0]);
     const done = await p.write(NEW, ''); assert.strictEqual(done.ok, true); same(await p.text(), NEW);
     assert.strictEqual((await p.write('', done.written)).ok, true); assert.strictEqual(await p.text(), '');
+  }]
+};
+
+/** On every site, with a chat above the box */
+const chats = {
+  'the last reply comes when it is asked for, and is never read before': [{}, async (p) => {
+    await p.page.evaluate(() => { window.__asked = 0; const { read } = PromptProReply; PromptProReply.read = (id) => { window.__asked++; return read(id); }; });
+    const asked = () => p.page.evaluate(() => window.__asked);
+    await p.page.evaluate(() => { window.__port.close(); window.__port = window.__connect(); });
+    await p.more(' And more'); await p.read();
+    await p.page.evaluate(() => { const talk = document.querySelector('#talk'); talk.append(...[...talk.children].slice(-2).map((n) => n.cloneNode(true))); });
+    await p.page.waitForTimeout(600); assert.strictEqual(await asked(), 0);
+    const { text, ...rest } = await p.tell('PANEL_READ_REPLY');
+    assert.deepStrictEqual([lines(text), rest, await asked()], [REPLY, { ok: true, from: 'reply', url: p.url }, 1]);
+    assert(!JSON.stringify(await p.states()).includes('free visit')); // the state of the page says nothing of it
+  }],
+  'selected text comes instead': [{}, async (p) => {
+    await p.page.evaluate(() => getSelection().selectAllChildren([...document.querySelectorAll('#talk ul')].at(-1)));
+    assert.deepStrictEqual(await p.tell('PANEL_READ_REPLY'), { ok: true, text: 'Plan the visit\nDraw the kitchen', from: 'selection', url: p.url });
+  }],
+  'no reply, or half a one, says so': [{}, async (p, site) => {
+    await p.page.evaluate(WRITING[site]);
+    assert.deepStrictEqual(await p.tell('PANEL_READ_REPLY'), { ok: false, code: 'WRITING' });
+    await p.page.evaluate(() => {
+      document.querySelectorAll('[aria-label^="Stop"]').forEach((b) => b.remove());
+      document.querySelectorAll('[data-talvt-turn-state]').forEach((t) => { t.dataset.talvtTurnState = 'complete'; });
+    });
+    await p.page.evaluate(unanswered);
+    assert.deepStrictEqual(await p.tell('PANEL_READ_REPLY'), { ok: false, code: 'NO_REPLY' });
+  }],
+  'another extension gets no answer': [{}, async (p) => {
+    const answer = await p.page.evaluate(() => Promise.race([window.__tell({ type: 'PANEL_READ_REPLY' }, 'another'), new Promise((r) => { setTimeout(r, 300, 'nothing'); })]));
+    assert(answer === undefined || answer === null || answer === 'nothing', JSON.stringify(answer));
   }]
 };
 
@@ -183,6 +250,7 @@ const plain = {
   for (const [name, run] of Object.entries(plain).filter(wanted)) { let e; try { run(); } catch (x) { e = x; } say(name, e); }
   const queue = keep([
     ...Object.keys(sites).flatMap((site) => Object.entries(everywhere).map(([name, t]) => [`${site}: ${name}`, site, ...t])),
+    ...SITES.flatMap((site) => Object.entries(chats).map(([name, [options, run]]) => [`${site}: ${name}`, site, { ...options, change: withChat(site) }, run])),
     ...Object.entries(one).map(([name, t]) => [name, 'ChatGPT', ...t])
   ].filter(wanted));
   const browser = await launch();

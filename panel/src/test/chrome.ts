@@ -34,6 +34,7 @@ export const CHAT_URL = 'https://chatgpt.com/c/one';
 /** A Chrome with storage, tabs and a service worker. Every component test uses it. */
 export function fakeChrome({ store = {}, page = chatPage(), answers = {}, tabs, windowId = 1 }: Options = {}) {
   const data = structuredClone(store);
+  const session: Record<string, any> = {};
   const list: FakeTab[] = tabs ?? [{ id: 1, windowId, active: true, url: page ? CHAT_URL : 'https://example.com/', page: page ?? undefined }];
   const sent: { type: string; payload: any }[] = [];
   const told: { tabId: number; message: any }[] = [];
@@ -75,6 +76,11 @@ export function fakeChrome({ store = {}, page = chatPage(), answers = {}, tabs, 
         get: async (keys?: string[]) => structuredClone(keys ? Object.fromEntries(keys.filter((k) => k in data).map((k) => [k, data[k]])) : data),
         set: async (changes: Record<string, any>) => write(changes),
         remove: async (keys: string | string[]) => write(Object.fromEntries([keys].flat().map((k) => [k, undefined])))
+      },
+      session: {
+        get: async (key: string) => structuredClone(key in session ? { [key]: session[key] } : {}),
+        set: async (changes: Record<string, any>) => { Object.assign(session, structuredClone(changes)); events.changed.emit(Object.fromEntries(Object.entries(changes).map(([k, newValue]) => [k, { newValue }])), 'session'); },
+        remove: async (key: string) => { delete session[key]; events.changed.emit({ [key]: {} }, 'session'); }
       },
       onChanged: events.changed
     },
@@ -123,7 +129,7 @@ export function fakeChrome({ store = {}, page = chatPage(), answers = {}, tabs, 
   }
 
   return {
-    api, data, sent, told, opened, answers, tabs: list, events,
+    api, data, session, sent, told, opened, answers, tabs: list, events,
     /** Messages of one kind to the service worker, or to the page */
     asked: (type: string) => sent.filter((m) => m.type === type).map((m) => m.payload),
     toldPage: (type: string) => told.filter((m) => m.message.type === type).map((m) => m.message),

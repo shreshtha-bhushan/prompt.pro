@@ -4,11 +4,30 @@
  */
 const assert = require('assert'); const fs = require('fs'); const path = require('path');
 require('../shared/save-rules.js');
-const { suggestTitle, chatUrl, isLimitReached, limitOf } = globalThis.PromptProSaveRules;
+const { suggestTitle, chatUrl, sourceOf, isLimitReached, limitOf } = globalThis.PromptProSaveRules;
 
 /** The pattern the server checks, read from its own file */
 const api = fs.readFileSync(path.join(__dirname, '../web/src/lib/validations/api.ts'), 'utf8');
 const SERVER = new RegExp(api.match(/\.regex\(\/(\^https:.*\$)\//)[1]);
+
+const WEB = new RegExp(api.match(/sourceUrl\.regex\(\/(.*)\/, "source url must be a web/)[1]);
+/** What a page's address becomes */
+const PAGES = [
+  ['https://example.com/pricing?token=1#a', 'web', 'https://example.com/pricing'],
+  ['https://asha:secret@example.com/a', 'web', 'https://example.com/a'],
+  ['http://localhost:3000/', 'web', 'http://localhost:3000/'],
+  ['https://medium.com/@asha/post', 'web', 'https://medium.com/@asha/post'],
+  ['https://example.com/a b', 'web', 'https://example.com/a%20b'],
+  [`https://example.com/${'a'.repeat(500)}`, 'web', 'https://example.com/'],
+  [`https://${'a'.repeat(500)}.example/`, 'web', null],
+  ['file:///C:/Users/asha/private.html', 'web', null], ['chrome-extension://abc/page.html', 'web', null], ['about:blank', 'web', null], ['', 'web', null], [undefined, 'web', null],
+  ['https://claude.ai/chat/abc?x=1', 'claude', 'https://claude.ai/chat/abc'], ['https://claude.ai/new', 'claude', null],
+  ['https://chatgpt.com.evil.example/c/abc', 'web', 'https://chatgpt.com.evil.example/c/abc'], ['http://chatgpt.com/c/abc', 'web', 'http://chatgpt.com/c/abc'],
+];
+for (const [href, site, url] of PAGES) {
+  assert.deepStrictEqual(sourceOf(href), { site, url }, href);
+  if (url) assert((site === 'web' ? WEB : SERVER).test(url) && url.length <= 500, `the server refuses ${url}`);
+}
 
 const LINKS = [
   ['chatgpt', 'https://chatgpt.com/c/abc?model=x#y', 'https://chatgpt.com/c/abc'],
