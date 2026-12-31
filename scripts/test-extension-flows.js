@@ -6,7 +6,7 @@ const fs = require('fs'); const path = require('path'); const vm = require('vm')
 const { boot, jwt, expired, tick, PROD } = require('./lib/boot-worker');
 const { cloud, session: as, uuid } = require('./lib/fake-cloud');
 /** The content script's preview and refinement functions, with a stand-in page. */
-function bootPreview(replies) {
+function bootPreview(replies, more = {}) {
   const main = fs.readFileSync(path.join(__dirname, '..', 'content/main.js'), 'utf8').replace(/\r\n/g, '\n');
   const cut = (from, to) => { const a = main.indexOf(from); const b = main.indexOf(to, a); assert(a > 0 && b > a, from); return main.slice(a, b); };
   const els = {};
@@ -25,7 +25,7 @@ function bootPreview(replies) {
     renderPreviewContent: () => { el('preview').textContent = STATE.currentRewrite; },
     renderContextualRefinements: () => { el('chips').innerHTML = 'chip'; },
     updateWordCountDisplay() {}, updateScoreViz() {}, blocksForUpgrade: () => [], blocksKey: () => '', showContextUsed() {}, deriveChangeSummary: () => [], usePopoverPortal: () => false,
-    console: { log() {}, warn() {}, error() {} }
+    console: { log() {}, warn() {}, error() {} }, ...more
   };
   vm.runInNewContext(`let previewRequestId = 0;
     ${cut('  function clearRewrite()', '  function updateScoreViz(')}
@@ -553,6 +553,23 @@ const tests = {
     const b = boot({ store: session(jwt()), server: () => ({ status: 502, body: {} }) });
     const times = async (attached) => (await b.send('UPGRADE_PROMPT', { ...PROMPT, contextBlocks: [NOTE], attached })).rewritten.split(NOTE.content).length - 1;
     assert.deepStrictEqual([await times(true), await times(false)], [0, 1]);
+  },
+  async 'without the AI, a title that only repeats the first words of its note is not added'() {
+    const NOTE = { title: 'Book your free visit today.', content: 'Book your free visit today. Call Northside Kitchens.' };
+    const b = boot({ store: session(jwt()), server: () => ({ status: 502, body: {} }) });
+    const { rewritten } = await b.send('UPGRADE_PROMPT', { ...PROMPT, contextBlocks: [NOTE] });
+    assert.deepStrictEqual([rewritten.split(NOTE.title).length - 1, rewritten.includes(NOTE.content)], [1, true]);
+  },
+  async 'when the worker fails, the chat page adds the notes itself, once and without a title that repeats'() {
+    require('../shared/context-rules.js');
+    const NOTE = { title: 'Book your free visit today.', content: 'Book your free visit today. Call Northside Kitchens.' };
+    const p = bootPreview(Array(2).fill(() => ({ error: 'UPGRADE_FAILED' })), {
+      PromptProContext: globalThis.PromptProContext, blocksForUpgrade: () => [NOTE], synthesizeLocalUpgrade: (text) => text, scorePromptClient: () => ({ total: 1 })
+    });
+    await p.refresh();
+    assert.strictEqual(p.STATE.currentRewrite, `draft\n\n[Context]\n${NOTE.content}`);
+    p.STATE.attached = { blocks: [NOTE] }; await p.refresh();
+    assert.strictEqual(p.STATE.currentRewrite, 'draft');
   },
   async 'the chat page tells the worker when the notes are in the message'() {
     const told = []; const p = bootPreview(Array(2).fill((...more) => { told.push(more.at(-1)); return { rewritten: 'one' }; }));

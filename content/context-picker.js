@@ -43,8 +43,14 @@
     return text.length;
   }
 
-  /** Selects from the start, or from non-space character `from`, to character `to`, or to the end. */
-  function selectPart(input, from, to) {
+  /** True when the box has only lines and their text: no picture, mention or file. */
+  const onlyLines = (input) => !input.querySelector(':not(p, div, span, br), [contenteditable="false"]');
+
+  /**
+   * Selects from the start, or from non-space character `from`, to character `to`, or to the end.
+   * `all` selects the empty lines at the end too.
+   */
+  function selectPart(input, from, to, all = false) {
     const nodes = textNodes(input);
     const place = (index, side) => {
       for (const node of nodes) {
@@ -73,7 +79,7 @@
       set('Start', start);
       set('End', end);
       // Nothing after `from`: also the empty lines at the end, so that none are left below the new text
-      if (from && to === null && range.collapsed) range.setEnd(input, input.childNodes.length);
+      if (all || (from && to === null && range.collapsed)) range.setEnd(input, input.childNodes.length);
     }
     const selection = window.getSelection();
     selection.removeAllRanges();
@@ -87,7 +93,7 @@
    * to be drawn, not for a fixed time. False when the editor never takes it, or the page is not
    * drawn in time: its old cursor may then still come back, and the text would land there.
    */
-  async function selectAndHold(input, from, to) {
+  async function selectAndHold(input, from, to, all) {
     const held = () => {
       const selection = window.getSelection();
       if (!selection.rangeCount || !input.contains(selection.anchorNode)) return '';
@@ -100,7 +106,7 @@
     const end = performance.now() + HOLD_MS;
     const left = () => Math.max(0, end - performance.now());
     for (let tries = 0; tries < 8 && left(); tries++) {
-      selectPart(input, from, to);
+      selectPart(input, from, to, all);
       const wanted = held();
       if (!(await nextFrame(left())) || !(await nextFrame(left()))) return false;
       await wait(30);
@@ -140,7 +146,9 @@
       input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
     } else {
-      if (!(await selectAndHold(input, from, to))) return 'refused'; // it would write in the wrong place
+      // When this takes out the last words, the empty lines below them go too
+      const empties = !!to && !wanted && onlyLines(input);
+      if (!(await selectAndHold(input, from, to, empties))) return 'refused'; // it would write in the wrong place
       if (plainText(input) !== before) return 'refused'; // the user typed meanwhile, and that would be lost
       if (isLexical(input)) {
         await insertInLexical(input, text);

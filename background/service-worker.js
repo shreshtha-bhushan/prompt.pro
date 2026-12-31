@@ -905,15 +905,6 @@ function fitContextBlocks(contextBlocks, text) {
   };
 }
 
-function appendContextBlocksForFallback(text, contextBlocks) {
-  if (!Array.isArray(contextBlocks) || contextBlocks.length === 0) return text;
-  const blocksText = contextBlocks
-    .filter((b) => b && typeof b.content === 'string' && b.content.trim().length > 0)
-    .map((b) => `[Context: ${b.title || 'Context'}]\n${b.content}`)
-    .join('\n\n');
-  return blocksText ? `${String(text || '').trim()}\n\n${blocksText}` : text;
-}
-
 function cacheUpgradeGet(key) {
   if (!upgradeResultCache.has(key)) return null;
   const val = upgradeResultCache.get(key);
@@ -1876,7 +1867,7 @@ chrome.tabs.onUpdated.addListener(async (_tabId, info, tab) => {
   if (authSession?.token) refreshEntitlement(authSession.user?.id);
 });
 
-importScripts('../shared/find-notes.js', '../shared/save-rules.js', 'account-sync.js', 'upgrades.js', 'sign-in.js', 'web-clip.js');
+importScripts('../shared/context-rules.js', '../shared/find-notes.js', '../shared/save-rules.js', 'account-sync.js', 'upgrades.js', 'sign-in.js', 'web-clip.js');
 
 // ═══════════════════════════════════════════════════════════════
 // MESSAGE HANDLER
@@ -2083,7 +2074,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const noFluff = settings.noFluff !== false;
       const lowTokenEnabled = !!settings.lowTokenEnabled;
       const apiBase = safeApiBase(session.apiBase);
-      const fallbackText = attached ? text : appendContextBlocksForFallback(text, safeContextBlocks);
+      const fallbackText = attached ? text : PromptProContext.withNotes(text, safeContextBlocks);
 
       const cKey = upgradeCacheKey(text, basic ? 'basic' : selectedMode, strategy, tone, noFluff, lowTokenEnabled, safeContextBlocks, siteId);
       const cached = cacheUpgradeGet(cKey);
