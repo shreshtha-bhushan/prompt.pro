@@ -66,6 +66,13 @@
     return [heading, ...blocks.map(asWritten), '---', ''].join('\n\n');
   }
 
+  /** The message with the notes below it, for a basic rewrite: with an AI, the notes go beside the message. */
+  function withNotes(text, blocks) {
+    const notes = (blocks || []).filter((b) => typeof b?.content === 'string' && b.content.trim())
+      .map((b) => `[Context${titleRepeats(b) ? '' : `: ${b.title || 'Context'}`}]\n${b.content}`);
+    return notes.length ? [String(text || '').trim(), ...notes].join('\n\n') : text;
+  }
+
   /**
    * Finds attached context at the start of a message. Each site's editor changes spaces and
    * line breaks, so only the other characters are compared.
@@ -93,5 +100,5 @@
     return haystack.startsWith(lines[0] + lines[1]) || lines.slice(1).some((line) => line.length >= 12 && haystack.includes(line));
   }
 
-  globalThis.PromptProContext = { visibleBlocks, blocksInUse, tally, asGiven, hostOf, formatAttachment, splitAttached, blocksNotInText, hasPartOf };
+  globalThis.PromptProContext = { visibleBlocks, blocksInUse, tally, asGiven, hostOf, formatAttachment, splitAttached, blocksNotInText, hasPartOf, withNotes };
 })();

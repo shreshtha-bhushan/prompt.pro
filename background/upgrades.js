@@ -253,7 +253,7 @@ async function askForUpgrade(id, { waitFirst = false, refused = null } = {}) {
 // ── How it ends ─────────────────────────────────────────────────
 
 const basicResult = (u) => ({ rewritten: Object.hasOwn(BASIC_CHANGES, u.change || '') ? BASIC_CHANGES[u.change](u.text.replace(/\n\n\[Refinement Directive: [^\]]*\]$/, ''))
-  : fallbackLocal(u.attached ? u.text : appendContextBlocksForFallback(u.text, u.blocks), u.strategy, u.tone, u.body.lowTokenEnabled) });
+  : fallbackLocal(u.attached ? u.text : PromptProContext.withNotes(u.text, u.blocks), u.strategy, u.tone, u.body.lowTokenEnabled) });
 
 /** Adds the result to its own account's History, once, and lets it go when nobody waits for it. */
 function handOver(u, s) {

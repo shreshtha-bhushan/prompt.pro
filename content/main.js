@@ -2547,11 +2547,7 @@
 
       if (result.error || !result.rewritten) {
         console.warn('[PromptPro] Optimization request returned error, applying resilient local synthesis fallback:', result.error || result.message);
-        let fallbackInput = STATE.originalText;
-        if (activeBlocks.length > 0 && !STATE.attached) {
-          const blocksText = activeBlocks.map(b => `[Context: ${b.title}]\n${b.content}`).join('\n\n');
-          fallbackInput = fallbackInput.trim() + '\n\n' + blocksText;
-        }
+        const fallbackInput = STATE.attached ? STATE.originalText : PromptProContext.withNotes(STATE.originalText, activeBlocks);
         const localRewritten = synthesizeLocalUpgrade(fallbackInput, finalStrategy, finalToneText, !!STATE.settings?.lowTokenEnabled, STATE.settings?.noFluff !== false);
         const bScore = scorePromptClient(STATE.originalText);
         const aScore = scorePromptClient(localRewritten);

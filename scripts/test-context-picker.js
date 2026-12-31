@@ -167,6 +167,16 @@ const everywhere = {
     await p.click('.promptpro-picker-add'); await shows(p, /Add 1/);
     assert.strictEqual(await p.text(), PROMPT);
   }],
+  'with only notes in the message, ✓ leaves an empty box without blank lines': [{ prompt: '' }, async (p) => {
+    const lines = () => p.editor.evaluate((e) => [e.children.length, e.textContent]);
+    const before = await lines();
+    await p.click('.promptpro-picker-add'); await shows(p, /Remove/);
+    same(await p.text(), ACME_TEXT);
+    await p.click('.promptpro-picker-add'); await shows(p, /Add 2/);
+    assert.deepStrictEqual(await lines(), before);
+    await p.page.keyboard.type('Hello'); await p.page.waitForTimeout(100);
+    assert.strictEqual(await p.text(), 'Hello');
+  }],
   '✓ is + again once the message is sent, and + then adds to the next one': [{}, async (p) => {
     await p.click('.promptpro-picker-add'); await shows(p, /Remove/);
     await p.editor.click(); await p.page.keyboard.press('Control+A'); await p.page.waitForTimeout(50); await p.page.keyboard.press('Backspace'); await shows(p, /Add 2/);
@@ -421,6 +431,11 @@ const chatgpt = {
     await p.click('#promptpro-upgrade-btn');
     assert.match(await p.page.locator('#promptpro-toast').innerText(), /Type a prompt first before upgrading/);
     assert.strictEqual(await p.isOpen(), false);
+  }],
+  'with only notes in the message, ✓ keeps what is in the box without words': [{ prompt: '', change: (h) => h.replace('<p><br></p>', '<p><br></p><p><img alt="menu" width="20" height="20"></p>') }, async (p) => {
+    await p.click('.promptpro-picker-add'); await shows(p, /Remove/);
+    await p.click('.promptpro-picker-add'); await shows(p, /Add 2/);
+    assert.deepStrictEqual([await p.text(), await p.editor.locator('img').count()], ['', 1]);
   }],
   'attaching never sends the message': [{}, async (p) => {
     await p.page.evaluate(() => { window.__sent = 0; document.addEventListener('submit', (e) => { e.preventDefault(); window.__sent++; }, true);

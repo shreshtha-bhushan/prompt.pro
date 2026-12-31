@@ -6,7 +6,7 @@ const assert = require('assert');
 require('../shared/context-rules.js');
 require('../shared/save-rules.js');
 const { suggestTitle } = globalThis.PromptProSaveRules;
-const { asGiven, blocksInUse, tally, visibleBlocks, formatAttachment, splitAttached, blocksNotInText, hasPartOf } = globalThis.PromptProContext;
+const { asGiven, blocksInUse, tally, visibleBlocks, formatAttachment, splitAttached, blocksNotInText, hasPartOf, withNotes } = globalThis.PromptProContext;
 
 const block = (title, projectId, active = true, content = `${title} text`) => ({ id: title, title, content, projectId, active });
 const voice = block('Brand voice', 'acme', true, 'Warm, short sentences. Never say "synergy".');
@@ -108,6 +108,14 @@ const tests = {
     assert.strictEqual(formatAttachment(null, [midWord]), `Context\n\n${midWord.content}\n\n---\n\n`);
     const spaced = block('Book your free visit today.', 'acme', true, `\n  ${text}`);
     assert.strictEqual(formatAttachment(null, [spaced]).split('Book your').length, 2);
+  },
+  'a basic rewrite gets each note below the text, without a title that repeats'() {
+    const visit = block('Book your free visit today.', 'acme', true, 'Book your free visit today. Call Northside Kitchens.');
+    assert.strictEqual(withNotes(' Write it. ', [voice, visit]), `Write it.\n\n[Context: Brand voice]\n${voice.content}\n\n[Context]\n${visit.content}`);
+    assert.strictEqual(withNotes(' Write it. ', []), ' Write it. ');
+    assert.strictEqual(withNotes('Write it.', [block('Empty', 'acme', true, ' ')]), 'Write it.');
+    assert.strictEqual(withNotes('Write it.', undefined), 'Write it.');
+    assert.deepStrictEqual(blocksNotInText([voice, visit], withNotes('Write it.', [visit])), [voice]);
   },
   'a title that says something of its own stays'() {
     const says = (title, content) => formatAttachment(null, [block(title, null, true, content)]).startsWith(`Context\n\n${title}\n${content}`);
