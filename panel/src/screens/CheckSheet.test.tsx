@@ -55,7 +55,7 @@ describe('What the check says', () => {
   });
 
   it('says what is missing, and how many other places there are', async () => {
-    await (await open(['Always mention “free visit”', 'Never say “cheap”'], { answer: reply('Cheap walls, cheap doors, cheap tiles.') })).check();
+    await (await open(['Always mention “free visit”', 'Never say “cheap”'], { answer: reply('Cheap walls, cheap doors and cheap tiles.') })).check();
     expect(row('Always mention “free visit”')).toHaveTextContent('Missing: “free visit”');
     expect(row('Never say “cheap”')).toHaveTextContent('and 2 more places');
   });

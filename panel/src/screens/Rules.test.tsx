@@ -60,12 +60,20 @@ describe('Rules in Context', () => {
     expect(screen.getByRole('switch', { name: 'Rules' })).not.toBeChecked();
   });
 
-  it('is no note in the list, but counts, and comes first in what the chat gets', async () => {
+  it('is no note in the list, is counted apart, and comes first in what the chat gets', async () => {
     const { user, pane } = await open([VOICE, DATES, rules(['No emojis'])]);
     expect(within(pane).queryByRole('button', { name: 'Edit Rules' })).toBeNull();
-    expect(pane).toHaveTextContent('2 of 3 notes on');
+    expect(pane).toHaveTextContent('1 of 2 notes on, 1 rule on');
     await user.click(screen.getByRole('button', { name: 'See what gets added' }));
     expect(screen.getByRole('dialog').querySelector('.paper')!.textContent).toMatch(/^Context: PromptPro\n\nRules\n- No emojis\n\nVoice/);
+  });
+
+  it('without other notes there are only rules to count', async () => {
+    const { user, pane } = await open([rules(['No emojis', 'Never say “cheap”'])]);
+    expect(pane).toHaveTextContent('2 rules on');
+    expect(pane).not.toHaveTextContent(/\d notes?/);
+    await user.click(screen.getByRole('switch', { name: 'Rules' }));
+    expect(pane).toHaveTextContent('Rules off');
   });
 
   it('General has none, and neither has someone without an account', async () => {

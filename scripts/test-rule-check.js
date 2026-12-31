@@ -89,11 +89,37 @@ const tests = {
     assert.strictEqual(ok('Never say “天気”', '今日は良い天気です'), false);
   },
   'words that must be there: all of them, or one of them'() {
-    assert.strictEqual(check('Always mention “free visit”', 'Book a visit').say, 'Missing: “free visit”');
-    assert.strictEqual(ok('Mention “a1” and “b2”', 'only a1'), false);
-    assert.strictEqual(check('Mention “a1” and “b2”', 'only a1').say, 'Missing: “b2”');
+    assert.strictEqual(check('Always mention “free visit”', 'Book your visit').say, 'Missing: “free visit”');
+    assert.strictEqual(ok('Mention “a1” and “b2”', 'it is a1'), false);
+    assert.strictEqual(check('Mention “a1” and “b2”', 'it is a1').say, 'Missing: “b2”');
     assert.strictEqual(ok('Mention “a1” or “b2”', 'only a1'), true);
-    assert.strictEqual(check('Mention “a1” or “b2”', 'none').say, 'Missing: “a1” or “b2”');
+    assert.strictEqual(check('Mention “a1” or “b2”', 'it has none').say, 'Missing: “a1” or “b2”');
+  },
+  'a reply in another language may say it in that language: a person checks what is missing'() {
+    const rule = 'Always mention “free visit”';
+    for (const reply of [
+      'Le damos la bienvenida. Mida la cocina y venga con el plano. Empiece con una visita gratuita, sin prisa.',
+      'Reserve su visita gratuita hoy',
+      'Mesurez la cuisine et venez avec le plan. La première visite est gratuite, sans obligation.',
+      'Messen Sie die Küche aus und bringen Sie den Plan mit. Der erste Besuch ist kostenlos.',
+      'Meet de keuken op en neem het plan mee. Het eerste bezoek is gratis en we helpen u verder.',
+      'To jest nasza kuchnia. Pierwsza wizyta jest bezpłatna, a potem to my mierzymy.',
+      'Studioul are multe idei. Prima vizită este gratuită și nu are obligații.',
+      'Mål dit køkken op, og tag planen med. Det første besøg er gratis for alle.',
+      'रसोई को मापें और योजना साथ लाएँ। पहली मुलाक़ात मुफ़्त है।',
+      'Измерьте кухню и возьмите план с собой. Первый визит бесплатный.',
+      'Kitchen & Co, the studio: mida la cocina, traiga el plano y elija los colores con calma antes de su visita gratuita, sin prisa.'
+    ]) assert.strictEqual(ok(rule, reply), null, reply);
+    assert.strictEqual(ok(rule, 'Mida la cocina y pida su free visit hoy.'), true);
+    assert.strictEqual(ok('Mention “oak” or “pine”', 'Elija roble para la cocina y mida las paredes.'), null);
+  },
+  'in English, what is missing is missing'() {
+    for (const reply of [
+      'Come to our studio and see the new kitchens. We are open on Saturday.',
+      'Measure the walls, the windows and the doors. Bring the plan to our studio.',
+      'Thank you for your message. Your kitchen is ready.',
+      'Laminate lasts well because price often reflects looks more than strength. Its life depends on careful fitting, sealed edges and good habits.'
+    ]) assert.strictEqual(check('Always mention “free visit”', reply).say, 'Missing: “free visit”', reply);
   },
   'words are counted as a person counts them'() {
     assert.strictEqual(ok('No more than 3 words', "Don't stop now"), true);
@@ -143,8 +169,8 @@ const tests = {
     // One that is surely meant decides
     assert.deepStrictEqual(cut('Never say “US”', 'Ask us about the US'), ['US']);
     assert.strictEqual(ok('Always mention “US”', 'Ask us about the US'), true);
-    assert.strictEqual(ok('Mention “US” and “Oslo”', 'Ask us'), false);
-    assert.strictEqual(check('Mention “US” and “Oslo”', 'Ask us').say, 'Missing: “Oslo”');
+    assert.strictEqual(ok('Mention “US” and “Oslo”', 'Ask us for it'), false);
+    assert.strictEqual(check('Mention “US” and “Oslo”', 'Ask us for it').say, 'Missing: “Oslo”');
     assert.strictEqual(ok('Mention “US” or “Oslo”', 'Ask us'), null);
     assert.strictEqual(ok('Never say “best”', "They call it 'best'. Really."), false);
   },
@@ -161,7 +187,7 @@ const tests = {
       assert.strictEqual(ok(rule, 'We open at nine'), null, rule);
       assert.strictEqual(ok(rule, 'Our guests'), true, rule);
     }
-    assert.strictEqual(ok('Include “guests”', 'We open at nine'), false);
+    assert.strictEqual(ok('Include “guests”', 'We open the doors at nine'), false);
   },
   'sentences end in other ways too'() {
     assert.strictEqual(ok('At most 4 words a sentence', 'हम कल आएंगे। आप घर रहें। ठीक है।'), true);

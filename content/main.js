@@ -2218,6 +2218,8 @@
       });
     });
 
+    let applying = false; // a busy page can take seconds
+
     // Apply → update prompt text in editor without auto-sending
     applyBtn.addEventListener('click', (e) => {
       e.preventDefault();
@@ -2256,15 +2258,29 @@
         };
 
         const applyRewrite = async (finalText) => {
-          if (!STATE.attached) {
-            if ((await adapter.setPromptText(finalText)) === false) {
-              showToast("Couldn't apply. Copy the text instead.", 'error');
+          if (applying) return;
+          applying = true;
+          const before = adapter.getPromptText();
+          const label = applyBtn.querySelector('span');
+          const ready = label.textContent;
+          // Mostly it is done at once, and then the words would only flash
+          const slow = setTimeout(() => {
+            label.textContent = 'Applying…';
+            applyBtn.setAttribute('aria-busy', 'true');
+          }, 200);
+          try {
+            // With notes in the message, writing the whole box would delete what the user has edited in them since
+            const done = await (STATE.attached ? picker.replaceUserText(finalText) : adapter.setPromptText(finalText));
+            if (done === false) {
+              const changed = adapter.getPromptText() !== before || (STATE.attached && !picker.attachment());
+              showToast(changed ? 'Your message changed. Upgrade it again.' : "Couldn't apply. Copy the text instead.", 'error');
               return;
             }
-          } else if (!(await picker.replaceUserText(finalText))) {
-            // Writing the whole box would delete context the user has edited since
-            showToast('Your message changed. Upgrade it again.', 'error');
-            return;
+          } finally {
+            clearTimeout(slow);
+            label.textContent = ready;
+            applyBtn.removeAttribute('aria-busy');
+            applying = false;
           }
           recordHistoryAndToast(finalText);
           closePopover();

@@ -4,7 +4,7 @@
  */
 const assert = require('assert');
 require('../shared/context-rules.js');
-const { asGiven, blocksInUse, visibleBlocks, formatAttachment, splitAttached, blocksNotInText, hasPartOf } = globalThis.PromptProContext;
+const { asGiven, blocksInUse, tally, visibleBlocks, formatAttachment, splitAttached, blocksNotInText, hasPartOf } = globalThis.PromptProContext;
 
 const block = (title, projectId, active = true, content = `${title} text`) => ({ id: title, title, content, projectId, active });
 const voice = block('Brand voice', 'acme', true, 'Warm, short sentences. Never say "synergy".');
@@ -104,6 +104,13 @@ const tests = {
     assert.deepStrictEqual(given(undefined), [rules.content, voice.content]);
     assert.deepStrictEqual(given(['No emojis'], { active: false }), [voice.content]);
     assert.deepStrictEqual(blocksInUse([{ ...voice, off: ['Warm'], content: 'Warm' }], 'acme').map((b) => b.content), ['Warm']); // a note has no such lines
+  },
+  'rules are counted apart from notes, one for each line'() {
+    const rules = { ...block('Rules', 'acme', true, '- No emojis\n\n- Never say "cheap"\n'), kind: 'rules' };
+    assert.deepStrictEqual(tally([rules, voice]), { notes: 1, rules: 2, words: '1 note and 2 rules' });
+    assert.strictEqual(tally([voice, decisions]).words, '2 notes');
+    assert.strictEqual(tally([{ ...rules, content: '- No emojis' }]).words, '1 rule');
+    assert.strictEqual(tally([]).words, '');
   }
 };
 

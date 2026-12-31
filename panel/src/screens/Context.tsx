@@ -7,7 +7,7 @@ import { SOURCES, TEXT_SORTS, USES, type Source, type TextSort, type Use } from 
 import { count } from '@ui/lib/format';
 import { useSoon } from '@ui/lib/hooks';
 import { useAskDelete, useDelete } from '../lib/remove';
-import { blocksInUse, formatAttachment, hostOf, isLimitReached, limitOf, visibleBlocks } from '../lib/shared';
+import { blocksInUse, formatAttachment, hostOf, isLimitReached, limitOf, tally, visibleBlocks } from '../lib/shared';
 import { useStore } from '../lib/store';
 import { Icon } from '@ui/icons';
 import { Menu, useMenu } from '@ui/Menu';
@@ -90,19 +90,21 @@ function Where({ own }: { own: Block[] }) {
   const notes = useNotes();
   const used = blocksInUse(own, project?.id ?? null);
   const n = used.length;
+  const on = tally(used);
+  const all = tally(own);
   const name = site && SITES[site];
   const [says, does, run]: [string, string?, (() => void)?] =
     !name || state !== 'ready' ? ['Open a supported chat to add them']
       : page?.notes === 'update' && !n ? [`Still in your ${name} message`, 'Remove', notes.remove]
         : page?.notes === 'added' ? [`In your ${name} message`, 'Remove', notes.remove]
           : page?.notes === 'update' ? ['Your message has older notes', 'Update', notes.add]
-            : n ? ['Not in your message yet', 'Add', notes.add] : ['Turn on a note to add it'];
+            : n ? ['Not in your message yet', 'Add', notes.add] : [all.notes ? 'Turn on a note to add it' : 'Turn on the rules to add them'];
   const read = fits(page?.text ?? '', used);
   const cut = tooLong(read);
   return <>
     <div className="grp stat">
       <button type="button" className="tx wrap" disabled={!n} aria-label="See what gets added" onClick={() => sheet.open(`What ${name ?? 'the AI'} gets`, <Preview used={used} read={read} />)}>
-        <b><Ticker value={n} /> of {count(own.length, 'note')} on{n > 0 && <span className="more"><Icon name="next" size={14} /></span>}</b>
+        <b>{all.notes > 0 && <><Ticker value={on.notes} /> of {count(all.notes, 'note')} on</>}{all.notes > 0 && on.rules > 0 && ', '}{on.rules > 0 ? `${count(on.rules, 'rule')} on` : !all.notes && 'Rules off'}{n > 0 && <span className="more"><Icon name="next" size={14} /></span>}</b>
         <small>{page?.notes === 'added' && n > 0 && <span className="yes"><Icon name="ok" size={15} /></span>}{says}</small>
       </button>
       {does && <button type="button" className={`${does === 'Remove' ? 'ghost' : 'cta'} sm`} onClick={run}><Swap text={does} /></button>}

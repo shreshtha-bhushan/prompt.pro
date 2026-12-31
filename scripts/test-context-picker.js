@@ -53,10 +53,13 @@ async function open(browser, site, { blocks = BLOCKS, projects = [ACME, BETA], c
     /** The capsule's two parts, as words: "Acme Co | Add 2 notes to message" */
     label: async () => `${(await ui.page.locator('.promptpro-picker-btn').innerText()).trim()} | ${await ui.page.locator('.promptpro-picker-add').getAttribute('aria-label')}`,
     openPanel: async () => { await ui.click('.promptpro-picker-btn'); await panel.waitFor({ state: 'visible' }); },
-    /** Presses the panel's button, and waits for the panel to close */
+    /** Presses the panel's button, and waits for the panel to close. It closes for a press beside the button too */
     attach: async (name = /^Add \d+ notes?$/) => {
       assert.match(await submit.innerText(), name);
+      const before = await ui.text();
       await ui.click('.promptpro-picker [data-key="attach"]'); await panel.waitFor({ state: 'hidden' });
+      for (let i = 0; i < 60 && await ui.text() === before; i++) await ui.page.waitForTimeout(50);
+      assert.notStrictEqual(await ui.text(), before, 'the notes were not added');
     },
     remove: async () => { await ui.click('.promptpro-picker [data-key="remove"]'); await panel.waitFor({ state: 'hidden' }); },
     /** The keys of the buttons that show below the notes */
@@ -82,6 +85,19 @@ async function open(browser, site, { blocks = BLOCKS, projects = [ACME, BETA], c
       await ui.page.waitForFunction((t) => document.querySelector('#promptpro-preview')?.textContent.includes(t), REWRITE.slice(0, 20));
       return worker.calls.filter((c) => c.url.endsWith('/api/upgrade')).at(-1).body;
     },
+    /** Presses Apply, and waits until the preview closes or an error shows: on a busy computer that takes longer than a moment */
+    apply: async () => {
+      await ui.click('#promptpro-apply-btn');
+      const end = Date.now() + 8000;
+      while (await ui.isOpen() && !(await ui.page.locator('.promptpro-toast--error').count()) && Date.now() < end) await ui.page.waitForTimeout(25);
+      await ui.page.waitForTimeout(100);
+    },
+    /** From now on the page is drawn only so often, or never */
+    drawEvery: (ms) => ui.page.evaluate((late) => {
+      const frame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (run) => (late === null ? 0 : setTimeout(() => frame(run), late));
+    }, ms),
+    applyLabel: async () => (await ui.page.locator('#promptpro-apply-btn').innerText()).trim(),
     used: ui.page.locator('#promptpro-context-used'),
     shot: async (name) => { if (process.env.SHOTS) { await ui.page.waitForTimeout(300); await ui.page.screenshot({ path: path.join(process.env.SHOTS, `${name}.png`), clip: { x: 300, y: 180, width: 700, height: 500 } }); } },
   };
@@ -101,6 +117,17 @@ const predicted = (p) => p.worker.calls.filter((c) => c.url.endsWith('/api/autoc
 /** On every site */
 /** Waits for the capsule's button to say so: on a busy computer that takes longer than a moment */
 const shows = async (p, what) => { const end = Date.now() + 5000; while (!what.test(await p.label()) && Date.now() < end) await p.page.waitForTimeout(50); await p.page.waitForTimeout(150); };
+
+/** Apply on a message with Acme's notes, where the editor never takes the selection over */
+async function givesUp(p) {
+  const start = Date.now();
+  await p.apply();
+  const took = Date.now() - start;
+  same(await p.text(), ACME_TEXT + PROMPT);
+  assert.match(await p.page.locator('#promptpro-toast').innerText(), /Couldn't apply\. Copy the text instead\./);
+  assert(took > 3500 && took < 7000, `${took} ms`);
+  assert.deepStrictEqual([await p.isOpen(), await p.applyLabel(), await p.page.locator('#promptpro-apply-btn').getAttribute('aria-busy')], [true, 'Apply upgrade', null]);
+}
 
 const everywhere = {
   'the capsule is visible, clickable and names the project': [{}, async (p) => {
@@ -195,7 +222,7 @@ const everywhere = {
   }],
   'Apply replaces the user text and leaves the context above unchanged': [{}, async (p) => {
     await p.openPanel(); await p.attach(); await p.upgrade();
-    await p.click('#promptpro-apply-btn'); await p.page.waitForTimeout(300);
+    await p.apply();
     same(await p.text(), ACME_TEXT + REWRITE);
     assert.strictEqual(await p.isOpen(), false);
     assert.strictEqual(await p.label(), 'Acme Co | Remove context from message');
@@ -223,7 +250,7 @@ const everywhere = {
     await p.shot(`empty-box-${site}`);
   }],
   'without context, Apply replaces the whole message, line by line': [{ blocks: [], projects: [], current: null, rewrite: `${REWRITE}\n\n- One dish\n- One price` }, async (p) => {
-    await p.upgrade(); await p.click('#promptpro-apply-btn'); await p.page.waitForTimeout(500);
+    await p.upgrade(); await p.apply();
     same(await p.text(), `${REWRITE}- One dish- One price`);
     assert.strictEqual(await p.isOpen(), false);
   }],
@@ -311,8 +338,48 @@ const chatgpt = {
     assert.strictEqual(await p.page.locator('.promptpro-slash-menu__item').count(), 0);
     await p.page.keyboard.type('Write about the'); await p.page.locator('.promptpro-ghost-text').waitFor({ timeout: 3000 });
   }],
+  'on a page that is slow to draw, Apply says that it is at work, and a second press does nothing': [{ site: 'Claude' }, async (p) => {
+    await p.openPanel(); await p.attach(); await p.upgrade();
+    await p.page.waitForTimeout(400);
+    await p.drawEvery(500);
+    await p.click('#promptpro-apply-btn'); await p.page.waitForTimeout(200);
+    assert.strictEqual(await p.applyLabel(), 'Applying…');
+    assert.strictEqual(await p.page.locator('#promptpro-apply-btn').getAttribute('aria-busy'), 'true');
+    await p.apply();
+    same(await p.text(), ACME_TEXT + REWRITE);
+    assert.strictEqual(await p.isOpen(), false);
+    assert.strictEqual(p.worker.store.promptDb.history.length, 1);
+    await p.upgrade();
+    assert.strictEqual(await p.applyLabel(), 'Apply upgrade');
+  }],
+  // Claude's editor may still hold its old cursor then, and the text would land there
+  'on a page that draws nothing, Apply writes nothing, gives up after about 4 seconds and says so': [{ site: 'Claude' }, async (p) => {
+    await p.openPanel(); await p.attach(); await p.upgrade();
+    await p.page.waitForTimeout(400);
+    await p.drawEvery(null);
+    await givesUp(p);
+  }],
+  'an editor that keeps moving its cursor on a slow page is given up after about 4 seconds, and the user is told': [{ site: 'Claude' }, async (p) => {
+    await p.openPanel(); await p.attach(); await p.upgrade();
+    await p.page.waitForTimeout(400);
+    await p.drawEvery(500);
+    await p.page.evaluate(() => {
+      const box = document.querySelector('[contenteditable="true"]');
+      setInterval(() => { if (document.activeElement === box) { getSelection().selectAllChildren(box); getSelection().collapseToEnd(); } }, 200);
+    });
+    await givesUp(p);
+  }],
+  'words typed while Apply waits stay, and the user is told that the message changed': [{ site: 'Claude' }, async (p) => {
+    await p.openPanel(); await p.attach(); await p.upgrade();
+    await p.page.waitForTimeout(400);
+    await p.drawEvery(500);
+    await p.page.evaluate(() => { setTimeout(() => { getSelection().selectAllChildren(document.querySelector('[contenteditable="true"]')); getSelection().collapseToEnd(); document.execCommand('insertText', false, ' Thanks'); }, 700); });
+    await p.apply();
+    same(await p.text(), `${ACME_TEXT}${PROMPT} Thanks`);
+    assert.match(await p.page.locator('#promptpro-toast').innerText(), /Your message changed\. Upgrade it again\./);
+  }],
   'when the message box takes no text, Apply says so and keeps the rewrite': [{ editor: 'refuses', site: 'Gemini', blocks: [], projects: [], current: null, change: (h) => h.replace('<p><br></p>', `<p>${PROMPT}</p>`), prompt: '' }, async (p) => {
-    await p.upgrade(); await p.click('#promptpro-apply-btn'); await p.page.waitForTimeout(900);
+    await p.upgrade(); await p.apply();
     assert.strictEqual(await p.text(), PROMPT);
     assert.match(await p.page.locator('#promptpro-toast').innerText(), /Couldn't apply\. Copy the text instead\./);
     assert.strictEqual(await p.isOpen(), true);
@@ -333,7 +400,7 @@ const chatgpt = {
     await p.openPanel(); await p.attach(); assert.strictEqual(await p.text(), ACME_TEXT + PROMPT);
     assert.strictEqual(await p.page.evaluate(() => window.__inputs), 1); // the site hears about it
     await p.openPanel(); await p.pick('Beta'); await p.attach(/^Update message$/); assert.strictEqual(await p.text(), BETA_TEXT + PROMPT);
-    await p.upgrade(); await p.click('#promptpro-apply-btn'); await p.page.waitForTimeout(300);
+    await p.upgrade(); await p.apply();
     assert.strictEqual(await p.text(), BETA_TEXT + REWRITE);
   }],
   'formatting, mentions and empty boxes survive': [{ prompt: '', change: (h) => h.replace('<p><br></p>', '<p><span class="chip" contenteditable="false">@Canvas</span> write <strong>one</strong> line</p><p>and stop</p>') }, async (p) => {
@@ -359,13 +426,13 @@ const chatgpt = {
   'changing the context while Upgrade is open never loses it': [{}, async (p) => {
     await p.openPanel(); await p.attach(); await p.upgrade();
     await p.editor.evaluate((e) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (n.data.includes('Launch')) n.data = 'Launch is in April.'; });
-    await p.click('#promptpro-apply-btn'); await p.page.waitForTimeout(300);
+    await p.apply();
     same(await p.text(), ACME_TEXT.replace('March', 'April') + PROMPT);
     assert.match(await p.page.locator('#promptpro-toast').innerText(), /Your message changed\. Upgrade it again\./);
   }],
   'an upgrade is kept in the history of the account it was made for, and of no other': [{ blocks: [], projects: [], current: null }, async (p) => {
     const history = () => p.worker.store.promptDb.history.map((h) => [h.text, h.owner]);
-    const apply = async () => { await p.click('#promptpro-apply-btn'); await p.page.waitForTimeout(300); };
+    const { apply } = p;
     await p.upgrade(); await apply();
     assert.deepStrictEqual(history(), [[REWRITE, 'user_1']]);
     await p.worker.local.set({ promptDb: { ...p.worker.store.promptDb, history: [] } });
@@ -557,6 +624,10 @@ const chatgpt = {
   'names are shown as text, never as HTML': [{ projects: [{ ...ACME, name: '<img src=x onerror=window.__x=1>' }], blocks: [B(1, '<img src=x onerror=window.__x=1>', '<b>x</b>', ACME.id)] }, async (p) => {
     await p.openPanel(); await p.attach(); await p.upgrade();
     assert.strictEqual(await p.page.evaluate(() => window.__x), undefined);
+  }],
+  'rules are counted apart from notes': [{ blocks: [B(1, 'Voice', 'Warm.', ACME.id), { ...B(2, 'Rules', '- No emojis\n- Never say "cheap"', ACME.id), kind: 'rules' }] }, async (p) => {
+    assert.strictEqual(await p.label(), 'Acme Co | Add 1 note and 2 rules to message');
+    await p.openPanel(); assert.strictEqual(await p.submit.innerText(), 'Add 1 note and 2 rules');
   }],
   'a narrow message box shows only the icons': [{ change: (h) => h.replace('id="c"', 'id="c" style="width:380px"') }, async (p) => {
     assert.strictEqual(await p.label(), ' | Add 2 notes to message');

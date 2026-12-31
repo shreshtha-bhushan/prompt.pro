@@ -12,8 +12,9 @@
 
   const flat = (text) => String(text || '').replace(/\s+/g, '');
   const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
-  /** The next time the page is drawn. A hidden tab is never drawn, so do not wait forever. */
-  const nextFrame = () => Promise.race([new Promise((r) => { requestAnimationFrame(r); }), wait(1000)]);
+  const HOLD_MS = 4000; // how long an editor gets to take a selection over
+  /** The next time the page is drawn. False when that takes longer than `ms`: a hidden tab is never drawn. */
+  const nextFrame = (ms) => Promise.race([new Promise((r) => { requestAnimationFrame(() => r(true)); }), wait(ms).then(() => false)]);
 
   // ── Writing in the message box ──────────────────────────────
   // Only the part that changes is selected and typed over. The rest of the message keeps its
@@ -71,6 +72,8 @@
       };
       set('Start', start);
       set('End', end);
+      // Nothing after `from`: also the empty lines at the end, so that none are left below the new text
+      if (from && to === null && range.collapsed) range.setEnd(input, input.childNodes.length);
     }
     const selection = window.getSelection();
     selection.removeAllRanges();
@@ -81,7 +84,8 @@
    * selectPart(), and waits until the editor has taken the selection over. Claude's editor
    * writes at its own cursor, and puts its old one back when the page is next drawn after it
    * gets the focus: then select again. On a busy page that can take long, so wait for the page
-   * to be drawn, not for a fixed time. False when the editor never takes it.
+   * to be drawn, not for a fixed time. False when the editor never takes it, or the page is not
+   * drawn in time: its old cursor may then still come back, and the text would land there.
    */
   async function selectAndHold(input, from, to) {
     const held = () => {
@@ -93,11 +97,12 @@
       before.setEnd(range.startContainer, range.startOffset);
       return `${flat(before).length}:${flat(range).length}`;
     };
-    for (let tries = 0; tries < 8; tries++) {
+    const end = performance.now() + HOLD_MS;
+    const left = () => Math.max(0, end - performance.now());
+    for (let tries = 0; tries < 8 && left(); tries++) {
       selectPart(input, from, to);
       const wanted = held();
-      await nextFrame();
-      await nextFrame();
+      if (!(await nextFrame(left())) || !(await nextFrame(left()))) return false;
       await wait(30);
       if (held() === wanted) return true;
     }
@@ -245,7 +250,8 @@
     }, true);
   }
 
-  const notes = (n) => (n === 1 ? '1 note' : `${n} notes`);
+  /** "1 note and 2 rules" */
+  const amount = (blocks) => RULES.tally(blocks).words || '0 notes';
 
   /**
    * getInput() returns the message box and getText(input) its text; getBox() is the place of the
@@ -389,12 +395,15 @@
       return { blocks, projectName: blocks.some((b) => b.projectId) ? use.projectName : null };
     }
 
-    /** Swaps the user's text below the attached context. False when the message is not as it was. */
+    /** Swaps the user's text below the attached context, or writes the first text there. False when the message is not as it was. */
     async function replaceUserText(text) {
       const held = attachment();
       const input = getInput();
       if (!held || !input) return false;
-      return (await whileBlocked(() => replacePart(input, flat(held.text).length, null, text))) !== 'refused';
+      const from = flat(held.text).length;
+      // With nothing below the notes, writing starts at the end of their last line. A plain field keeps the empty line after it.
+      const first = text && !isField(input) && flat(plainText(input)).length === from;
+      return (await whileBlocked(() => replacePart(input, from, null, first ? `\n\n${text}` : text))) !== 'refused';
     }
 
     let watching = 0;
@@ -421,16 +430,16 @@
     }
 
     function renderButton() {
-      const count = inUse().blocks.length;
+      const { blocks } = inUse();
       const name = placeName();
       const input = getInput();
       let box = element.parentElement;
       while (box && input && !box.contains(input)) box = box.parentElement;
       const narrow = !!box && !!input && box.getBoundingClientRect().width < NARROW_BOX;
       write(nameEl, { text: narrow ? '' : name });
-      write(button, { title: `PromptPro: ${name}`, 'aria-label': `${name}: PromptPro context, ${notes(count)} on`, 'aria-expanded': String(open) });
+      write(button, { title: `PromptPro: ${name}`, 'aria-label': `${name}: PromptPro context, ${amount(blocks)} on`, 'aria-expanded': String(open) });
       const now = status();
-      const label = now === 'added' ? 'Remove context from message' : now === 'update' ? 'Update context in message' : count ? `Add ${notes(count)} to message` : 'Choose notes to add';
+      const label = now === 'added' ? 'Remove context from message' : now === 'update' ? 'Update context in message' : blocks.length ? `Add ${amount(blocks)} to message` : 'Choose notes to add';
       if (quick.dataset.status !== now) {
         quick.dataset.status = now;
         quick.innerHTML = ICONS[now];
@@ -469,7 +478,7 @@
     function drawProject(row, { id, name }) {
       const [title, line] = row.firstElementChild.children;
       write(title, { text: name });
-      write(line, { text: notes(RULES.visibleBlocks(state.blocks, id).length) });
+      write(line, { text: amount(RULES.visibleBlocks(state.blocks, id)) });
       write(row, { 'aria-current': String(id === (project()?.id || null)) });
     }
 
@@ -496,7 +505,7 @@
       write(els.attach, {
         hidden: !any || (!!old && !ready),
         'aria-disabled': String(!ready),
-        text: ready ? (old ? 'Update message' : `Add ${notes(next.blocks.length)}`) : use.blocks.length ? 'Already in your message' : 'Turn on a note to add it'
+        text: ready ? (old ? 'Update message' : `Add ${amount(next.blocks)}`) : use.blocks.length ? 'Already in your message' : 'Turn on a note to add it'
       });
       write(els.remove, { hidden: !old });
     }

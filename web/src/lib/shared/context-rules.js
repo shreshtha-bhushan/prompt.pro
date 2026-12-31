@@ -15,6 +15,14 @@
     return [...(currentProjectId ? own.filter(isRules) : []), ...own.filter((b) => !isRules(b))];
   }
 
+  /** How many notes and rules `blocks` hold, and that in words: "1 note and 2 rules". A project's rules are one block with a rule on each line. */
+  function tally(blocks) {
+    const notes = blocks.filter((b) => !isRules(b)).length;
+    const rules = blocks.filter(isRules).flatMap((b) => String(b.content || '').split('\n')).filter((line) => line.trim()).length;
+    const words = [[notes, 'note'], [rules, 'rule']].filter(([n]) => n).map(([n, thing]) => `${n} ${thing}${n === 1 ? '' : 's'}`);
+    return { notes, rules, words: words.join(' and ') };
+  }
+
   /** "example.com", or null for a page without an address */
   function hostOf(url) {
     try { return new URL(url).host.replace(/^www\./, '') || null; } catch { return null; }
@@ -71,5 +79,5 @@
     return haystack.startsWith(lines[0] + lines[1]) || lines.slice(1).some((line) => line.length >= 12 && haystack.includes(line));
   }
 
-  globalThis.PromptProContext = { visibleBlocks, blocksInUse, asGiven, hostOf, formatAttachment, splitAttached, blocksNotInText, hasPartOf };
+  globalThis.PromptProContext = { visibleBlocks, blocksInUse, tally, asGiven, hostOf, formatAttachment, splitAttached, blocksNotInText, hasPartOf };
 })();

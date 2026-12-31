@@ -77,8 +77,8 @@ globalThis.PromptProReply = {
 };
 ```
 
-- [ ] **Step 1: with the user, in their own Chrome.** On each site open an existing chat that has a list, a code block and an emoji in the last reply. Look at the page's structure only. For the last reply, write down: the element that holds the answer without its buttons, sources and "thinking" part; what shows that it is still being written; whether an emoji is a character or an image. Send no message without the user's yes. Record it as a table at the top of `last-reply.js`, with the date.
-  - 2026-12-30: looked at all four sites; the table is written. ChatGPT, Gemini and Grok had changed; the reader, its samples and tests were fixed the same day, with a new answer `NOT_AT_END` when ChatGPT has taken the last turn out of the page. Run on a real ChatGPT chat, this showed one more fault, fixed too: after a change of chat, ChatGPT keeps the chat before it hidden in the page. On Grok, two test messages were sent with the user's yes: a reply was seen while being written, and its Stop button goes away some seconds before the last words appear. Still open: a reply while it is being written and an emoji on the other three sites, and a ChatGPT code block.
+- [x] **Step 1: with the user, in their own Chrome.** On each site open an existing chat that has a list, a code block and an emoji in the last reply. Look at the page's structure only. For the last reply, write down: the element that holds the answer without its buttons, sources and "thinking" part; what shows that it is still being written; whether an emoji is a character or an image. Send no message without the user's yes. Record it as a table at the top of `last-reply.js`, with the date.
+  - 2026-12-30: looked at all four sites; the table is written. ChatGPT, Gemini and Grok had changed; the reader, its samples and tests were fixed the same day, with a new answer `NOT_AT_END` when ChatGPT has taken the last turn out of the page. Run on a real ChatGPT chat, this showed one more fault, fixed too: after a change of chat, ChatGPT keeps the chat before it hidden in the page. On Grok, two test messages were sent with the user's yes: a reply was seen while being written, and its Stop button goes away some seconds before the last words appear. The same two messages were then sent on ChatGPT, Claude and Gemini, with the user's yes. ChatGPT ("complete") and Gemini ("settled") also say that a reply is finished before the last words appear, so the reader now waits for `data-d-streaming-reveal` and `aria-busy` too. Also fixed: Gemini's list numbers and table rows, and the language above ChatGPT's code. Claude needed no change.
 - [x] **Step 2:** Make the four fixtures from that structure, with invented text. No real chat goes into the repository.
 - [x] **Step 3:** Write `test-last-reply.js`. On every site:
   - two replies: `read` gives the text of the last one, with its line breaks. Buttons ("Copy code"), sources and the thinking part are not in it.
@@ -334,6 +334,12 @@ type Saved = { ok: true } | { ok: false; code: string; message: string };
 - [x] **Step 4:** Add to the privacy policy: "When you press Check the last reply, the extension reads that one reply, or the text you selected, on your device. We don't send or store it." And in extension analytics: "checking a reply (which site and how many rules, never their text or the reply)".
 - [x] **Step 5:** Commit `test: rules and check reply, end to end`.
 - [ ] **Step 6: with the user, in their own Chrome.** On all four sites: rules in a message, Check on a real reply, Check on selected text, a fix. Take 10 real replies per site. **It fails if a kept rule is reported as broken in even one of them.**
+  - 2026-12-30, in the user's Chrome: the real reader and checker, run in the pages on 38 real replies to invented messages, each result compared with a reading by hand. Claude 10, Gemini 10, ChatGPT 10, Grok 8 (its free limit was reached; the loud reply and the fix are missing there).
+  - A kept rule was reported as broken once: Claude wrote "visita gratuita" for “free visit” in a Spanish reply. Fixed. The fixes were tried in the tests. On real pages, the fixed code only read three earlier Grok replies again, as selected text: all right, but none of them has one of the four faults.
+  - Also found and fixed: Grok's last word comes some milliseconds after its signs are gone (seen in 4 of 8 replies); ChatGPT says "complete" up to 10 seconds before the first words; ChatGPT shows its ::: lines in a temporary chat.
+  - Selected text was right on all four. The fix was asked for by hand, with the panel's exact words, on three sites: every broken rule was kept afterwards.
+  - Not done: the panel's own buttons on real pages. They need the migration on the live database. Code was in the reply on three sites only: Grok wrote none.
+  - 2026-12-30, 21:26: the loud message was sent to Grok a second time, and its free limit was still on. Nothing more was sent. The panel's reader rightly found no reply there. The user accepted 8 of 10 for Grok; nothing more is sent there. Step 6 stays open only for the panel's own buttons on real pages.
 - [x] **Step 7:** One independent review of the whole branch.
 
 ## Releasing
@@ -393,6 +399,9 @@ Each line: what was decided, why, and what it costs if wrong.
 - Final: Autocomplete stays off while a fix request is in the box, until the box is empty or Undo — the text can't leave the page — no suggestions meanwhile
 - Final: a rule change first asks the account, and is refused without a connection — nothing is lost — each save takes one request longer; two saves within the same moment can still overwrite, no server check was added
 - Final: the reviewer's declined list stands as written — each is visible to the user or keeps the text — none
+- Step 6: a missing word in a reply that is not in English says "You check this one" — it may be there as a translation — a short English text without common words, such as a bare table, is left to the user too
+- Step 6: the panel reads a reply twice, 250 ms apart, and says it isn't finished if the words changed — Grok shows no sign in between — each check takes 250 ms longer; a longer pause would still be missed
+- Step 6: a "never" word that is there as a translation still says Kept — only the word itself is looked for — a real break in another language is missed
 
 Left for later:
 

@@ -6,19 +6,21 @@
  * Compare all of them again before a release: ChatGPT, Gemini and Grok had all changed.
  *
  *  Site     Turns                                   Answer                        Finished
- *  ChatGPT  [data-conversation-role="user"],        [data-response-body]          data-talvt-turn-state="complete"
- *           [data-chatgpt-assistant-response]
+ *  ChatGPT  [data-conversation-role="user"],        [data-response-body]          data-talvt-turn-state="complete", and
+ *           [data-chatgpt-assistant-response]                                     no data-d-streaming-reveal in the turn
  *  Claude   user-message, [data-is-streaming]       .standard-markdown, several   data-is-streaming="false"
- *  Gemini   [data-test-id="user-query"],            [data-model-response-turn-id] data-turn-status="settled"
- *           [data-test-id="model-response"]
+ *  Gemini   [data-test-id="user-query"],            [data-model-response-turn-id] data-turn-status="settled", and
+ *           [data-test-id="model-response"]                                       no aria-busy="true" in the reply
  *  Grok     user-message, assistant-message         [data-response-markdown]      no Stop button by the box, and
  *                                                                                 no data-sd-animate in the reply
  *
- *  All four: run on a real reply, every word right.
- *  A reply being written, and an emoji (a character), were seen on Grok only. Not seen on ChatGPT: an ordinary
- *  block of code. Grok's Stop button goes away some seconds before the last words appear.
+ *  All four: run on a real reply with an emoji (a character), a list, code and a table, every word right; and
+ *  watched while a reply was being written. Three say it is finished before the last words appear: ChatGPT with
+ *  "complete", Gemini with "settled", Grok with its Stop button. Claude says so only after them.
+ *  Grok's last word can come some milliseconds after both of its signs are gone, so panel-bridge.js reads twice.
  *  ChatGPT takes far-away turns out of the page. Scrolled up, the last turn there is an old one: NOT_AT_END.
  *  While it draws a reply, ChatGPT may show its raw text for some seconds, with signs such as ** and :::
+ *  In a temporary chat, the ::: lines around a letter stay.
  *
  * A page that does not fit gives NO_REPLY. The user can then select the text: a wrong reply is worse than none.
  */
@@ -33,8 +35,11 @@
     chatgpt: {
       // Without the mark of its state, we can't tell a finished reply from half a one
       user: '[data-conversation-role="user"]', reply: '[data-talvt-turn-state] [data-chatgpt-assistant-response]', answer: '[data-response-body]',
-      // A box gets its words a moment after the rest of the reply
+      // It says "complete" up to 10 seconds before the first words appear, and a box gets its words later still
       writing: (last) => last?.closest('[data-talvt-turn-state]:not([data-talvt-turn-state="complete"])')
+        || last?.closest('[data-talvt-turn-state]')?.querySelector('[data-d-streaming-reveal]')
+        || [...(last?.querySelectorAll('[data-response-body]') ?? [])]
+          .some((body) => !body.textContent.trim() && !body.querySelector('img, video, canvas, iframe'))
         || [...(last?.querySelectorAll('[data-testid="chatgpt-writing-block"]') ?? [])]
           .some((box) => !box.querySelector('[contenteditable]')?.textContent.trim()),
       hidden: '[data-virtualized-turns-below]'
@@ -45,7 +50,9 @@
     },
     gemini: {
       user: '[data-test-id="user-query"]', reply: '[data-test-id="model-response"][data-turn-status]', answer: '[data-model-response-turn-id]',
-      writing: (last) => last?.matches('[data-turn-status]:not([data-turn-status="settled"])')
+      // It says "settled" some seconds before the last words appear
+      writing: (last) => last?.matches('[data-turn-status]:not([data-turn-status="settled"]), [aria-busy="true"]')
+        || last?.querySelector('[aria-busy="true"]')
     },
     grok: {
       user: '[data-testid="user-message"]', reply: '[data-testid="assistant-message"]', answer: '[data-response-markdown]',
@@ -54,11 +61,13 @@
   };
   const THINKING = '[data-testid="conversation-trace-slot"]';
 
-  /** Not words of the answer: what can be pressed, sources, and text for screen readers only */
+  /** Not words of the answer: what can be pressed, sources, text for screen readers only, and Gemini's list numbers */
   const SKIP = `button, [role="button"], svg, script, style, noscript, .sr-only, .visually-hidden, .cdk-visually-hidden, .katex-mathml,
-    [data-conversation-role], ${THINKING}, ${NOT_REPLY}`;
+    [data-conversation-role], [data-hide-from-message-actions], ${THINKING}, ${NOT_REPLY}`;
   /** A block of code has a line above it with its language */
-  const CODE = 'pre, [data-testid="code-block"], [data-markdown-code], [role="group"]';
+  const CODE = 'pre, [data-code-block], [data-testid="code-block"], [data-markdown-code], [role="group"]';
+  /** ChatGPT's own lines around a letter. Only the subject is meant for the reader. */
+  const MARKS = /^:::(?:writing\{(?:.*\bsubject="([^"\n]*)")?.*\})?[ \t]*$/gm;
 
   /** The words of an element as they are on the screen, line by line. With a range, only those inside it. */
   function wordsOf(root, range) {
@@ -74,7 +83,7 @@
       }
       out += text;
     };
-    function walk(node, keepSpace) {
+    function walk(node, keepSpace, inCell) {
       if (range && !range.intersectsNode(node)) return;
       if (node.nodeType === Node.TEXT_NODE) {
         const from = range && node === range.startContainer ? range.startOffset : 0;
@@ -90,15 +99,17 @@
       const { display, visibility, whiteSpace } = getComputedStyle(node);
       if (display === 'none' || visibility === 'hidden') return;
       const cell = display === 'table-cell';
+      // A row of a table is one line, also when its cells hold paragraphs
+      const edge = (lines) => { if (!inCell) gap(lines); else if (lines && !/\s$/.test(out)) add(' '); };
       const lines = /^(inline|contents|ruby)/.test(display) || cell ? 0 : node.tagName === 'P' ? 2 : 1;
       const code = node.matches(CODE) && node.querySelector('code');
-      gap(lines);
-      for (const child of code ? [code] : node.childNodes) walk(child, /^(pre|break-spaces)/.test(whiteSpace));
-      gap(lines);
-      if (cell) add(' ');
+      edge(lines);
+      for (const child of code ? [code] : node.childNodes) walk(child, /^(pre|break-spaces)/.test(whiteSpace), inCell || cell);
+      edge(lines);
+      if (cell && !/\s$/.test(out)) add(' ');
     }
-    walk(root, false);
-    return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().normalize('NFC');
+    walk(root, false, false);
+    return out.replace(MARKS, (line, subject = '') => subject).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().normalize('NFC');
   }
 
   const elementOf = (node) => (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement);
