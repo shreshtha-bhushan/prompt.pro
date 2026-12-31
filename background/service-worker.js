@@ -2052,6 +2052,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       tone = null,
       style = null,
       contextBlocks = [],
+      attached = false, // the notes are in the message already
       basic = false // rewritten on this device: free, and no server call
     } = message.payload || {};
 
@@ -2082,7 +2083,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const noFluff = settings.noFluff !== false;
       const lowTokenEnabled = !!settings.lowTokenEnabled;
       const apiBase = safeApiBase(session.apiBase);
-      const fallbackText = appendContextBlocksForFallback(text, safeContextBlocks);
+      const fallbackText = attached ? text : appendContextBlocksForFallback(text, safeContextBlocks);
 
       const cKey = upgradeCacheKey(text, basic ? 'basic' : selectedMode, strategy, tone, noFluff, lowTokenEnabled, safeContextBlocks, siteId);
       const cached = cacheUpgradeGet(cKey);
@@ -2096,7 +2097,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (openrouterEnabled && !basic) {
         // All AI optimizations run on the server, with its own key. The request ID is the credit reservation's too.
         rewrittenPromise = (async () => {
-          const local = () => ({ text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback' });
+          const local = () => ({ text: fallbackLocal(fallbackText, strategy, tone, lowTokenEnabled), isLlmApi: false, path: 'fallback', aiFailed: true });
           const { data, status, payload } = await requestUpgrade({
             session,
             apiBase,
@@ -2175,6 +2176,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             tone: tone || null,
             isLlmApi,
             path: resultPath,
+            aiFailed: !!rewrittenResult?.aiFailed, // the preview says so; not when the basic rewrite was chosen
             applied: true,
             contextUsed: safeContextBlocks.map((b) => b.title),
             ...(contextNotice ? { contextNotice } : {})
