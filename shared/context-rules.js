@@ -47,9 +47,23 @@
     return visibleBlocks(blocks, currentProjectId).filter((b) => b.active).map(asGiven).filter((b) => !isRules(b) || b.content);
   }
 
+  /**
+   * True when the title only repeats the first words of the note, as a suggested title does. A suggested
+   * title is cut at 60 characters, which can be inside a word. A very short note keeps its title: without
+   * it, the note could not be told from the user's own words.
+   */
+  function titleRepeats({ title, content }) {
+    const [name, text] = [title, content].map((t) => String(t || '').replace(/\s+/g, ' ').trim());
+    if (!name || withoutSpaces(text).length < 30 || !text.startsWith(name)) return false;
+    return title.length >= 60 || !/[\p{L}\p{N}]/u.test(text.charAt(name.length));
+  }
+
+  /** A block as it is written in a message */
+  const asWritten = (block) => (titleRepeats(block) ? block.content : `${block.title}\n${block.content}`);
+
   function formatAttachment(projectName, blocks) {
     const heading = projectName ? `Context: ${projectName}` : 'Context';
-    return [heading, ...blocks.map((b) => `${b.title}\n${b.content}`), '---', ''].join('\n\n');
+    return [heading, ...blocks.map(asWritten), '---', ''].join('\n\n');
   }
 
   /**
@@ -69,7 +83,7 @@
   /** Blocks the text does not already contain in full. The title counts: a short text such as "English" is in many messages. */
   function blocksNotInText(blocks, text) {
     const haystack = withoutSpaces(text);
-    return blocks.filter((b) => !haystack.includes(withoutSpaces(b.title + b.content)));
+    return blocks.filter((b) => !haystack.includes(withoutSpaces(asWritten(b))));
   }
 
   /** True when the text still starts like the attached context, or holds one of its longer lines. */

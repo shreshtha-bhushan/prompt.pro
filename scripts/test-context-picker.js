@@ -22,6 +22,7 @@ const BLOCKS = [
 ];
 const ACME_TEXT = 'Context: Acme Co\n\nBrand voice\nWarm, short sentences.\nNever say "synergy".\n\nDecisions so far\nLaunch is in March.\n\n---\n\n';
 const BETA_TEXT = 'Context: Beta\n\nBeta rules\nBeta only: formal tone.\n\n---\n\n';
+const VISIT = 'Book your free visit today. Call Northside Kitchens, and we will talk through your ideas together.';
 const PROMPT = 'Write this month\'s newsletter about the new menu.';
 const REWRITE = 'Write a short newsletter that introduces the new menu.';
 const FILE = '<div class="file" contenteditable="false">menu.pdf</div>';
@@ -159,6 +160,12 @@ const everywhere = {
     await p.click('.promptpro-picker-add'); await shows(p, /Add 2/);
     assert.strictEqual(await p.text(), PROMPT);
     assert.strictEqual(await p.label(), 'Acme Co | Add 2 notes to message');
+  }],
+  'a note named after its own first words is written once, and ✓ takes it out again': [{ blocks: [B(1, 'Book your free visit today. Call Northside Kitchens, and we', VISIT, ACME.id)] }, async (p) => {
+    await p.click('.promptpro-picker-add'); await shows(p, /Remove/);
+    same(await p.text(), `Context: Acme Co\n\n${VISIT}\n\n---\n\n${PROMPT}`);
+    await p.click('.promptpro-picker-add'); await shows(p, /Add 1/);
+    assert.strictEqual(await p.text(), PROMPT);
   }],
   '✓ is + again once the message is sent, and + then adds to the next one': [{}, async (p) => {
     await p.click('.promptpro-picker-add'); await shows(p, /Remove/);

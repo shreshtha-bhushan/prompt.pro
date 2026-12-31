@@ -4,6 +4,8 @@
  */
 const assert = require('assert');
 require('../shared/context-rules.js');
+require('../shared/save-rules.js');
+const { suggestTitle } = globalThis.PromptProSaveRules;
 const { asGiven, blocksInUse, tally, visibleBlocks, formatAttachment, splitAttached, blocksNotInText, hasPartOf } = globalThis.PromptProContext;
 
 const block = (title, projectId, active = true, content = `${title} text`) => ({ id: title, title, content, projectId, active });
@@ -94,6 +96,37 @@ const tests = {
   'words that only happen to be in the text do not count as the block'() {
     const language = block('Language', 'acme', true, 'English');
     assert.deepStrictEqual(titles(blocksNotInText([language], 'Compare English and French verbs.')), ['Language']);
+  },
+  'a title that only repeats the first words of the note is left out'() {
+    const text = 'Book your free visit today. Call Northside Kitchens, and we will talk through your ideas together.';
+    const cut = block(suggestTitle(text), 'acme', true, text);
+    assert.strictEqual(formatAttachment('Northside', [cut, voice]),
+      `Context: Northside\n\n${text}\n\nBrand voice\n${voice.content}\n\n---\n\n`);
+    const long = 'Please call Northside Kitchens before the end of March to arrange your appointment.';
+    const midWord = block(suggestTitle(long), 'acme', true, long);
+    assert(!long.startsWith(`${midWord.title} `)); // a suggested title can end in the middle of a word
+    assert.strictEqual(formatAttachment(null, [midWord]), `Context\n\n${midWord.content}\n\n---\n\n`);
+    const spaced = block('Book your free visit today.', 'acme', true, `\n  ${text}`);
+    assert.strictEqual(formatAttachment(null, [spaced]).split('Book your').length, 2);
+  },
+  'a title that says something of its own stays'() {
+    const says = (title, content) => formatAttachment(null, [block(title, null, true, content)]).startsWith(`Context\n\n${title}\n${content}`);
+    assert(says('Opening hours', 'We are open from nine to five, Monday to Friday.'));
+    assert(says('Book', 'Bookings close one week before the visit, without exception.')); // another word
+    assert(says('Visit today', 'Book your free visit today. Call Northside Kitchens.')); // not the first words
+    assert(says('English', 'English')); // so short that it needs its title to be recognised
+  },
+  'a note without its title is still found in the text, and short words are not taken for one'() {
+    const long = block('Book your free visit today.', 'acme', true, 'Book your free visit today. Call Northside Kitchens.');
+    const attached = formatAttachment('Acme Co', [long, voice]);
+    assert.deepStrictEqual(blocksNotInText([long, voice], attached), []);
+    assert.deepStrictEqual(blocksNotInText([long], `Context: Acme Co\n\n${long.title}\n${long.content}\n\n---\n\nHi`), []); // as it was added before
+    assert.deepStrictEqual(titles(blocksNotInText([long], 'Book your free visit today. Hello')), [long.title]);
+    assert.deepStrictEqual(splitAttached(`${attached}Write it.`, attached), { present: true, userText: 'Write it.' });
+    assert.strictEqual(hasPartOf(attached, attached.replace('Kitchens', 'Kitchen')), true);
+    const short = block('English', 'acme', true, 'English');
+    assert.deepStrictEqual(titles(blocksNotInText([short], 'Compare English and French verbs.')), ['English']);
+    assert.deepStrictEqual(blocksNotInText([short], formatAttachment(null, [short])), []);
   },
   'a rule that is off is left out, and with none on there are no rules'() {
     const rules = { ...block('Rules', 'acme', true, '- No emojis\n- Never say “cheap”\n- Be warm'), kind: 'rules' };
