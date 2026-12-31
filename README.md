@@ -75,6 +75,8 @@ Visit the [**PromptPro Install Page**](https://promptpro.one) to get the latest 
 5. **Load Unpacked:** Click "Load unpacked" and select the `build/extension` folder.
 6. **Pin PromptPro:** 📌 Pin the sparkle icon to your toolbar for immediate access to your history and preferences!
 
+**Working on the code?** See [docs/development.md](docs/development.md).
+
 ---
 
 ## 🕹 How to Use

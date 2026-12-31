@@ -1,70 +1,33 @@
-# PromptPro Web (Next.js + shadcn-style UI)
+# PromptPro website
 
-This folder is a **Next.js 15** app with **TypeScript**, **Tailwind CSS**, and UI primitives under `src/components/ui` (shadcn-style paths and `components.json`).
+The website at app.promptpro.one: the dashboard, the sign-in and legal pages, and the API that the extension uses. Next.js 16 (App Router), TypeScript and Tailwind 3, with Clerk, Supabase, Whop, Upstash and PostHog.
 
-The **extension popup** (`popup/popup.html` + `popup.js`) cannot run React without a bundler, so destructive confirmations use a **vanilla bottom-sheet** that mirrors the UX of `web/src/components/ui/confirm-drawer.tsx` (vaul/shadcn-style: backdrop + slide-up panel). The Next.js app is where the real React + Tailwind + shadcn components live.
-
-## Prerequisites
-
-- Node.js 18+
-
-## Install
-
-```bash
-cd web
-npm install
 ```
-
-### Windows: `ENOTEMPTY` / `EPERM` on `node_modules`
-
-If `npm install` fails while cleaning `node_modules`, another process may be locking files (IDE, antivirus, a stuck `npm` run). Close other terminals using this folder, then remove the folder from **cmd** (often more reliable than Explorer):
-
-```bat
-cd web
-rmdir /s /q node_modules
-del /f /q package-lock.json
-npm install
-```
-
-Then run `npm run build` to confirm.
-
-## Commands
-
-```bash
-npm run dev    # http://localhost:3000
-npm run build
+npm ci
+cp .env.example .env.local    fill it in
+npm run dev                   http://localhost:3000
 npm run lint
+npm run typecheck
+npm test
+npm run build
 ```
 
-## shadcn CLI (optional)
+## Where things are
 
-If you prefer the official generator:
+| Folder | What is in it |
+|---|---|
+| `src/app/dashboard/` | Home, Studio (`optimization`), History, Library, Analytics, Plans and Billing (`billing`), Settings, Help |
+| `src/app/admin/` | Pages for admins only |
+| `src/app/api/` | `upgrade`, `autocomplete`, `entitlement`, `extension`, `webhooks`, `sidebar`, `analytics`, `admin`; `optimize` has no caller any more |
+| `src/components/workspace/` | The frame and the parts of the dashboard |
+| `src/components/charts/` | The charts from bklit; `components.json` names their source |
+| `src/ui/` | Parts and colours shared with the side panel in `../panel` |
+| `src/lib/plans.ts` | Plans, prices, credits and limits |
+| `src/lib/engine/` | How a prompt is upgraded |
+| `src/proxy.ts` | Which addresses need a sign-in |
+| `content/legal/` | The text of the privacy policy and the terms |
+| `eval/` | Compares models and their cost. `eval/results/` stays on your computer |
 
-```bash
-cd web
-npx shadcn@latest init
-# then add components, e.g.:
-npx shadcn@latest add drawer button input label textarea
-```
+The addresses of the old site (`/history`, `/library`, `/optimization`, `/settings`, `/prompt-data`, `/about`, `/demo`) lead to the new pages: see `next.config.ts`.
 
-This project already includes those files manually so `npm install` is enough.
-
-## Security updates (Next.js / React)
-
-Keep `next` and `eslint-config-next` on a **patched** release for your line (see [Next.js security advisories](https://nextjs.org/blog)). You can also run:
-
-```bash
-npx fix-react2shell-next
-```
-
-## Routes
-
-| Path | Description |
-|------|-------------|
-| `/` | Links to demos |
-| `/demo` | Bottom drawer example (`bottom-drawers.tsx`) |
-| `/prompt-data` | History / library / context mock with **ConfirmDrawer** |
-
-## Why `components/ui`?
-
-The `@/components/ui` convention matches shadcn/ui defaults so imports like `@/components/ui/button` stay stable across docs, CLI snippets, and team expectations. If you use a different folder, update `components.json` and `tsconfig.json` `paths`.
+Set-up, all tests, the database, releases and conventions: [docs/development.md](../docs/development.md).
