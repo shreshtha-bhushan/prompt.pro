@@ -28,7 +28,7 @@ const REWRITE = 'Write a warm welcome email for new chess club members.';
       const score = { before: { total: 40 }, after: { total: 85 } };
       window.__upgrades = 0;
       const answer = (m) => {
-        if (m.type === 'UPGRADE_PROMPT') { window.__upgrades++; if (window.__limited) return { status: 429, error: 'rate_limited', message: 'Too many requests. Try again.' }; return { rewritten: reply, score, isLlmApi: true, path: 'legacy' }; }
+        if (m.type === 'UPGRADE_PROMPT') { window.__upgrades++; if (window.__limited) return { status: 429, error: 'rate_limited', message: 'Too many requests. Try again.' }; if (window.__down) return window.__down === 'worker' ? { error: 'UPGRADE_FAILED' } : { rewritten: 'Basic words.', score, isLlmApi: false, path: 'fallback', aiFailed: window.__down === 'server' }; return { rewritten: reply, score, isLlmApi: true, path: 'legacy' }; }
         return m.type === 'GET_DATABASE' ? db : {};
       };
       const area = { get: (k, cb) => { cb?.({}); return Promise.resolve({}); }, set: (v, cb) => { cb?.(); return Promise.resolve(); }, remove: (k, cb) => cb?.() };
@@ -175,6 +175,44 @@ const REWRITE = 'Write a warm welcome email for new chess club members.';
     await ui.click('.promptpro-action-btn--retry');
     await ui.click('#promptpro-apply-btn');
     return { ...checks, 'Try again, then Apply, works': (await ui.text()) === REWRITE };
+  });
+
+  for (const down of ['server', 'worker']) {
+    test(`Without the AI it says so, and both Apply and Try again work (${down})`, async () => {
+      const ui = await open('ChatGPT');
+      await ui.page.evaluate((d) => { window.__down = d; }, down);
+      await ui.type(PROMPT);
+      await ui.click('#promptpro-upgrade-btn');
+      return ui;
+    }, async (ui) => {
+      const says = () => ui.page.locator('#promptpro-change-summary').innerText();
+      const shown = (selector) => ui.page.locator(selector).first().isVisible();
+      await ui.page.locator('#promptpro-apply-btn').waitFor();
+      const checks = {
+        'says the AI is missing': /AI isn't available right now.*basic rewrite/i.test(await says()),
+        'no score as if it were as good': !(await shown('.promptpro-score-container')),
+        'Apply is there': await shown('#promptpro-apply-btn'),
+      };
+      if (process.env.SHOTS) await ui.page.screenshot({ path: `${process.env.SHOTS}/basic-${down}.png` });
+      await ui.page.evaluate(() => { window.__down = null; });
+      await ui.click('.promptpro-action-btn--retry');
+      await ui.page.waitForFunction((t) => document.getElementById('promptpro-preview')?.textContent.includes(t), REWRITE.slice(0, 12));
+      const back = !/basic rewrite/i.test(await says()) && !(await shown('.promptpro-action-btn--retry')) && (await shown('.promptpro-score-container'));
+      await ui.click('#promptpro-apply-btn');
+      return { ...checks, 'with the AI back nothing of it is left': back, 'Try again, then Apply, works': (await ui.text()) === REWRITE };
+    });
+  }
+
+  test('A basic rewrite that was chosen is not called a failure', async () => {
+    const ui = await open('ChatGPT');
+    await ui.page.evaluate(() => { window.__down = 'chosen'; });
+    await ui.type(PROMPT);
+    await ui.click('#promptpro-upgrade-btn');
+    return ui;
+  }, async (ui) => {
+    await ui.page.locator('#promptpro-apply-btn').waitFor();
+    const says = await ui.page.locator('#promptpro-change-summary').innerText();
+    return { 'named': /basic rewrite/i.test(says), 'no failure': !/available/i.test(says), 'no Try again': !(await ui.page.locator('.promptpro-action-btn--retry').isVisible()) };
   });
 
   test('One preview remains when the site redraws its message box', () => open('ChatGPT'), async (ui) => {

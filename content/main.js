@@ -1241,10 +1241,10 @@
   // Background API
   // ═══════════════════════════════════════════════════════════
 
-  function requestRewrite(text, siteId, strategy, tone, contextBlocks = [], style = null) {
+  function requestRewrite(text, siteId, strategy, tone, contextBlocks = [], attached = false) {
     return new Promise((resolve, reject) => {
       chrome.runtime.sendMessage(
-        { type: 'UPGRADE_PROMPT', payload: { text, siteId, strategy, tone, style, contextBlocks } },
+        { type: 'UPGRADE_PROMPT', payload: { text, siteId, strategy, tone, contextBlocks, attached } },
         (response) => {
           if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
           else resolve(response);
@@ -2248,7 +2248,8 @@
               forAccount: STATE.account ?? undefined // made signed out, it goes to whoever signs in
             }
           });
-          showToast('Prompt Upgraded', 'success', delta > 0 ? delta : null);
+          if (STATE.aiFailed) showToast('Basic rewrite applied', 'success');
+          else showToast('Prompt Upgraded', 'success', delta > 0 ? delta : null);
 
           // Phase 3: Wire preference memory learning loop
           if (appliedTone) {
@@ -2462,7 +2463,7 @@
     showContextUsed([]);
     const popover = document.getElementById(IDS.POPOVER);
     popover?.classList.add('promptpro-popover--empty');
-    popover?.classList.remove('promptpro-popover--error');
+    popover?.classList.remove('promptpro-popover--error', 'promptpro-popover--basic');
   }
 
   /** Say what went wrong, once, and offer to try again. */
@@ -2477,6 +2478,21 @@
     }
     document.getElementById(IDS.POPOVER)?.classList.add('promptpro-popover--error');
     if (STATE.isOpen) requestAnimationFrame(() => positionPopoverFixed());
+  }
+
+  const AI_FAILED = "The AI isn't available right now. This is a basic rewrite.";
+
+  /** Who made the rewrite. When the AI should have and didn't, there is no score, and it can be tried again. */
+  function showEngine(result) {
+    STATE.aiFailed = !!result.aiFailed;
+    document.getElementById(IDS.POPOVER)?.classList.toggle('promptpro-popover--basic', STATE.aiFailed);
+    const badgeEl = document.getElementById('promptpro-change-summary-badge');
+    if (!badgeEl) return;
+    const [name, title] = result.path === 'v4' ? ['V4 Engine', 'Optimized via PromptPro V4 engine']
+      : result.isLlmApi ? ['Frontier AI', 'Optimized via backend LLM API (legacy)']
+      : ['Basic rewrite', 'Rewritten on this device, without AI'];
+    badgeEl.textContent = name;
+    badgeEl.title = title;
   }
 
   async function refreshPreview(adapter) {
@@ -2509,7 +2525,8 @@
         adapter.siteId,
         finalStrategy,
         finalToneText,
-        activeBlocks
+        activeBlocks,
+        !!STATE.attached
       );
 
       // Stale check
@@ -2531,7 +2548,7 @@
       if (result.error || !result.rewritten) {
         console.warn('[PromptPro] Optimization request returned error, applying resilient local synthesis fallback:', result.error || result.message);
         let fallbackInput = STATE.originalText;
-        if (activeBlocks.length > 0) {
+        if (activeBlocks.length > 0 && !STATE.attached) {
           const blocksText = activeBlocks.map(b => `[Context: ${b.title}]\n${b.content}`).join('\n\n');
           fallbackInput = fallbackInput.trim() + '\n\n' + blocksText;
         }
@@ -2544,6 +2561,7 @@
           score: { before: bScore, after: aScore },
           isLlmApi: false,
           path: 'fallback',
+          aiFailed: true,
           contextUsed: activeBlocks.map(b => b.title)
         };
       }
@@ -2554,20 +2572,7 @@
       applyBtn.disabled = false;
       document.getElementById(IDS.POPOVER)?.classList.remove('promptpro-popover--empty');
 
-      // Update engine truth indicator badge in change summary bar
-      const badgeEl = document.getElementById('promptpro-change-summary-badge');
-      if (badgeEl) {
-        if (result.path === 'v4') {
-          badgeEl.textContent = 'V4 Engine';
-          badgeEl.title = 'Optimized via PromptPro V4 engine';
-        } else if (result.isLlmApi) {
-          badgeEl.textContent = 'Frontier AI';
-          badgeEl.title = 'Optimized via backend LLM API (legacy)';
-        } else {
-          badgeEl.textContent = 'Default Engine';
-          badgeEl.title = 'Optimized via local heuristic engine (fallback)';
-        }
-      }
+      showEngine(result);
 
       // Update header word count comparison
       updateWordCountDisplay(STATE.originalText, STATE.currentRewrite);
@@ -2580,7 +2585,9 @@
       });
       const summaryTextEl = document.getElementById('promptpro-change-summary-text');
       if (summaryTextEl) {
-        if (changes && changes.length > 0) {
+        if (result.aiFailed) {
+          summaryTextEl.textContent = AI_FAILED;
+        } else if (changes && changes.length > 0) {
           summaryTextEl.textContent = changes.join(' · ');
         } else {
           summaryTextEl.textContent = 'Refined phrasing for precision and clarity.';
@@ -3005,34 +3012,22 @@
           original: STATE.originalText,
           score: { before: bScore, after: aScore },
           isLlmApi: false,
-          path: 'fallback'
+          path: 'fallback',
+          aiFailed: true
         };
       }
 
       STATE.currentRewrite = result.rewritten;
       if (result.score) STATE.currentScore = result.score;
 
-      // Update engine truth indicator badge in change summary bar
-      const badgeEl = document.getElementById('promptpro-change-summary-badge');
-      if (badgeEl) {
-        if (result.path === 'v4') {
-          badgeEl.textContent = 'V4 Engine';
-          badgeEl.title = 'Optimized via PromptPro V4 engine';
-        } else if (result.isLlmApi) {
-          badgeEl.textContent = 'Frontier AI';
-          badgeEl.title = 'Optimized via backend LLM API (legacy)';
-        } else {
-          badgeEl.textContent = 'Default Engine';
-          badgeEl.title = 'Optimized via local heuristic engine (fallback)';
-        }
-      }
+      showEngine(result);
 
       updateWordCountDisplay(STATE.originalText, STATE.currentRewrite);
       renderPreviewContent();
       if (result.score) updateScoreViz(result.score);
 
       if (summaryTextEl) {
-        summaryTextEl.textContent = `Applied: ${action.label} · Refined output`;
+        summaryTextEl.textContent = result.aiFailed ? AI_FAILED : `Applied: ${action.label} · Refined output`;
       }
     } catch (err) {
       console.error('[PromptPro] Refinement failed:', err);

@@ -11,7 +11,7 @@ function bootPreview(replies) {
   const cut = (from, to) => { const a = main.indexOf(from); const b = main.indexOf(to, a); assert(a > 0 && b > a, from); return main.slice(a, b); };
   const els = {};
   const el = (id) => els[id] ??= {
-    id, disabled: false, attrs: {}, text: '', classList: { add() {}, remove() {} },
+    id, disabled: false, attrs: {}, text: '', classList: { add() {}, remove() {}, toggle() {} },
     setAttribute(k, v) { this.attrs[k] = v; },
     get innerText() { return this.text; }, get textContent() { return this.text; }, set textContent(v) { this.text = v; },
     get innerHTML() { return this.text; }, set innerHTML(v) { this.text = v; }
@@ -20,7 +20,7 @@ function bootPreview(replies) {
   const toasts = []; const requests = [];
   const ctx = {
     STATE, picker: null, IDS: { PREVIEW: 'preview', APPLY: 'apply', SUGGESTIONS: 'chips' }, document: { getElementById: el },
-    requestRewrite: async (text) => { requests.push(text); return replies.shift()(); },
+    requestRewrite: async (text, ...more) => { requests.push(text); return replies.shift()(...more); },
     showToast: (m) => toasts.push(m), resolveEffectiveStyle: () => ({ tone: null, strategy: 'enhance' }),
     renderPreviewContent: () => { el('preview').textContent = STATE.currentRewrite; },
     renderContextualRefinements: () => { el('chips').innerHTML = 'chip'; },
@@ -547,6 +547,25 @@ const tests = {
     assert.deepStrictEqual(modes(), ['quick']);
     b.store.selectedOptimizeMode = 'max'; await b.send('UPGRADE_PROMPT', PROMPT);
     assert.deepStrictEqual(modes(), ['quick', 'max']);
+  },
+  async 'without the AI, notes that are in the message already are not added again'() {
+    const NOTE = { title: 'Voice', content: 'Warm and short' };
+    const b = boot({ store: session(jwt()), server: () => ({ status: 502, body: {} }) });
+    const times = async (attached) => (await b.send('UPGRADE_PROMPT', { ...PROMPT, contextBlocks: [NOTE], attached })).rewritten.split(NOTE.content).length - 1;
+    assert.deepStrictEqual([await times(true), await times(false)], [0, 1]);
+  },
+  async 'the chat page tells the worker when the notes are in the message'() {
+    const told = []; const p = bootPreview(Array(2).fill((...more) => { told.push(more.at(-1)); return { rewritten: 'one' }; }));
+    await p.refresh(); p.STATE.attached = { blocks: [] }; await p.refresh();
+    assert.deepStrictEqual(told, [false, true]);
+  },
+  async 'it says when the AI did not answer, and not when the basic rewrite was chosen'() {
+    const failed = async (store, server, more = {}) => !!(await boot({ store: { ...session(jwt()), ...store }, server }).send('UPGRADE_PROMPT', { ...PROMPT, ...more })).aiFailed;
+    const down = () => ({ status: 502, body: {} });
+    assert.deepStrictEqual([
+      await failed({}, down), await failed({}, () => { throw new Error('offline'); }),
+      await failed({}, realServer()), await failed({}, down, { basic: true }), await failed({ settings: { openrouterEnabled: false } }, down)
+    ], [true, true, false, false, false]);
   },
   async 'after a rewrite without a connection, the next try asks the server again'() {
     let offline = true; const server = realServer();

@@ -312,8 +312,14 @@ html[data-theme="light"] .promptpro-btn:hover,
   display: none !important;
 }
 
-.promptpro-popover--error .promptpro-action-btn--retry {
+.promptpro-popover--error .promptpro-action-btn--retry,
+.promptpro-popover--basic .promptpro-action-btn--retry {
   display: inline-flex !important;
+}
+
+/* The AI did not answer: a basic rewrite, which gets no score */
+.promptpro-popover--basic .promptpro-score-container {
+  display: none !important;
 }
 
 /* ── Popover Header & Score Ring ────────────────────── */
@@ -845,6 +851,12 @@ html[data-theme="light"] .promptpro-btn:hover,
   font-weight: 600 !important;
   padding: 0 18px !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+}
+
+/* Beside Apply it is the second choice */
+.promptpro-popover--basic .promptpro-action-btn--retry {
+  background: rgba(255, 255, 255, 0.07) !important;
+  box-shadow: none !important;
 }
 
 .promptpro-action-btn--apply:hover {
