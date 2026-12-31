@@ -13,7 +13,6 @@
  */
 
 import type { NextRequest } from "next/server";
-import { NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { posthogServer, flushPosthog } from "@/lib/posthog-server";
 import { rateLimit } from "@/lib/ratelimit";

@@ -26,7 +26,6 @@ export const optimizeSchema = z.object({
     .max(MAX_PROMPT_LENGTH, `prompt cannot exceed ${MAX_PROMPT_LENGTH} characters`),
 });
 
-export type OptimizeInput = z.infer<typeof optimizeSchema>;
 
 // ── /api/upgrade Schema (Legacy & Extension Compatibility) ────
 export const upgradeSchema = z.object({
@@ -58,7 +57,6 @@ export const upgradeSchema = z.object({
   mode: z.enum(["quick", "advanced", "max"]).optional(),
 });
 
-export type UpgradeInput = z.infer<typeof upgradeSchema>;
 
 // ── /api/admin/grant-credits Schema ───────────────────────────
 export const adminGrantCreditsSchema = z.object({
@@ -73,7 +71,6 @@ export const adminGrantCreditsSchema = z.object({
     .max(10000, "amount cannot exceed 10,000"),
 });
 
-export type AdminGrantCreditsInput = z.infer<typeof adminGrantCreditsSchema>;
 
 // ── /api/extension/sync Schemas ────────────────────────────────
 /** Upgrades made on the dashboard have no score, and the extension sends them back as null. */
@@ -163,7 +160,6 @@ export const syncActionSchema = z.discriminatedUnion("action", [
   toggleContextSchema,
 ]);
 
-export type SyncActionInput = z.infer<typeof syncActionSchema>;
 
 // ── /api/extension/context Schemas ─────────────────────────────
 const sourceUrl = z.string().max(500, "source url cannot exceed 500 characters");

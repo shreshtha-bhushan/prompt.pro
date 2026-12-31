@@ -1,9 +1,8 @@
 "use client"
 
-import * as React from "react"
 import { useState, useEffect } from "react"
 import Link from "next/link"
-import { ShieldCheck, Cookie } from "lucide-react"
+import { Cookie } from "lucide-react"
 import { optInCapturing, optOutCapturing } from "@/lib/posthog"
 
 export function CookieConsentBanner() {

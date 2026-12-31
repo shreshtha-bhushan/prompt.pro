@@ -23,21 +23,6 @@ export const CREDIT_COSTS: Record<OptimizationMode, number> = {
   max: 10,
 };
 
-export interface ModeDefinition {
-  enabled: boolean;
-  credits: number;
-  requiredTier?: "plus" | "max";
-  label?: string;
-  emoji?: string;
-  description?: string;
-}
-
-export const MODE_EMOJIS: Record<OptimizationMode, string> = {
-  quick: "⚡",
-  advanced: "🚀",
-  max: "👑",
-};
-
 /** Full locked product configuration */
 export const PLAN_CONFIG = {
   free: {
@@ -169,15 +154,6 @@ export function canUseMode(tier: PlanTier, mode: OptimizationMode | string): boo
   const normalizedMode = mode as OptimizationMode;
   return PLAN_CONFIG[tier]?.modes[normalizedMode]?.enabled ?? false;
 }
-
-/**
- * Convenience: monthly credit allotment for the reset Edge Function.
- */
-export const MONTHLY_CREDITS: Record<PlanTier, number> = {
-  free: 50,
-  plus: 500,
-  max: 2000,
-};
 
 /**
  * How long upgrades are kept before the nightly clean-up deletes them. The clean-up
