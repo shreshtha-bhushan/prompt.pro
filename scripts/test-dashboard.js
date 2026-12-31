@@ -395,7 +395,7 @@ const parts = {
     check('Enter opens the page', !(await page.locator('.spot input').count()));
     await page.keyboard.press('Control+k'); await page.keyboard.type('brand voice'); await until(async () => (await page.locator('.spot [role=option]').first().innerText().catch(() => '')).startsWith('Brand voice'));
     await page.keyboard.press('Enter'); await page.waitForURL(/library\?project=.+&id=/); check('a note opens in its project', true);
-    await page.keyboard.press('Control+k'); await page.keyboard.press('Escape'); await wait(300); check('Escape closes it', !(await page.locator('.spot input').count()));
+    await page.keyboard.press('Control+k'); await page.locator('.spot input').waitFor(); await page.keyboard.press('Escape'); await wait(300); check('Escape closes it', !(await page.locator('.spot input').count()));
     d.cloud.failing = (r) => (/ilike/.test(r.search) ? 500 : 0);
     await page.keyboard.press('Control+k'); await page.keyboard.type('help'); await page.getByText('Saved items can’t be searched right now').waitFor(); check('without an answer the pages are still found', (await page.locator('.spot [role=option]').first().innerText()).includes('Help'), await page.locator('.spot').innerText()); d.cloud.failing = () => 0;
     await page.mouse.click(20, 400); await wait(300); check('a click beside it closes it', !(await page.locator('.spot input').count()));
