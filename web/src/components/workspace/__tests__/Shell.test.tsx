@@ -143,6 +143,6 @@ it('the dashboard uses no class that the public pages style too', async () => {
   const classes = async (file: string) => new Set((await readFile(file, 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '').match(/\.[a-z][\w-]*(?=[^{};]*\{)/gi));
   const site = await classes('src/app/globals.css');
   const ours = [...(await classes('src/ui/ui.css')), ...(await classes('src/components/workspace/workspace.css'))];
-  expect([...new Set(ours.filter((c) => site.has(c)))]).toEqual(['.card']); // the side panel's own: no part and no page here may use it
+  expect([...new Set(ours.filter((c) => site.has(c)))]).toEqual([]);
   for (const dir of ['src/ui', 'src/components/workspace']) for (const file of await readdir(dir)) if (file.endsWith('.tsx')) expect(await readFile(`${dir}/${file}`, 'utf8'), file).not.toMatch(/className=["'{`][^"'`]*\bcard\b/);
 });

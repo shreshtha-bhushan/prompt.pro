@@ -56,9 +56,9 @@ export function SupportPageShell({
           </div>
 
           <nav className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-            <Link href="/about" className="hover:text-white transition-colors duration-150">
+            <a href="https://promptpro.one" className="hover:text-white transition-colors duration-150">
               About
-            </Link>
+            </a>
             <Link href="/privacy" className="hover:text-white transition-colors duration-150">
               Privacy
             </Link>

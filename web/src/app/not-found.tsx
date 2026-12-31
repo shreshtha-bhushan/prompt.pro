@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import { SupportPageShell } from "@/components/support/SupportPageShell"
 import { SupportCard } from "@/components/support/SupportCard"
 import { SupportButton } from "@/components/support/SupportButton"
@@ -59,13 +58,13 @@ export default function NotFoundPage() {
           {/* Auxiliary Exploration Link for Guest Visitors */}
           <div className="pt-3 mt-2 border-t border-white/[0.06] w-full flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[15px] text-[#aeaeb2] text-center">
             <span>New here?</span>
-            <Link
-              href="/about"
+            <a
+              href="https://promptpro.one"
               className="text-white/70 hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors underline underline-offset-4 whitespace-nowrap"
             >
               <Compass size={13} className="shrink-0" />
               <span>What PromptPro does</span>
-            </Link>
+            </a>
           </div>
         </div>
       </SupportCard>

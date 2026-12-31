@@ -2,7 +2,6 @@ import type { Metadata } from 'next'
 import { ClerkProvider } from '@clerk/nextjs'
 import { GeistSans as geistSans } from 'geist/font/sans'
 import { GeistMono as geistMono } from 'geist/font/mono'
-import '../styles/tokens.css'
 import './globals.css'
 import { ExtensionSync } from '@/components/extension-sync'
 
