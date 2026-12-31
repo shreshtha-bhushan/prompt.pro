@@ -55,7 +55,7 @@ export function SupportPageShell({
             <span>© {new Date().getFullYear()} PromptPro</span>
           </div>
 
-          <nav className="flex items-center gap-5">
+          <nav className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
             <Link href="/about" className="hover:text-white transition-colors duration-150">
               About
             </Link>
@@ -65,13 +65,8 @@ export function SupportPageShell({
             <Link href="/terms" className="hover:text-white transition-colors duration-150">
               Terms
             </Link>
-            <a
-              href="https://discord.gg/promptpro"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-white transition-colors duration-150"
-            >
-              Discord
+            <a href="mailto:support@promptpro.one" className="hover:text-white transition-colors duration-150">
+              support@promptpro.one
             </a>
           </nav>
         </footer>

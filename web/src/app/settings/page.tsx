@@ -211,25 +211,9 @@ export default function SettingsPage() {
                 />
                 <SettingRow
                   label="Delete Account"
-                  description="Permanently remove your account and all associated data."
+                  description="Email us from the address of your account. We delete it and its data within 30 days."
                   control={
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button className="btn-destructive">Delete Account</Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                          <AlertDialogDescription className="text-[var(--text-secondary)]">
-                            This action cannot be undone. This will permanently delete your account.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel className="btn-ghost">Cancel</AlertDialogCancel>
-                          <AlertDialogAction className="btn-destructive border-none">Delete Account</AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
+                    <Button asChild className="btn-destructive"><a href="mailto:support@promptpro.one?subject=Delete%20my%20account">Email us</a></Button>
                   }
                 />
               </div>

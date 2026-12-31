@@ -46,7 +46,7 @@ const cssContent = fs.readFileSync(cssPath, 'utf8');
 const mainJsPath = path.join(__dirname, '..', 'content', 'main.js');
 const mainJsContent = fs.readFileSync(mainJsPath, 'utf8');
 
-const privacyPath = path.join(__dirname, '..', 'web', 'src', 'app', 'privacy', 'page.tsx');
+const privacyPath = path.join(__dirname, '..', 'web', 'content', 'legal', 'privacy-policy.md');
 const privacyContent = fs.readFileSync(privacyPath, 'utf8');
 
 // ── 1. Manifest Alignment ─────────────────────────────────────
@@ -161,22 +161,22 @@ check('main.js: slash menu outside-click check inspects composedPath()', () => {
 // ── 6. Privacy Policy Disclosures ─────────────────────────────
 console.log('\n--- 6. Privacy Policy Disclosures ---');
 
-check('privacy/page.tsx: names all three retention periods', () => {
+check('privacy-policy.md: names all three retention periods', () => {
   for (const period of ['180 days', '365 days', '30 days']) assert(privacyContent.includes(period), `privacy policy must disclose ${period}`);
 });
 
-check('privacy/page.tsx: contains zero placeholder strings', () => {
-  assert(!privacyContent.includes('[PLACEHOLDER:'), 'all placeholders in privacy policy must be resolved');
+check('privacy-policy.md: contains zero placeholder strings', () => {
+  assert(!privacyContent.match(/\[[A-Z][A-Z ]+\]/), 'all placeholders in privacy policy must be resolved');
 });
 
-check('privacy/page.tsx: discloses DSAR contact email privacy@promptpro.dev', () => {
-  assert(privacyContent.includes('privacy@promptpro.dev'), 'privacy policy must disclose privacy@promptpro.dev');
+check('privacy-policy.md: discloses DSAR contact email support@promptpro.one', () => {
+  assert(privacyContent.includes('support@promptpro.one'), 'privacy policy must disclose support@promptpro.one');
 });
 
-check('privacy/page.tsx: accurately describes local-first heuristics and server-side inference', () => {
-  assert(privacyContent.includes('local-first heuristic engine'), 'privacy policy must describe local-first heuristics');
+check('privacy-policy.md: describes the rules on the device and the AI companies', () => {
+  assert(privacyContent.includes('simple rules on your device'), 'privacy policy must describe the rules on the device');
   assert(privacyContent.includes('OpenRouter'), 'privacy policy must disclose server-side inference');
-  assert(privacyContent.includes('as you type'), 'privacy policy must disclose autocomplete transmission');
+  assert(privacyContent.includes('sends your draft while you type'), 'privacy policy must disclose autocomplete transmission');
 });
 
 // ── 7. DOM Simulation Verification ────────────────────────────

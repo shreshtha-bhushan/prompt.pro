@@ -1,10 +1,10 @@
 # PromptPro Privacy Policy
 
-**Last updated:** December 30, 2026
+**Last updated:** January 1, 2027
 
 This policy explains what PromptPro collects, why, who receives it, and the choices you have. It covers our website (promptpro.one), our web app (app.promptpro.one) and our Chrome extension. Together we call these the "Service".
 
-PromptPro is operated by **[LEGAL NAME]**, based in **[COUNTRY]** ("PromptPro", "we", "us"). We are responsible for the personal data described here. Contact us at **[CONTACT EMAIL]**.
+PromptPro is operated by **Shreshtha Bhushan**, an individual based in **India** ("PromptPro", "we", "us"). We are responsible for the personal data described here. Contact us at **support@promptpro.one**.
 
 ## The short version
 
@@ -50,6 +50,17 @@ The extension runs only on ChatGPT, Claude, Gemini, Grok and PromptPro's own sit
 
 **To turn off Autocomplete,** open the extension and switch off **Autocomplete** under Preferences.
 
+### What each Chrome permission is for
+
+| Permission | Why the extension needs it |
+|---|---|
+| Access to ChatGPT, Claude, Gemini and Grok | To read and write the message box, and to read a reply when you ask for it |
+| Access to PromptPro's own site, and cookies | To use the sign-in you already have there |
+| Tabs and the active tab | To see whether the open tab is a supported chat, and to open a new chat when you continue in another AI |
+| Storage | To keep your settings, projects, notes and history on your device |
+| Side panel | To show PromptPro beside the page |
+| Context menu | To add **Save to PromptPro** to the right-click menu |
+
 ## 3. How we use your information
 
 We use it to:
@@ -77,10 +88,10 @@ We don't make decisions about you by automated means that have legal or similarl
 
 We send prompts to AI models through a service called **OpenRouter**. We send the text and instructions, not your name, email address or account ID. If your prompt itself contains personal details, the provider will receive them.
 
-- **Prompt upgrades** currently use models from Anthropic and OpenAI. They handle your text under their own terms and may keep it for a limited time, for example to detect abuse.
+- **Prompt upgrades** currently use a model from Meta. If it is busy or down, we try once with a model from OpenAI. The companies that run these models handle your text under their own terms and may keep it for a limited time, for example to detect abuse.
 - **Autocomplete** currently uses free models chosen by OpenRouter. The companies behind free models **may keep your text and use it to train their models**. If you don't want this, turn Autocomplete off.
 
-The models we use can change. We'll update this policy if a change affects how your data is handled.
+The models we use can change, and we'll update this list when they do. If a change affects how your data is handled, we'll tell you as section 13 describes.
 
 ## 5. Who receives your information
 
@@ -141,14 +152,15 @@ After you ask us to delete your account, we delete or anonymize your personal da
 - give you a copy of your data;
 - correct it;
 - delete it, along with your account;
-- limit how we use it, or stop a particular use; or
-- withdraw a consent you gave earlier.
+- limit how we use it, or stop a particular use;
+- withdraw a consent you gave earlier; or
+- name someone who can use these rights for you if you die or can't act yourself.
 
-Email **[CONTACT EMAIL]** from the address on your account. We may need to confirm it's you. We'll reply within 30 days, and we won't treat you differently for asking.
+Email **support@promptpro.one** from the address on your account. We may need to confirm it's you. We'll reply within 30 days, and we won't treat you differently for asking.
 
 **To delete your account and everything linked to it, email us.** Removing the extension or disconnecting Google doesn't delete data already in your account.
 
-These rights apply to everyone who uses PromptPro. Depending on where you live, including the EU, the UK, India and California, the law may give you more. You can also complain to your local data protection authority, though we'd like the chance to put things right first.
+These rights apply to everyone who uses PromptPro. Depending on where you live, including the EU, the UK, India and California, the law may give you more. You can also complain to your local data protection authority, such as the Data Protection Board of India or the authority in your EU country, though we'd like the chance to put things right first.
 
 ## 9. Google user data
 
@@ -157,6 +169,10 @@ If you sign in with Google, we use your name, email address and profile picture 
 PromptPro's use of information received from Google APIs follows the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 
 The use of information received from Google APIs will adhere to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use), including the Limited Use requirements.
+
+### Data the Chrome extension gets
+
+We use it only to provide and improve the features you see. We don't sell it, use it for ads, or use it to decide whether someone gets credit. We share it only with the companies in section 5, or when the law or your safety requires it. Nobody at PromptPro reads your prompts or notes, unless you ask us to, we must for security, or the law requires it.
 
 ## 10. Where data is processed
 
@@ -176,4 +192,6 @@ We may update this policy. We'll change the date at the top, and if the change i
 
 ## 14. Contact
 
-Questions, requests or complaints: **[CONTACT EMAIL]**
+Questions, requests or complaints: **support@promptpro.one**
+
+**Grievance Officer (India):** Shreshtha Bhushan, support@promptpro.one. We'll reply to a complaint within 30 days.
