@@ -25,7 +25,8 @@ export function noteWorker() {
         return state();
       },
       CONTEXT_DELETE_BLOCK: ({ id }: Note) => { write(db().contextBlocks.filter((b) => b.id !== id)); return state(); },
-      CONTEXT_SET_ACTIVE: ({ id, active }: Note) => { write(db().contextBlocks.map((b) => (b.id === id ? { ...b, active } : b))); return state(); }
+      CONTEXT_SET_ACTIVE: ({ id, active }: Note) => { write(db().contextBlocks.map((b) => (b.id === id ? { ...b, active } : b))); return state(); },
+      CONTEXT_SET_RULE: ({ id, rule, on }: Note) => { write(db().contextBlocks.map((b) => (b.id === id ? { ...b, off: [...(b.off ?? []).filter((words: string) => words !== rule), ...(on ? [] : [rule])] } : b))); return state(); }
     } as Record<string, any>
   };
 }

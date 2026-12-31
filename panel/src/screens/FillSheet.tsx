@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { blanksIn, fillBlanks } from '../lib/shared';
-import { Field } from '../ui/Form';
+import { Field } from '@ui/Form';
 
 /** Asks for the blanks in a text, such as {{client}}, or {{topic:launch}} with its usual value. */
 export function FillSheet({ text, button, onFill }: { text: string; button: string; onFill: (text: string) => void }) {

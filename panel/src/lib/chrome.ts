@@ -1,6 +1,8 @@
 /** Messages to the service worker, and the shapes of what it stores. */
 
-export interface Refusal { ok: false; code: string; message?: string }
+import type { Mode, Refusal, Strategy } from '@ui/lib/types';
+
+export type { Mode, Refusal, Strategy };
 export type Answer<T = object> = ({ ok: true } & T) | Refusal;
 
 export const OFFLINE: Refusal = { ok: false, code: 'OFFLINE', message: "Couldn't reach PromptPro. Check your connection." };
@@ -14,13 +16,11 @@ export async function ask<T = Answer>(type: string, payload: object = {}): Promi
   }
 }
 
-export type Mode = 'quick' | 'advanced' | 'max';
 export type Tier = 'free' | 'plus' | 'max' | 'admin';
-export type Strategy = 'enhance' | 'concise' | 'elaborate';
 
 export interface Account { id: string; name: string; username: string; email: string; picture: string }
 export interface Project { id: string; name: string }
-export interface Block { id: string; title: string; content: string; projectId?: string | null; active?: boolean; createdAt?: string | number; pending?: boolean; kind?: 'rules' | null; source?: { site?: string; url?: string | null } | null }
+export interface Block { id: string; title: string; content: string; projectId?: string | null; active?: boolean; createdAt?: string | number; pending?: boolean; kind?: 'rules' | null; off?: string[]; source?: { site?: string; url?: string | null } | null }
 export interface Upgraded { id: string; text: string; originalText?: string; score?: number; scoreBefore?: number; site?: string; strategy?: string; timestamp: number; owner?: string | null }
 export interface Prompt { id: string; title: string; text: string; tags?: string[]; owner?: string | null }
 export interface PendingDelete { key: string; owner: string | null; kind: 'prompt' | 'upgrade' | 'note'; state: string; dueAt: number }

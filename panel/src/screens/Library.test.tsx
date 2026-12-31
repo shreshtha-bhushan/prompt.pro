@@ -28,6 +28,20 @@ async function open({ library = LIBRARY, store = signedIn(db(library)), ...optio
 }
 
 describe('Library', () => {
+  it('sorts the prompts, and has no sort for a single one', async () => {
+    const { user } = await open();
+    const titles = () => screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'));
+    expect(titles()).toEqual(['Code reviewer', 'Client newsletter']);
+    await user.click(screen.getByRole('button', { name: 'Sort' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Sort' })).getByRole('radio', { name: 'Name, A to Z' }));
+    expect(titles()).toEqual(['Client newsletter', 'Code reviewer']);
+  });
+
+  it('has nothing to sort in a list of one', async () => {
+    await open({ library: LIBRARY.slice(0, 1) });
+    expect(screen.queryByRole('button', { name: /^Sort/ })).toBeNull();
+  });
+
   it('inserts, says so, turns back, and can undo', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true }); // "Inserted" stays for a moment only, and a busy computer is slow
     const p = await open();
@@ -88,6 +102,11 @@ describe('Library', () => {
     const p = await open();
     await p.user.click(screen.getByRole('button', { name: 'More for Code reviewer' }));
     await p.user.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    expect(p.c.asked('DELETE_LATER')).toEqual([]);
+    const sheet = await screen.findByRole('dialog', { name: 'Delete this prompt?' });
+    expect(sheet).toHaveTextContent('“Code reviewer” leaves your Library.');
+    await p.user.click(within(sheet).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(p.c.asked('DELETE_LATER')).toHaveLength(1));
     expect(p.c.asked('DELETE_LATER')).toEqual([{ kind: 'prompt', items: [{ id: 'l1', title: 'Code reviewer', text: 'Review the code below.' }], forAccount: 'user_a' }]);
     expect(await screen.findByText('Prompt deleted')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();

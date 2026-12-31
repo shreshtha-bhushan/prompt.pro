@@ -18,7 +18,7 @@ export function BrandMark({
   className = "",
 }: BrandMarkProps) {
   const iconSize = size === "sm" ? 18 : size === "lg" ? 28 : 22
-  const textSize = size === "sm" ? "text-[14px]" : size === "lg" ? "text-[18px]" : "text-[15px]"
+  const textSize = size === "sm" ? "text-[14px]" : size === "lg" ? "text-[18px]" : "text-[20px]"
 
   const content = (
     <div className={`inline-flex items-center gap-2.5 group cursor-pointer select-none ${className}`}>
@@ -35,7 +35,7 @@ export function BrandMark({
       </div>
 
       {showText && (
-        <span className={`font-semibold tracking-tight text-white/90 group-hover:text-white transition-colors duration-200 ${textSize}`}>
+        <span className={`font-bold tracking-[-0.02em] text-white group-hover:text-white transition-colors duration-200 ${textSize}`}>
           PromptPro
         </span>
       )}

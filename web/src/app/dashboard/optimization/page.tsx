@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
 import { OptimizationClient } from "./optimization-client"
 import { auth } from "@clerk/nextjs/server"
-import { getSupabaseToken } from "@/lib/supabase/server"
+import { readLibrary } from "@/lib/dashboard/library"
+import { createClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
 
 export const metadata: Metadata = {
@@ -21,11 +22,7 @@ export default async function OptimizationPage() {
     redirect("/login")
   }
 
-  const token = await getSupabaseToken()
-
-  return (
-    <div className="flex flex-1 flex-col h-full min-h-0">
-      <OptimizationClient userId={userId} clerkToken={token} />
-    </div>
-  )
+  // Not awaited: the page is sent at once and the notes follow. Null: the browser asks for itself.
+  const first = createClient().then((client) => readLibrary(client, userId)).catch(() => null)
+  return <OptimizationClient first={first} />
 }

@@ -1,0 +1,22 @@
+.auth{display:flex;min-height:100dvh;background:#080808;color:#fafafa;font:400 16px/24px var(--font-geist-sans),system-ui,sans-serif}
+.auth-form{flex:1;display:flex;flex-direction:column;min-width:0;padding:28px 40px}
+.auth a:focus-visible{outline:2px solid #fafafa;outline-offset:4px;border-radius:6px}
+.auth header a{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:20px;font-weight:700;letter-spacing:-.02em}
+.auth main{flex:1;display:grid;align-content:center;width:100%;max-width:440px;margin:0 auto;padding:32px 0}
+/* the form keeps its place until Clerk's script is there */
+.auth main:empty{min-height:420px}
+.auth footer{display:flex;gap:24px;font-size:15px;color:#aeaeb2}
+.auth footer a{display:inline-flex;align-items:center;min-height:44px}
+.auth footer a:hover{color:#fafafa}
+.auth aside{position:relative;flex:0 0 min(52%,900px);margin:12px 12px 12px 0;border-radius:32px;overflow:hidden;container-type:size;background:#111;box-shadow:inset 0 0 0 1px rgb(255 255 255/.08)}
+.auth .live{position:absolute;inset:0}
+/* Never more than 1.2 times as high as wide, or the other way round: past that the heat around the star shows its edge.
+   What is too much hangs over the panel. The still has the star as large as the live one. */
+.auth .logo-shader{--w:max(100cqw,83.4cqh);--h:max(100cqh,83.4cqw);position:absolute;top:50%;left:50%;width:var(--w);height:var(--h);translate:-50% -50%;
+  background:#2b2b2b url(/star-door.webp) center/calc(1.25*min(var(--w),var(--h))) auto no-repeat}
+.auth .live canvas{animation:logo-in .6s ease both}
+.auth aside::after{content:"";position:absolute;inset:auto 0 0;height:300px;background:linear-gradient(to top,rgb(8 8 8/.9),rgb(8 8 8/0))}
+.auth aside p{position:absolute;z-index:1;inset:auto 44px 40px;margin:0;font-size:clamp(32px,3.2vw,48px);line-height:1.08;font-weight:700;letter-spacing:-.035em}
+@keyframes logo-in{from{opacity:0}}
+@media(max-width:940px),(max-aspect-ratio:11/10){.auth aside{display:none}.auth-form{padding:16px 24px 12px}}
+@media(max-width:480px){.auth main{align-content:start;padding-top:36px}}

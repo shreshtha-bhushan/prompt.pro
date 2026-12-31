@@ -11,6 +11,8 @@ export type Note = {
   created_at?: string | null;
   source_site?: string | null;
   source_url?: string | null;
+  /** "rules": the one note of a project that holds its rules, one on each line */
+  kind?: string | null;
 };
 /** projectId: "all" for every note, null for context blocks shared by all projects, or a project's id. */
 export type NoteFilter = { category: string; projectId: string | null; query: string };
@@ -26,9 +28,10 @@ const SITE_NAMES = new Map([
   ["grok", "Grok"],
 ]);
 
+const isWeb = (url: string | null | undefined) => { try { return /^https?:$/.test(new URL(url ?? "").protocol); } catch { return false; } };
 /** "example.com", as the extension says it in shared/context-rules.js */
 function hostOf(url: string | null | undefined): string {
-  try { return new URL(url ?? "").host.replace(/^www\./, ""); } catch { return "a web page"; }
+  return (isWeb(url) && new URL(url!).host.replace(/^www\./, "")) || "a web page";
 }
 
 /** "From ChatGPT, 26 Dec", on the viewer's own day like the other Library dates. Null without a known site. */
@@ -37,7 +40,7 @@ export function sourceLabel(note: Note): { text: string; href: string | null } |
   if (!site) return null;
   const saved = new Date(note.created_at || Date.now());
   const month = saved.toLocaleDateString("en-US", { month: "short" });
-  return { text: `From ${site}, ${saved.getDate()} ${month}`, href: note.source_url ?? null };
+  return { text: `From ${site}, ${saved.getDate()} ${month}`, href: isWeb(note.source_url) ? note.source_url! : null };
 }
 
 export function filterNotes<T extends Note>(notes: T[], { category, projectId, query }: NoteFilter): T[] {

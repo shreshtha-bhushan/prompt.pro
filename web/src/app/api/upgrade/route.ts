@@ -19,7 +19,7 @@ import { prepareUpgrade } from "@/lib/upgrade-request";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { resolveAuthUserId } from "@/lib/auth-resolver";
-import { mapStrategyToMode } from "@/lib/plans";
+import { modeFor } from "@/lib/dashboard/costs";
 import { runMeteredUpgrade, type ModelOutcome } from "@/lib/metered-upgrade";
 import { modelCaller, readUpgradeStatus, upgradeDeps, upgradeResponse } from "@/lib/upgrade-deps";
 import { rateLimit, buildRateLimitResponse } from "@/lib/ratelimit";
@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
   if (ready.response) return ready.response;
   const {startedAt,corsHeaders,requestId,lp,userId,parsed} = ready;
   const { text, contextBlocks } = parsed;
-  const mode = mapStrategyToMode(parsed.strategy, parsed.mode);
+  const mode = modeFor(parsed.strategy, parsed.mode);
 
   const inputTokens = estimateTokens(
     text,

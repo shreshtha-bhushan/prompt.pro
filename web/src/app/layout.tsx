@@ -6,7 +6,7 @@ import '../styles/tokens.css'
 import './globals.css'
 import { ExtensionSync } from '@/components/extension-sync'
 
-import { clerkAppearance } from '@/lib/clerk-appearance'
+import { clerkAppearance, clerkWords } from '@/lib/clerk-appearance'
 import { PostHogProvider } from '@/components/providers/posthog-provider'
 import { CookieConsentBanner } from '@/components/marketing/CookieConsentBanner'
 import { StickyMobileCTA } from '@/components/marketing/StickyMobileCTA'
@@ -64,7 +64,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <ClerkProvider appearance={clerkAppearance}>
+    <ClerkProvider appearance={clerkAppearance} localization={clerkWords}>
       <html lang="en" className={`dark ${geistSans.variable} ${geistMono.variable}`}>
         <body>
           <PostHogProvider>

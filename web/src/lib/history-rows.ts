@@ -1,8 +1,6 @@
-export const HISTORY_PAGE_SIZE = 15
-/** The most rows the history page ever lists */
-export const HISTORY_LIMIT = 1000
+import type { Page, Upgrade } from "./dashboard/rows";
 
-export interface FirstHistoryRows {
-  rows: any[]
-  total: number
-}
+/** How many the server sends along with the page. The rest loads in the browser. */
+export const FIRST_ROWS = 30;
+/** Null when they could not be read; the browser then asks for itself. */
+export type FirstRows = Promise<Page<Upgrade> | null>;

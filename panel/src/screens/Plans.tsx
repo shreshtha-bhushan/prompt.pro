@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { ask } from '../lib/chrome';
-import { count, listed } from '../lib/format';
+import { count, listed } from '@ui/lib/format';
 import { PLAN_IDS, PLANS, planAfter, type PlanId } from '../lib/plans';
-import { MODES } from '../lib/modes';
+import { MODES } from '@ui/lib/modes';
 import { useStore } from '../lib/store';
-import { Segments } from '../ui/Segments';
-import { Swap } from '../ui/Swap';
-import { Ticker } from '../ui/Ticker';
+import { Segments } from '@ui/Segments';
+import { Swap } from '@ui/Swap';
+import { Ticker } from '@ui/Ticker';
 
 const OPTIONS = PLAN_IDS.map((id) => ({ value: id, label: PLANS[id].name }));
 const orNone = (n: number | null) => n?.toLocaleString('en') ?? 'Unlimited';

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { ACCOUNT, chatPage, fakeChrome, signedIn } from '../test/chrome';
-import { finger, size } from '../test/gesture';
+import { finger, size } from '@ui/test/gesture';
 
 const NOTES = [
   { id: 'n1', title: 'React stack', content: 'Next.js and TypeScript.', projectId: 'p1', active: true },

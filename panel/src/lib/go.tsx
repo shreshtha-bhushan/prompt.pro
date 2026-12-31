@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
-import type { Tab } from '../ui/NavBar';
+import type { Tab } from '@ui/NavBar';
 import type { Mode, Strategy } from './chrome';
 import type { PlanId } from './plans';
 

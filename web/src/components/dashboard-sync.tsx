@@ -12,6 +12,18 @@ export function DashboardSync({ userId }: { userId: string }) {
   useEffect(() => {
     if (!userId) return
 
+    // Several things can change at once. The page asks at most once a second, and never misses the last change.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let again = false
+    const refresh = () => {
+      if (timer) { again = true; return }
+      router.refresh()
+      timer = setTimeout(() => {
+        timer = undefined
+        if (again) { again = false; refresh() }
+      }, 1000)
+    }
+
     let channel: any;
 
     const setupSync = async () => {
@@ -24,16 +36,12 @@ export function DashboardSync({ userId }: { userId: string }) {
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "optimization_logs", filter: `user_id=eq.${userId}` },
-          () => {
-            router.refresh()
-          }
+          refresh
         )
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "snippets", filter: `user_id=eq.${userId}` },
-          () => {
-            router.refresh()
-          }
+          refresh
         )
         .subscribe()
     }
@@ -49,15 +57,19 @@ export function DashboardSync({ userId }: { userId: string }) {
         event.data?.type === "LIBRARY_UPDATED" ||
         event.data?.type === "HISTORY_UPDATED"
       ) {
-        router.refresh()
+        refresh()
       }
     }
     
     window.addEventListener("message", handleMessage)
+    // A deletion in another tab may not be told, so whoever comes back gets the news then
+    window.addEventListener("focus", refresh)
 
     return () => {
+      clearTimeout(timer)
       if (channel) channel.unsubscribe()
       window.removeEventListener("message", handleMessage)
+      window.removeEventListener("focus", refresh)
     }
   }, [userId, router, getToken])
 

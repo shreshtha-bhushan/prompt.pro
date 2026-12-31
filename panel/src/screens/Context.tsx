@@ -1,25 +1,29 @@
+import { useState } from 'react';
 import { SITES, useChat } from '../lib/chat';
 import { ask, type Block } from '../lib/chrome';
+import { arrangeTexts } from '../lib/arrange';
 import { fits, LIMITS, type Fit } from '../lib/fits';
-import { count } from '../lib/format';
-import { useSoon } from '../lib/hooks';
-import { useDelete } from '../lib/remove';
+import { SOURCES, TEXT_SORTS, USES, type Source, type TextSort, type Use } from '@ui/lib/arrange';
+import { count } from '@ui/lib/format';
+import { useSoon } from '@ui/lib/hooks';
+import { useAskDelete, useDelete } from '../lib/remove';
 import { blocksInUse, formatAttachment, hostOf, isLimitReached, limitOf, tally, visibleBlocks } from '../lib/shared';
 import { useStore } from '../lib/store';
-import { Icon } from '../ui/icons';
-import { Menu, useMenu } from '../ui/Menu';
-import { PullToSync } from '../ui/PullToSync';
-import { usePage, useSheet } from '../ui/surfaces';
-import { Swap } from '../ui/Swap';
-import { Ticker } from '../ui/Ticker';
-import { SwipeRow } from '../ui/SwipeRow';
-import { Switch } from '../ui/Switch';
+import { Icon } from '@ui/icons';
+import { Menu, useMenu } from '@ui/Menu';
+import { PullToSync } from '@ui/PullToSync';
+import { usePage, useSheet } from '@ui/surfaces';
+import { Swap } from '@ui/Swap';
+import { Ticker } from '@ui/Ticker';
+import { SwipeRow } from '@ui/SwipeRow';
+import { Switch } from '@ui/Switch';
 import { Continue } from './Continue';
 import { FindNotes } from './FindSheet';
 import { useNotes } from './notes';
 import { NoteSheet } from './NoteSheet';
 import { Bones, Empty, LimitSheet, syncAccount, Tell } from './parts';
 import { RulesRow } from './Rules';
+import { Sorting } from './Sorting';
 import { DeleteProject, ProjectForm, ProjectSheet } from './ProjectSheet';
 
 export function Context() {
@@ -55,9 +59,26 @@ export function Context() {
         <Where own={own} />
         {rules}
         <FindNotes notes={notes} />
-        {notes.length > 0 && <div className="grp">{notes.map((note) => <Note key={note.id} note={note} />)}</div>}
+        <Notes key={project?.id ?? ''} notes={notes} />
       </>}
     </>}
+  </>;
+}
+
+/** An AI reads the notes from the oldest on, whatever is chosen here. */
+function Notes({ notes }: { notes: Block[] }) {
+  const [sort, setSort] = useState<TextSort>('old');
+  const [use, setUse] = useState<Use>('');
+  const [source, setSource] = useState<Source>('');
+  if (!notes.length) return null;
+  const shown = arrangeTexts(notes, sort, 'old').filter((n) => (!use || !!n.active === (use === 'on')) && (!source || (n.source?.site === 'web') === (source === 'web')));
+  return <>
+    {notes.length > 1 && <Sorting sort={{ value: sort, start: 'old', options: TEXT_SORTS, onPick: setSort }} filters={[
+      { name: 'On or off', value: use, every: 'On and off', options: USES, onPick: (value) => setUse(value as Use) },
+      ...(source || notes.some((n) => n.source?.site === 'web') ? [{ name: 'Source', value: source, every: 'Every source', options: SOURCES, onPick: (value: string) => setSource(value as Source) }] : [])
+    ]}><h2 className="day">Notes</h2></Sorting>}
+    {shown.length ? <div className="grp">{shown.map((note) => <Note key={note.id} note={note} />)}</div>
+      : <Empty icon="find" title="No matches" action="Clear" onAction={() => { setUse(''); setSource(''); }}>No note fits these filters.</Empty>}
   </>;
 }
 
@@ -102,12 +123,14 @@ function tooLong(read: Fit[]) {
 function Note({ note }: { note: Block }) {
   const sheet = useSheet();
   const menu = useMenu();
+  const { project } = useStore();
   const del = useDelete();
+  const sure = useAskDelete();
   const [on, setOn] = useSoon(!!note.active);
   const edit = () => sheet.open('Edit note', <NoteSheet note={note} />);
   const remove = () => del('note', [{ id: note.id, title: note.title, text: note.content }], 'Note deleted');
   return (
-    <SwipeRow id={note.id} right={{ label: 'Delete', run: remove }} onMenu={(from, at, keys, gone) => menu(from, [
+    <SwipeRow id={note.id} right={{ label: 'Delete', ask: () => sure('note', note.title, project?.name), run: remove }} onMenu={(from, at, keys, gone) => menu(from, [
       { key: 'edit', title: 'Edit', icon: 'pen', onPick: edit },
       { key: 'delete', title: 'Delete', icon: 'bin', danger: true, line: true, onPick: gone }
     ], { label: 'Actions', at, keys })}>

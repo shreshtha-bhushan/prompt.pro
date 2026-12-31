@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useChat } from '../lib/chat';
 import { ask, type Block } from '../lib/chrome';
 import { excerpt, rank, type Found } from '../lib/fits';
-import { count } from '../lib/format';
+import { count } from '@ui/lib/format';
 import { useStore } from '../lib/store';
-import { Icon } from '../ui/icons';
-import { useSheet } from '../ui/surfaces';
-import { useToast } from '../ui/Toast';
+import { Icon } from '@ui/icons';
+import { useSheet } from '@ui/surfaces';
+import { useToast } from '@ui/Toast';
 import { While } from './CheckSheet';
 
 /** With fewer notes, the list itself is quicker */

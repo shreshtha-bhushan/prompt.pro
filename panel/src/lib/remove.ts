@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { useToast } from '../ui/Toast';
+import { useConfirm } from '@ui/Confirm';
+import { useToast } from '@ui/Toast';
 import { ask, type Answer } from './chrome';
 import { useStore } from './store';
 
@@ -22,6 +23,23 @@ export function useDelete() {
     });
     return true;
   }, [forAccount, toast]);
+}
+
+const LEAVES = {
+  upgrade: () => 'leaves your history',
+  prompt: () => 'leaves your Library',
+  note: (place?: string) => `leaves ${place ?? 'General'}, and no AI gets it any more`,
+  rule: (place?: string) => `no longer counts in ${place ?? 'this project'}`
+};
+const LONGEST = 80;
+/** The question before a delete, in the dashboard's words. `place`: the project it is in */
+export function useAskDelete() {
+  const confirm = useConfirm();
+  return useCallback((kind: keyof typeof LEAVES, name: string, place?: string) => {
+    const letters = [...name.trim()];
+    const short = letters.length > LONGEST ? `${letters.slice(0, LONGEST).join('').trimEnd()}…` : letters.join('');
+    return confirm({ title: `Delete this ${kind}?`, says: `“${short || 'Untitled'}” ${LEAVES[kind](place)}. Right after, you can still undo it.` });
+  }, [confirm]);
 }
 
 /** The account refused a delete that Undo was over for: the item is back, and we say why. */

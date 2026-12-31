@@ -1,93 +1,111 @@
 import type { ComponentProps } from "react"
-import type { SignIn } from "@clerk/nextjs"
+import type { ClerkProvider } from "@clerk/nextjs"
 
-export type ClerkAppearance = NonNullable<ComponentProps<typeof SignIn>["appearance"]>
+export type ClerkAppearance = NonNullable<ComponentProps<typeof ClerkProvider>["appearance"]>
+export type ClerkWords = NonNullable<ComponentProps<typeof ClerkProvider>["localization"]>
 
+/* The colours of ui/tokens.css. Clerk mixes shades from them, so they are written out here. */
+const ink = "#fafafa", soft = "#aeaeb2", surface = "#1c1c1e", raised = "#2c2c2e", bad = "#ff6961"
+const line = "inset 0 0 0 1px rgb(255 255 255 / .08)"
+/* Clerk marks the focus with one of these */
+const ring = { outline: "0", boxShadow: "inset 0 0 0 2px #fafafa !important" }
+const focused = { "&:focus": ring, "&:focus-within": ring, "&[data-focus-within=true]": ring }
+
+const field = {
+  height: "54px", minHeight: "54px", maxHeight: "none", borderRadius: "16px", border: "0", background: surface, color: ink, fontSize: "17px", boxShadow: line,
+  "&:hover": { boxShadow: "inset 0 0 0 1px rgb(255 255 255 / .16)" }, ...focused,
+}
+const tick = { "&[type=checkbox]": { flex: "none", width: "22px", height: "22px", minHeight: "0", padding: "0", borderRadius: "7px" } }
+const wide = { height: "54px", borderRadius: "27px", fontSize: "17px" }
+const link = { color: ink, fontSize: "15px", fontWeight: 600, "&:hover": { color: ink, textDecoration: "underline" } }
+
+/** Sign in, sign up, the code, a new password: every step stands on our own page (AuthLayout), so Clerk's card has no box of its own. */
+const onPage: ClerkAppearance["signIn"] = {
+  options: { socialButtonsVariant: "blockButton" },
+  elements: {
+    rootBox: { width: "100%" },
+    cardBox: { width: "100%", maxWidth: "none", border: "0", borderRadius: "0", boxShadow: "none", background: "transparent", overflow: "visible" },
+    card: { padding: "0", gap: "28px", border: "0", borderRadius: "0", boxShadow: "none", background: "transparent", overflow: "visible" },
+    main: { gap: "24px" },
+    header: { gap: "10px", alignItems: "flex-start", textAlign: "start" },
+    headerTitle: { fontSize: "clamp(32px, 8vw, 42px)", lineHeight: "1.1", fontWeight: 700, letterSpacing: "-.035em", color: ink },
+    headerSubtitle: { fontSize: "17px", lineHeight: "26px", color: soft },
+    formFieldLabel: { fontSize: "15px", lineHeight: "20px", fontWeight: 550, color: ink },
+    // a tick box is one of these too
+    formFieldInput: { ...field, padding: "0 18px", ...tick },
+    // a field with a button in it: the ring goes round both
+    formFieldInputGroup: { ...field, "& input": { background: "transparent" }, "& input, & input:focus": { boxShadow: "none !important" } },
+    formFieldCheckboxLabel: { fontSize: "16px", color: ink },
+    phoneInputBox: field,
+    formFieldInputShowPasswordButton: { width: "44px", height: "44px", color: soft, "&:hover": { color: ink } },
+    formFieldAction: link,
+    formFieldErrorText: { fontSize: "15px", lineHeight: "20px", color: bad },
+    formFieldHintText: { fontSize: "14px", lineHeight: "20px", color: soft },
+    formFieldSuccessText: { fontSize: "14px", lineHeight: "20px", color: soft },
+    formButtonPrimary: { ...wide, fontWeight: 650, border: "0", boxShadow: "none", background: "#fff", color: "#0a0a0c", "&:hover": { background: "#e5e5ea" }, "&:active": { transform: "scale(.985)" } },
+    formButtonReset: { ...link, alignSelf: "center" },
+    formResendCodeLink: link,
+    backLink: link,
+    socialButtonsBlockButton: { ...wide, border: "0", background: raised, boxShadow: line, color: ink, "&:hover": { background: "#3a3a3c" } },
+    socialButtonsBlockButtonText: { fontSize: "17px", fontWeight: 600 },
+    socialButtonsProviderIcon: { width: "20px", height: "20px" },
+    alternativeMethodsBlockButton: { ...wide, border: "0", background: raised, boxShadow: line, color: ink, "&:hover": { background: "#3a3a3c" } },
+    alternativeMethodsBlockButtonText: { fontSize: "16px", fontWeight: 600 },
+    dividerText: { fontSize: "14px", color: soft },
+    otpCodeField: { width: "100%", alignItems: "stretch" },
+    otpCodeFieldInputContainer: { width: "100%" },
+    otpCodeFieldInputs: { width: "100%", gap: "10px", justifyContent: "flex-start" },
+    otpCodeFieldInput: { flex: "1 1 0", width: "auto", minWidth: "0", maxWidth: "66px", height: "66px", minHeight: "66px", borderRadius: "16px", border: "0", background: surface, boxShadow: line, color: ink, fontSize: "26px", fontWeight: 650, ...focused },
+    otpCodeFieldErrorText: { fontSize: "15px", color: bad },
+    identityPreview: { justifyContent: "flex-start", gap: "8px", margin: "0", padding: "0", border: "0", background: "none", boxShadow: "none" },
+    identityPreviewText: { fontSize: "16px", color: ink },
+    identityPreviewEditButton: { width: "32px", height: "32px", color: soft, "&:hover": { color: ink } },
+    alert: { borderRadius: "16px", padding: "14px 16px" },
+    alertText: { fontSize: "15px", lineHeight: "22px" },
+    footer: { margin: "0", background: "none", "&::before": { display: "none" } },
+    footerItem: { padding: "20px 0 0", border: "0", justifyContent: "flex-start" },
+    footerAction: { margin: "0", padding: "0", justifyContent: "flex-start" },
+    footerActionText: { fontSize: "16px", color: soft },
+    footerActionLink: { ...link, fontSize: "16px" },
+  },
+}
+
+/** Clerk's screens in our look. What stands at the top holds for its windows too: account settings opens in one, so nothing here may set a width. */
 export const clerkAppearance: ClerkAppearance = {
   variables: {
-    colorPrimary: "var(--auth-accent-start)",
-    colorBackground: "transparent",
-    colorForeground: "var(--text-primary)",
-    colorMutedForeground: "var(--text-secondary)",
-    colorInput: "var(--surface-inset)",
-    colorInputForeground: "var(--text-primary)",
-    colorDanger: "var(--danger)",
-    borderRadius: "var(--auth-radius-input)",
-    fontFamily: "var(--font-geist-sans), -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif",
+    colorPrimary: ink, colorPrimaryForeground: "#0a0a0c", colorBackground: surface, colorForeground: ink,
+    colorMuted: "#232326", colorMutedForeground: soft, colorInput: raised, colorInputForeground: ink, colorNeutral: "#ffffff",
+    colorDanger: bad, colorSuccess: "#30d158", colorWarning: "#ff9f0a", colorBorder: "rgb(255 255 255 / .12)",
+    colorRing: "rgb(255 255 255 / .4)", colorModalBackdrop: "rgb(0 0 0 / .64)", borderRadius: "12px", fontSize: "15px",
+    fontFamily: "var(--font-geist-sans), system-ui, sans-serif",
   },
-  elements: {
-    // Outer Container & Glass Surface
-    rootBox: "w-full max-w-[400px] mx-auto",
-    card: "auth-card p-6 sm:p-8 relative overflow-hidden transition-all duration-200",
-    cardBox: "w-full shadow-none bg-transparent",
+  signIn: onPage,
+  signUp: onPage,
+  userProfile: {
+    elements: {
+      modalContent: { borderRadius: "28px", outline: "0" },
+      badge: { background: "rgb(255 255 255 / .1)", color: ink, boxShadow: "none" },
+      cardBox: { borderRadius: "28px", boxShadow: "0 32px 80px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .1)" },
+      navbar: { background: "#141416" },
+      formFieldInput: { minHeight: "44px", fontSize: "16px", ...tick },
+      formButtonPrimary: { height: "40px", padding: "0 18px", borderRadius: "20px", boxShadow: "none", border: "0" },
+      formButtonReset: { height: "40px", padding: "0 18px", borderRadius: "20px", color: ink },
+    },
+  },
+}
 
-    // Headers & Titles
-    headerTitle: "text-[22px] sm:text-[24px] font-semibold tracking-tight text-white/90 font-sans text-center",
-    headerSubtitle: "text-[13px] sm:text-[13.5px] text-white/50 leading-relaxed font-sans mt-1 text-center",
-    formHeaderTitle: "text-[22px] sm:text-[24px] font-semibold tracking-tight text-white/90 font-sans text-center",
-    formHeaderSubtitle: "text-[13px] sm:text-[13.5px] text-white/50 leading-relaxed font-sans mt-1 text-center",
-
-    // Social / OAuth Buttons
-    socialButtonsBlockButton:
-      "h-[42px] rounded-[var(--auth-radius-button)] bg-white/[0.035] hover:bg-white/[0.07] active:scale-[0.985] border border-white/[0.08] hover:border-white/[0.15] text-white/90 text-[13.5px] font-medium transition-all duration-150 shadow-sm",
-    socialButtonsBlockButtonText: "text-[13.5px] font-medium text-white/90 font-sans",
-    socialButtonsProviderIcon: "w-4 h-4 mr-2",
-
-    // Dividers
-    dividerRow: "my-5",
-    dividerLine: "bg-white/[0.06]",
-    dividerText: "text-[11px] text-white/30 font-mono uppercase tracking-wider px-3",
-
-    // Form Inputs & Labels
-    formFieldLabel: "text-[12.5px] font-medium text-white/70 font-sans mb-1.5",
-    formFieldLabelRow: "mb-1.5 flex items-center justify-between",
-    formFieldInput:
-      "h-[42px] px-3.5 rounded-[var(--auth-radius-input)] bg-black/40 hover:bg-black/55 border border-white/[0.08] hover:border-white/[0.14] focus:border-white/40 focus:ring-2 focus:ring-white/15 text-[14px] text-white placeholder:text-white/25 transition-all duration-150 outline-none font-sans shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)]",
-    formFieldInputShowPasswordButton:
-      "text-white/40 hover:text-white/80 transition-colors focus:outline-none focus:text-white/90",
-    formFieldAction:
-      "text-[12px] text-white/60 hover:text-white transition-colors font-medium font-sans focus:outline-none",
-
-    // Primary Action Button (Apple Pure White Surface)
-    formButtonPrimary:
-      "h-[42px] rounded-[var(--auth-radius-button)] bg-white hover:bg-zinc-200 active:bg-zinc-300 text-black text-[14px] font-semibold tracking-tight transition-all duration-150 shadow-[0_1px_2px_rgba(0,0,0,0.1),0_0_16px_rgba(255,255,255,0.15)] border-none mt-2 font-sans focus:outline-none focus:ring-2 focus:ring-white/50 focus:ring-offset-1 focus:ring-offset-black active:scale-[0.985]",
-
-    // Secondary / Reset Buttons
-    formButtonReset:
-      "text-[13px] text-white/50 hover:text-white/90 transition-colors font-sans focus:outline-none",
-
-    // Links & Footers
-    footer: "bg-transparent border-none mt-4",
-    footerAction: "mt-5 pt-4 border-t border-white/[0.05] text-center",
-    footerActionText: "text-[13px] text-white/40 font-sans",
-    footerActionLink:
-      "text-[13px] text-white/80 hover:text-white font-medium hover:underline underline-offset-4 ml-1 font-sans transition-colors focus:outline-none focus:ring-1 focus:ring-white/40 rounded-sm",
-
-    // Alerts & Validation
-    formFieldErrorText: "text-[12px] text-rose-400 mt-1.5 font-sans",
-    formFieldSuccessText: "text-[12px] text-white/60 mt-1.5 font-sans",
-    alertText: "text-[13px] text-white/80 font-sans",
-    alert: "bg-rose-500/10 border border-rose-500/20 rounded-[var(--auth-radius-input)] p-3 mb-4",
-
-    // Native Verification & MFA Elements
-    otpCodeFieldInput:
-      "h-[44px] rounded-[var(--auth-radius-input)] bg-black/40 border border-white/[0.08] focus:border-white/40 focus:ring-2 focus:ring-white/15 text-[18px] text-white font-mono text-center outline-none transition-all",
-
-    // Badges & Dev Mode
-    badge: "bg-white/[0.06] text-white/60 border border-white/[0.08] text-[11px] rounded-md px-1.5 py-0.5 font-sans",
-    devModeBadge:
-      "opacity-40 hover:opacity-90 transition-opacity text-[10px] font-mono text-zinc-400",
-
-    // Identity Preview
-    identityPreview: "bg-white/[0.035] border border-white/[0.08] rounded-[var(--auth-radius-input)] p-3",
-    identityPreviewText: "text-[13px] text-white/80 font-sans",
-    identityPreviewEditButton:
-      "text-white/70 hover:text-white text-[12px] font-medium transition-colors focus:outline-none",
-    footerPages: "mt-4 text-center",
-    footerPagesLink:
-      "text-[12px] text-white/40 hover:text-white/70 transition-colors underline-offset-2 hover:underline",
-    formResendCodeLink:
-      "text-[13px] text-white/70 hover:text-white font-medium transition-colors focus:outline-none",
-    formFieldHintText: "text-[12px] text-white/40 mt-1 font-sans",
+export const clerkWords: ClerkWords = {
+  signIn: {
+    start: { title: "Welcome back", subtitle: "Sign in to PromptPro.", actionText: "New here?", actionLink: "Create an account" },
+    password: { title: "Enter your password", subtitle: "" },
+    emailCode: { title: "Check your email", subtitle: "We sent you a code. Enter it here to sign in.", resendButton: "Didn’t get a code? Send it again" },
+    forgotPasswordAlternativeMethods: { title: "Forgot your password?" },
+    forgotPassword: { title: "Check your email", subtitle: "Enter the code we sent, then choose a new password.", subtitle_email: "Enter the code we sent, then choose a new password.", resendButton: "Didn’t get a code? Send it again" },
+    resetPassword: { title: "Choose a new password", formButtonPrimary: "Save the password" },
+    resetPasswordMfa: { detailsLabel: "First we need to check that it’s you." },
+  },
+  signUp: {
+    start: { title: "Create your account", subtitle: "Free, with 50 credits every month.", actionText: "Already have an account?", actionLink: "Sign in" },
+    emailCode: { title: "Check your email", subtitle: "We sent you a code. Enter it here to go on.", resendButton: "Didn’t get a code? Send it again" },
   },
 }

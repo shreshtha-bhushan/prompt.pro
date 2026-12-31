@@ -167,9 +167,9 @@ describe('Activity in Profile', () => {
     const pane = within(screen.getByRole('tabpanel'));
     expect(pane.getByText('Was two')).toBeInTheDocument();
     expect(pane.queryByText('Was one')).toBeNull();
-    await user.click(pane.getByRole('button', { name: /^Only .*Show every day$/ }));
+    await user.click(pane.getByRole('button', { name: /^Remove the filter/ }));
     expect(pane.getByText('Was one')).toBeInTheDocument();
-    expect(pane.getByRole('searchbox')).toHaveFocus();
+    expect(pane.getByRole('button', { name: 'Sort and filter' })).toHaveFocus();
   });
 
   it('a day that is not all on this device opens in the dashboard', async () => {

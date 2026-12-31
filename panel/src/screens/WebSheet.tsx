@@ -4,9 +4,9 @@ import { ask, type Answer } from '../lib/chrome';
 import type { Clip } from '../lib/clip';
 import { suggestTitle } from '../lib/shared';
 import { useStore } from '../lib/store';
-import { Field, Form, TextField } from '../ui/Form';
-import { SwitchRow } from '../ui/Switch';
-import { useToast } from '../ui/Toast';
+import { Field, Form, TextField } from '@ui/Form';
+import { SwitchRow } from '@ui/Switch';
+import { useToast } from '@ui/Toast';
 import { ProjectField, usePlaces } from './NoteSheet';
 
 /** Selected text of a page, before it is saved. Text of a web page starts switched off: the user did not write it. */

@@ -17,17 +17,9 @@ export function saveSettings(updates: Partial<Settings>, site?: SiteId | null) {
   return last;
 }
 
-export const TONES = ['Professional', 'Casual', 'Humorous', 'Formal', 'Academic', 'Creative', 'Technical', 'Direct'];
-
 const sayTone = (tone: string | null | undefined) => (!tone || tone === 'none' ? 'professional' : tone);
 /** What an upgrade uses on this site */
 export function choicesFor(settings: Settings, site: SiteId | null): { strategy: Strategy; tone: string } {
   const own = settings.siteMemory && site ? settings.sites?.[site] : undefined;
   return { strategy: own?.defaultStrategy ?? settings.defaultStrategy, tone: sayTone(own?.defaultTone !== undefined ? own.defaultTone : settings.defaultTone) };
 }
-
-export const STRATEGIES: { value: Strategy; label: string; emoji: string; about: string }[] = [
-  { value: 'enhance', label: 'Enhance', emoji: '🚀', about: 'Clearer, with better structure.' },
-  { value: 'elaborate', label: 'Elaborate', emoji: '📝', about: 'Adds detail, steps and examples.' },
-  { value: 'concise', label: 'Concise', emoji: '⚡', about: 'Says the same in fewer words.' }
-];

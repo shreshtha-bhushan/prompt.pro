@@ -1,19 +1,17 @@
 import type { Metadata } from "next"
 import { SignUp } from "@clerk/nextjs"
 import { AuthLayout } from "@/components/auth/AuthLayout"
-import { clerkAppearance } from "@/lib/clerk-appearance"
 
 export const metadata: Metadata = {
-  title: "Create Account",
+  title: "Create your account",
   description:
-    "Create your PromptPro account to start engineering high-performance prompts with 50 free monthly credits.",
+    "Create a PromptPro account. Free, with 50 credits every month.",
 }
 
 export default function SignUpPage() {
   return (
-    <AuthLayout backHref="/login" backLabel="Sign in">
+    <AuthLayout>
       <SignUp
-        appearance={clerkAppearance}
         routing="path"
         path="/sign-up"
         signInUrl="/login"

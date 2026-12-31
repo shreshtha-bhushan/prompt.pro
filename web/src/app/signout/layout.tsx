@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Signing Out | PromptPro",
-  description: "Securing your PromptPro session.",
+  title: "Signing out | PromptPro",
+  description: "Signing you out of PromptPro.",
   robots: {
     index: false,
     follow: false,

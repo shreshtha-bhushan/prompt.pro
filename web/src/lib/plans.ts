@@ -202,12 +202,3 @@ export function olderHistoryUntil(
 export function historyKeptDays(tier: string, ultraEndedAt: string | Date | null | undefined, now: Date): number {
   return tier === "max" || olderHistoryUntil(tier, ultraEndedAt, now) ? ULTRA_HISTORY_KEPT_DAYS : HISTORY_KEPT_DAYS;
 }
-
-export function mapStrategyToMode(strategy?: string, requestedMode?: OptimizationMode): OptimizationMode {
-  if (requestedMode && ["quick", "advanced", "max"].includes(requestedMode)) {
-    return requestedMode;
-  }
-  if (strategy === "max") return "max";
-  if (strategy === "cot" || strategy === "role" || strategy === "elaborate") return "advanced";
-  return "quick";
-}
