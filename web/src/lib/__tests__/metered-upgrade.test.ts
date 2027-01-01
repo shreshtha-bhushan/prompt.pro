@@ -105,8 +105,8 @@ describe("runMeteredUpgrade", () => {
   });
 
   it("refuses a prompt over the plan's limit before taking credits", async () => {
-    const free = await upgrade({}, { inputTokens: 501 });
-    assert.deepEqual([free.status, free.body.code, free.body.maxInputTokens], [413, "PROMPT_TOO_LONG", 500]);
+    const free = await upgrade({}, { inputTokens: 701 });
+    assert.deepEqual([free.status, free.body.code, free.body.maxInputTokens], [413, "PROMPT_TOO_LONG", 700]);
     assert.equal(modelRuns, 0);
     assert.equal(await balance(), 50);
     assert.deepEqual(await statuses(), []);
@@ -115,9 +115,9 @@ describe("runMeteredUpgrade", () => {
     let limit = 0;
     const plus = await upgrade(
       { runModel: async (_deadline, slot) => ((limit = slot.maxInputTokens), success) },
-      { inputTokens: 501 }
+      { inputTokens: 701, mode: "advanced" }
     );
-    assert.deepEqual([plus.status, limit], [200, 700]);
+    assert.deepEqual([plus.status, limit], [200, 3000]);
   });
 
   it("returns the first result for a retry, without a second charge or model call", async () => {
@@ -270,14 +270,16 @@ describe("runMeteredUpgrade", () => {
     assert.equal(await balance(), 490);
   });
 
-  it("locks paid modes on Free and never charges admins", async () => {
-    assert.equal((await upgrade({}, { mode: "advanced" })).body.code, "TIER_LOCKED");
+  it("opens Advanced on Free, locks Max and never charges admins", async () => {
     const max = await upgrade({}, { mode: "max" });
     assert.match(String(max.body.message), /requires Ultra/);
     assert.equal(max.body.requiredTier, "max");
     const admin = await upgrade({ isAdmin: async () => true }, { mode: "max" });
     assert.equal(admin.status, 200);
     assert.equal(await balance(), 50);
+    const advanced = await upgrade({}, { mode: "advanced", requestId: "req-advanced" });
+    assert.equal(advanced.status, 200);
+    assert.equal(await balance(), 45);
   });
 
   it("limits upgrades running at once for one user", async () => {

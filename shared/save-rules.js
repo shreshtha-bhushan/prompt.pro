@@ -12,7 +12,7 @@
   };
 
   /** Until the plan is known, as in the panel */
-  const FREE_LIMITS = { contextBlocks: 5, savedPrompts: 25 };
+  const FREE_LIMITS = { contextBlocks: 15, savedPrompts: 25 };
 
   /** The first line that has text. */
   function suggestTitle(text) {

@@ -9,8 +9,8 @@ import {
 
 // ── Array Length Constants ─────────────────────────────────────
 export const MAX_SYNC_HISTORY_ITEMS = 500;
-export const MAX_SYNC_LIBRARY_ITEMS = 500;
-export const MAX_SYNC_CONTEXT_ITEMS = 500;
+export const MAX_SYNC_LIBRARY_ITEMS = 1000;
+export const MAX_SYNC_CONTEXT_ITEMS = 1000;
 export const MAX_PROMPT_LENGTH = 10000;
 export const MAX_SNIPPET_CONTENT_LENGTH = 20000;
 export const MAX_SITE_LENGTH = 64;

@@ -22,7 +22,7 @@ it('the numbers of the table are those of PLAN_CONFIG, and history is what is re
   expect(row('Credits a month')).toEqual(all.map((p) => n(p.monthlyCredits)));
   expect(row('Saved prompts')).toEqual(all.map((p) => n(p.savedPrompts)));
   expect(row('Context notes')).toEqual(all.map((p) => n(p.contextBlocks)));
-  expect(row('AI modes')).toEqual(['Quick', 'Quick, Advanced', 'Quick, Advanced, Max']);
+  expect(row('AI modes')).toEqual(['Quick, Advanced', 'Quick, Advanced', 'Quick, Advanced, Max']);
   expect(row('History')).toEqual(['180 days', '180 days', '365 days']);
   for (const p of all) expect(main().getByRole('columnheader', { name: new RegExp(`^${p.name}.*\\$${p.price}`) })).toBeInTheDocument();
 });

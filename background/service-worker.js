@@ -1761,7 +1761,7 @@ const NO_PLAN = {
   creditsBalance: 50,
   monthlyCredits: 50,
   creditsResetAt: null,
-  allowedModes: ['quick'],
+  allowedModes: ['quick', 'advanced'],
   isAdmin: false
 };
 

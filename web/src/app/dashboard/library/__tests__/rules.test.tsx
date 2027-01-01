@@ -278,12 +278,12 @@ it('when it could not be saved, it says why and keeps the words', async () => {
 });
 
 it('a full plan is explained before anything is typed; a list that is there can still grow', async () => {
-  const five = [1, 2, 3, 4, 5].map((n) => note(n, 'B'));
-  await open(lib(...five), undefined, { plan: 'free' });
+  const all = Array.from({ length: 15 }, (_, i) => note(i + 1, 'B'));
+  await open(lib(...all), undefined, { plan: 'free' });
   expect(pane().queryByRole('textbox')).toBeNull();
-  expect(pane().getByText('Free keeps 5 notes')).toBeInTheDocument();
+  expect(pane().getByText('Free keeps 15 notes')).toBeInTheDocument();
   leave();
-  await open(lib(...five.slice(1), rules('One')), undefined, { plan: 'free' });
+  await open(lib(...all.slice(1), rules('One')), undefined, { plan: 'free' });
   expect(field()).toBeInTheDocument();
 });
 

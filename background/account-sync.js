@@ -13,7 +13,7 @@
 const DELETE_AFTER_MS = 7 * 1000; // Undo is offered for 6 seconds
 const DELETE_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 /** The account answers with its newest 500 prompts and context notes together (see the sync route). */
-const CLOUD_LIBRARY_LIMIT = 500;
+const CLOUD_LIBRARY_LIMIT = 1000;
 
 /** A merge, a delete and a sign-out each read the account and then change it, so they take turns. */
 const inAccountQueue = createQueue();

@@ -8,7 +8,7 @@
  *   - max: 10 credits
  *
  * Tiers:
- *   - Free: 50 credits / mo — Quick mode only (Advanced & Max locked)
+ *   - Free: 50 credits / mo — Quick & Advanced modes (Max locked)
  *   - Plus: 500 credits / mo — Quick & Advanced modes (Max locked)
  *   - Ultra: 2,000 credits / mo — Quick, Advanced & Max modes. Its internal code is still "max".
  */
@@ -31,23 +31,23 @@ export const PLAN_CONFIG = {
     price: 0,
     period: "forever",
     monthlyCredits: 50,
-    historyDays: 30,
+    historyDays: 180,
     savedPrompts: 25,
-    contextBlocks: 5,
-    collections: 3,
+    contextBlocks: 15,
+    collections: "unlimited" as const,
     description: "Essential AI prompt optimization with 50 monthly credits.",
     modes: {
       quick: { enabled: true, credits: CREDIT_COSTS.quick, label: "Quick", emoji: "⚡", description: "Fast AI prompt optimization" },
-      advanced: { enabled: false, credits: CREDIT_COSTS.advanced, requiredTier: "plus" as const, label: "Advanced", emoji: "🚀", description: "Deep contextual reasoning" },
+      advanced: { enabled: true, credits: CREDIT_COSTS.advanced, label: "Advanced", emoji: "🚀", description: "Deep contextual reasoning" },
       max: { enabled: false, credits: CREDIT_COSTS.max, requiredTier: "max" as const, label: "Max", emoji: "👑", description: "Frontier model optimization" },
     },
     features: [
       "50 optimization credits / month",
-      "Quick AI optimization (1 cr)",
+      "Quick (1 cr) & Advanced (5 cr) modes",
       "25 saved prompts in library",
-      "5 active context blocks",
-      "3 collections",
-      "30-day history timeline",
+      "15 notes",
+      "Unlimited projects",
+      "180-day history timeline",
     ],
   },
   plus: {
@@ -57,9 +57,9 @@ export const PLAN_CONFIG = {
     period: "per month",
     badge: "POPULAR",
     monthlyCredits: 500,
-    historyDays: 90,
+    historyDays: 180,
     savedPrompts: 250,
-    contextBlocks: 50,
+    contextBlocks: 100,
     collections: "unlimited" as const,
     description: "High-speed LLM upgrades & intelligence tools for power users.",
     modes: {
@@ -71,8 +71,8 @@ export const PLAN_CONFIG = {
       "500 optimization credits / month",
       "Quick (1 cr) & Advanced (5 cr) modes",
       "250 saved prompts & unlimited collections",
-      "50 rich context blocks",
-      "90-day history timeline",
+      "100 notes",
+      "180-day history timeline",
       "Prompt versioning & scoring",
       "Basic analytics",
     ],
@@ -119,7 +119,7 @@ export const PLAN_LIMITS = {
     contextBlocks: PLAN_CONFIG.free.contextBlocks,
     collections: PLAN_CONFIG.free.collections,
     historyDays: PLAN_CONFIG.free.historyDays,
-    allowedModes: ["quick"] as OptimizationMode[],
+    allowedModes: ["quick", "advanced"] as OptimizationMode[],
   },
   plus: {
     monthlyCredits: PLAN_CONFIG.plus.monthlyCredits,

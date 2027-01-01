@@ -27,7 +27,7 @@ describe("models configuration", () => {
   });
 
   it("gives each plan its own limits, and an admin on Free the top plan's Max slot", () => {
-    assert.equal(getModelSlot("free", "quick", {}).maxInputTokens, 500);
+    assert.equal(getModelSlot("free", "quick", {}).maxInputTokens, 700);
     assert.equal(getModelSlot("plus", "advanced", {}).maxInputTokens, 3000);
     assert.equal(getModelSlot("max", "advanced", {}).maxInputTokens, 4000);
     assert.deepEqual(getModelSlot("free", "max", {}), MODEL_SLOTS.max.max);

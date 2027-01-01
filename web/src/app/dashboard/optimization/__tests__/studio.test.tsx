@@ -71,16 +71,16 @@ it('three strategies for every plan, and the mode alone sets the price', async (
   expect(posts[0].body).toMatchObject({ strategy: 'elaborate', mode: 'max' });
 });
 
-it('on Free, Elaborate works, and Advanced says that it needs Plus', async () => {
+it('on Free, Elaborate works with Advanced, and Max says that it needs Ultra', async () => {
   await open({ plan: 'free', credits: 50 });
   await write('hello');
   await strategy(/Elaborate/);
-  await key('ArrowRight');
-  expect(slider()).toHaveAttribute('aria-valuenow', '0');
-  expect(main().getByText(/Advanced needs Plus\./)).toBeInTheDocument();
+  await key('ArrowRight'); await key('ArrowRight');
+  expect(slider()).toHaveAttribute('aria-valuenow', '1');
+  expect(main().getByText(/Max needs Ultra\./)).toBeInTheDocument();
   expect(main().getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/dashboard/billing');
   fireEvent.click(upgrade()); await later();
-  expect(posts[0].body).toMatchObject({ strategy: 'elaborate', mode: 'quick' });
+  expect(posts[0].body).toMatchObject({ strategy: 'elaborate', mode: 'advanced' });
 });
 
 it('on Plus, Max says that it needs Ultra', async () => {
@@ -91,12 +91,12 @@ it('on Plus, Max says that it needs Ultra', async () => {
 });
 
 it('a mode that the plan has no longer is not sent', async () => {
-  await open(); await key('ArrowRight'); leave();
+  await open({ plan: 'max' }); await key('ArrowRight'); await key('ArrowRight'); leave();
   await open({ plan: 'free', credits: 50 });
   await write('hello');
-  expect(upgrade()).toHaveAccessibleName('Upgrade 1 credit');
+  expect(upgrade()).toHaveAccessibleName('Upgrade 5 credits');
   fireEvent.click(upgrade()); await later();
-  expect(posts[0].body).toMatchObject({ mode: 'quick' });
+  expect(posts[0].body).toMatchObject({ mode: 'advanced' });
 });
 
 it('too few credits are named before the press', async () => {
