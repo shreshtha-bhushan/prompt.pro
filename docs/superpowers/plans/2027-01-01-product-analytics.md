@@ -21,12 +21,13 @@
 
 ## Tasks
 
-- [ ] 1. `web/src/proxy.ts`, `web/next.config.ts`: leave `/ingest/` out of the sign-in guard, no redirect for a slash at the end. Test: `proxy.test.tsx`.
-- [ ] 2. `web/src/lib/consent.ts` (`readConsent`, `writeConsent`) and the banner. Test: `consent.test.tsx`.
-- [ ] 3. `web/src/lib/tracking-privacy.ts` (`bareAddress`, `withoutAddresses`), `posthog.ts`, `posthog-provider.tsx`. Test: `posthog.test.tsx`.
-- [ ] 4. `web/src/lib/signup-source.ts` (`signupSource`), the sign-up page, `profile-store.ts` (`onCreated`), `entitlement.ts`. Tests: `signup-source.test.ts`, `profile-store.test.ts`.
-- [ ] 5. `web/src/lib/upgrade-event.ts` (`upgradeEvent`), `/api/upgrade`, `/api/webhooks/whop` (plan on the person). Test: `upgrade-event.test.ts`.
-- [ ] 6. Dashboard events in the library, Studio, project form and checkout. Tests beside them.
-- [ ] 7. Landing page: `lib/visit.ts`, `lib/analytics.ts`, `components/landing/cookies.tsx`, rewrites. Test: `lib/visit.test.ts`.
-- [ ] 8. Privacy Policy, Cookie Policy, `.env.example`, `docs/development.md`.
-- [ ] 9. All tests, and both sites in Chrome with PostHog's answers replaced.
+- [x] 1. `web/src/proxy.ts`, `web/next.config.ts`: leave `/ingest/` out of the sign-in guard, no redirect for a slash at the end. Test: `proxy.test.tsx`.
+- [x] 2. `web/src/lib/consent.ts` (`readConsent`, `writeConsent`) and the banner. Test: `consent.test.tsx`.
+- [x] 3. `web/src/lib/tracking-privacy.ts` (`bareAddress`, `withoutAddresses`), `posthog.ts`, `posthog-provider.tsx`. Test: `posthog.test.tsx`.
+- [x] 4. `web/src/lib/signup-source.ts` (`signupSource`), the sign-up page, `profile-store.ts` (`onCreated`), `entitlement.ts`. Tests: `signup-source.test.ts`, `profile-store.test.ts`.
+- [x] 5. `web/src/lib/upgrade-event.ts` (`upgradeEvent`), `/api/upgrade`, `/api/webhooks/whop` (plan on the person). Test: `upgrade-event.test.ts`.
+- [x] 6. Dashboard events in the library, Studio, project form and checkout. Tests beside them.
+- [x] 7. Landing page: `lib/visit.ts`, `lib/analytics.ts`, `components/landing/cookies.tsx`, rewrites. Test: `lib/visit.test.ts`.
+- [x] 8. Privacy Policy, Cookie Policy, `.env.example`, `docs/development.md`.
+- [x] 9. The dashboard in PostHog: `scripts/posthog-setup.ts` (43 reports in 7 parts). Test: `scripts/test-posthog-reports.js`.
+- [x] 10. All tests, and both sites in Chrome with PostHog's answers replaced.
