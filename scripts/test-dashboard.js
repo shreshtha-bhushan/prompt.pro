@@ -285,8 +285,10 @@ const parts = {
     await d.cloud.addUser('user_1', { first: 'Asha', last: 'Rao' }); await sample(d.cloud); await d.cloud.addUser('user_2', { first: 'Ben', last: 'Lee', plan: 'free', credits: 50 }); await d.cloud.addUser('user_3', { first: 'Cy', last: 'Moe', plan: 'max', credits: 1900 });
     const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/account-${name}.png` }); const main = (page) => page.getByRole('main');
     const links = async (page) => (await main(page).locator('a[href^="/upgrade"]').evaluateAll((all) => all.map((a) => a.getAttribute('href')))).join();
-    for (const [user, plan, want] of [['user_2', 'Free', '/upgrade?tier=plus,/upgrade?tier=max'], ['user_1', 'Plus', '/upgrade?tier=max'], ['user_3', 'Ultra', '/upgrade?tier=plus']]) {
+    await d.cloud.db.query("update profiles set billing_period = case clerk_id when 'user_3' then 'annual' else 'monthly' end where plan_tier <> 'free'");
+    for (const [user, plan, want, pays] of [['user_2', 'Free', '/upgrade?tier=plus,/upgrade?tier=max', 'No payment'], ['user_1', 'Plus', '/upgrade?tier=max', '$10 a month'], ['user_3', 'Ultra', '/upgrade?tier=plus', '$250 a year']]) {
       const page = await d.open(user); await page.goto('/dashboard/billing?status=canceled'); await main(page).getByText('Your plan', { exact: true }).waitFor();
+      const card = await main(page).locator('.nowP .t span').innerText(); check(`${plan}: what it costs`, card === pays, card);
       check(`${plan}: the ways to pay`, (await links(page)) === want, await links(page)); check(`${plan}: the notice of a payment`, await main(page).getByText(/^Checkout was canceled/).isVisible()); await shot(page, `plans-${plan}`);
       if (user === 'user_2') { await main(page).getByRole('link', { name: 'Get Plus' }).click(); await page.waitForURL(/\/upgrade\?tier=plus/); check('Get Plus opens the payment page', true); }
       await page.end();

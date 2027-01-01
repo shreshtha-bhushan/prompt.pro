@@ -7,7 +7,7 @@ import { BillingClient } from '../billing-client';
 
 const snapshot = (tier: PlanTier, more: Partial<EntitlementSnapshot> = {}): EntitlementSnapshot => ({
   tier, isAdmin: false, found: true, creditsBalance: 342, creditsResetAt: new Date(Date.now() + 12 * 864e5).toISOString(), planStatus: tier === 'free' ? 'none' : 'active',
-  ultraEndedAt: null, whopCustomerId: null, allowedModes: ['quick'], limits: PLAN_LIMITS[tier], checkedAt: '', ...more,
+  ultraEndedAt: null, billingPeriod: tier === 'free' ? null : 'monthly', whopCustomerId: null, allowedModes: ['quick'], limits: PLAN_LIMITS[tier], checkedAt: '', ...more,
 });
 async function open(plan: EntitlementSnapshot | null, status?: string) {
   await act(async () => { render(<Shell userId="u1" sidebar={Promise.resolve(null)}><BillingClient plan={Promise.resolve(plan)} status={status} /></Shell>); });
@@ -44,6 +44,14 @@ it('the yearly prices, what credits do, and what every plan has', async () => {
   expect(main().getByRole('columnheader', { name: /^Free/ })).not.toHaveTextContent('year');
   expect(main().getByText(/^1 credit is one Quick upgrade/)).toHaveTextContent('Advanced uses 5, Max uses 10. Unused credits do not carry over to the next month.');
   expect(main().getByText(/^Every plan includes/)).toHaveTextContent('Every plan includes projects, reply checking, saving from any website, finding notes and continuing in another AI, with no limit.');
+});
+
+it.each([
+  ['plus', 'monthly', '$10 a month'], ['plus', 'annual', '$100 a year'], ['max', 'monthly', '$25 a month'], ['max', 'annual', '$250 a year'],
+  ['plus', null, '$10 a month'], ['free', 'annual', 'No payment'], // a plan that ended keeps the period it had
+] as [PlanTier, EntitlementSnapshot['billingPeriod'], string][])('the card of %s, paid %s, says %s', async (tier, billingPeriod, text) => {
+  await open(snapshot(tier, { billingPeriod }));
+  expect(main().getAllByRole('heading', { level: 2 })[0].nextElementSibling).toHaveTextContent(new RegExp(`^${text.replace('$', '\\$')}$`));
 });
 
 it('payment method and invoices open Whop, for those who pay there', async () => {
