@@ -40,7 +40,7 @@ const tests = {
   'the page hears what is really set, with what the panel shows where nothing is stored': async () => {
     const p = open({ defaultStrategy: 'concise', noFluff: false, authToken: 'secret' });
     p.say({ type: 'PROMPTPRO_GET_SETTINGS', id: 'g' }); await p.later();
-    assert.deepStrictEqual(JSON.parse(JSON.stringify(p.answers())), [{ type: 'PROMPTPRO_SETTINGS', id: 'g', settings: { enabled: true, defaultStrategy: 'concise', defaultTone: null, lowTokenEnabled: false, noFluff: false, siteMemory: true, autocompleteEnabled: true } }]);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(p.answers())), [{ type: 'PROMPTPRO_SETTINGS', id: 'g', settings: { enabled: true, defaultStrategy: 'concise', defaultTone: null, lowTokenEnabled: false, noFluff: false, siteMemory: true, autocompleteEnabled: false } }]);
     const empty = open(undefined);
     empty.say({ type: 'PROMPTPRO_GET_SETTINGS', id: 'g' }); await empty.later();
     assert.strictEqual(empty.answers()[0].settings.defaultStrategy, 'enhance');

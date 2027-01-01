@@ -29,7 +29,7 @@ PromptPro is a lightweight Chrome Extension that upgrades your prompts in real-t
 *   **Apple-Inspired Aesthetics**: Experience state-of-the-art glassmorphic UI, fluid momentum animations, and a calm monotone side panel that stays open beside your chat.
 *   **Intelligent Strategies**: Leverage contextually smart strategies like **Enhance** 🚀, **Elaborate** 📝, and **Concise** ⚡ to structure prompts mathematically, optimizing for the best AI inference results.
 *   **Tone Crafting**: From Professional to Academic, use the liquid-glass tone selector to refine the exact "flavor" of the AI's response.
-*   **What leaves your device**: AI upgrades send your prompt to PromptPro's servers and on to model providers through OpenRouter. Autocomplete (on by default, can be turned off) sends draft text as you type. Settings are stored in `chrome.storage.local`; if you sign in, history, library and context notes are also synced to your account. See the [privacy policy](https://app.promptpro.one/privacy).
+*   **What leaves your device**: AI upgrades send your prompt to PromptPro's servers and on to model providers through OpenRouter. Autocomplete is off until you turn it on. It sends draft text as you type. Settings are stored in `chrome.storage.local`; if you sign in, history, library and context notes are also synced to your account. See the [privacy policy](https://app.promptpro.one/privacy).
 
 ---
 

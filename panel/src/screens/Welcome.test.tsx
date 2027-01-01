@@ -71,7 +71,7 @@ describe('Welcome', () => {
     await press('Next');
     expect(title()).toBe('What leaves your device');
     expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
-    await press('Write my first prompt');
+    await press('Agree and continue');
     expect(c.data.firstUse).toEqual({ welcomed: true, upgraded: false });
     await gone();
     expect(screen.getByRole('tab', { selected: true })).toHaveFocus();
@@ -82,20 +82,32 @@ describe('Welcome', () => {
     await press('Use without an account');
     await press('Skip');
     expect(title()).toBe('What leaves your device');
-    await press('Write my first prompt');
+    await press('Agree and continue');
     expect(c.data.firstUse.welcomed).toBe(true);
   });
 
-  it('autocomplete can be turned off there', async () => {
+  it('autocomplete is off until the user turns it on there', async () => {
     const { press, c, user } = await open({ store: NEW });
     await press('Use without an account');
     await press('Skip');
     const auto = screen.getByRole('switch', { name: /Autocomplete/ });
-    expect(auto).toBeChecked();
+    expect(auto).not.toBeChecked();
     await user.click(auto);
     await c.settle();
-    expect(auto).not.toBeChecked();
-    expect(c.asked('UPDATE_SETTINGS')).toEqual([{ autocompleteEnabled: false }]);
+    expect(auto).toBeChecked();
+    expect(c.asked('UPDATE_SETTINGS')).toEqual([{ autocompleteEnabled: true }]);
+  });
+
+  it('usage analytics can be turned off there, before anything is sent', async () => {
+    const { press, c, user } = await open({ store: NEW });
+    await press('Use without an account');
+    await press('Skip');
+    const usage = screen.getByRole('switch', { name: /Usage analytics/ });
+    expect(usage).toBeChecked();
+    await user.click(usage);
+    await c.settle();
+    expect(usage).not.toBeChecked();
+    expect(c.data.pp_analytics_opt_out).toBe(true);
   });
 
   it('a panel closed in the middle goes on with the steps, not with the sign-in', async () => {

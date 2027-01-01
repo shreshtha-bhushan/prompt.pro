@@ -7,7 +7,7 @@ This document summarizes the threat model for a Chrome extension that injects UI
 | Threat | Description | Mitigation |
 |--------|-------------|------------|
 | **T1 — UI injection abuse** | Malicious or buggy DOM injection could block Send, steal clicks, or spoof native controls. | Inject a **sibling** before the send control (`insertBefore`), `type="button"`, `stopPropagation` on our UI only, `data-promptpro` markers, no overlay on native buttons. |
-| **T2 — Keylogging / input capture** | Reading every keystroke or full page text and exfiltrating it. | No keystroke logging. Prompt text is read when the user invokes upgrade/apply and, while autocomplete is enabled (the default), as the user types in a supported composer. |
+| **T2 — Keylogging / input capture** | Reading every keystroke or full page text and exfiltrating it. | No keystroke logging. Prompt text is read when the user invokes upgrade/apply and, while the user has turned autocomplete on (it is off by default), as they type in a supported composer. |
 | **T3 — Unauthorized exfiltration** | Sending prompts or browsing data to third-party servers. | Prompt content is sent only to the PromptPro API, which forwards it to model providers through OpenRouter. Local heuristics are the fallback. |
 | **T4 — Storage disclosure** | Stolen device or malicious extension reading storage. | Settings and data are kept in extension storage; signed-in users' history, library and context notes are also synced to Supabase. Users can clear history and library in the side panel. |
 | **T5 — Message spoofing** | Another page sending `chrome.runtime.sendMessage` to the extension. | Message handlers validate **`sender.id === chrome.runtime.id`** so only this extension’s contexts (side panel, content, service worker) are accepted. |
@@ -28,6 +28,7 @@ Residual risk: **any** content script can be affected by page scripts in the sam
 - **Data locations**: `chrome.storage.local` for settings, history, library, and context blocks; optional `chrome.storage.session` for ephemeral session state.
 - **Data flow**: Content script → `chrome.runtime.sendMessage` → service worker → local scoring, then the PromptPro API (`/api/upgrade`, `/api/autocomplete`) for AI features. Signed-in data syncs through `/api/extension/sync`.
 - **Transparency**: Description and UI copy must state that AI features send prompt text to servers, including while typing when autocomplete is on.
+- **Consent**: Until the user presses **Agree and continue** under "What leaves your device", the service worker sends no prompt, draft, note, history or analytics (`hasAgreed()`). `scripts/test-consent.js` checks it.
 - **User control**: History can be cleared; library entries and context blocks can be deleted in the side panel or the dashboard.
 
 ## Chrome Web Store policy alignment (high level)

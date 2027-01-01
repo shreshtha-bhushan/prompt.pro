@@ -3392,11 +3392,11 @@
       /**
        * Main autocomplete trigger.
        * Called on every input event. Debounced to avoid per-keystroke requests.
-       * If settings.autocompleteEnabled is false, does nothing and clears ghost text.
+       * Unless settings.autocompleteEnabled is on, does nothing and clears ghost text.
        */
       function triggerAutocomplete(text) {
         // Check setting FIRST — if disabled, always clear and stop
-        if (!STATE.settings || STATE.settings.autocompleteEnabled === false) {
+        if (!STATE.settings?.autocompleteEnabled) {
           clearGhostText();
           return;
         }

@@ -81,7 +81,7 @@ const Say = ({ title, text, children }: { title: string; text: string; children:
 </>;
 
 function Steps({ step, onStep }: { step: number; onStep: (step: number) => void }) {
-  const { settings, firstUse } = useStore();
+  const { settings, firstUse, analytics } = useStore();
   const finish = () => { void chrome.storage.local.set({ firstUse: { ...firstUse, welcomed: true } }); };
   return <>
     <div className="top">
@@ -97,11 +97,12 @@ function Steps({ step, onStep }: { step: number; onStep: (step: number) => void 
           <div className="row"><span className="tx wrap"><b>AI upgrades</b><small>Your prompt goes to our servers and an AI model.</small></span></div>
           <div className="row"><span className="tx wrap"><b>History, prompts and notes</b><small>Sync to your account while you are signed in.</small></span></div>
           <SwitchRow label="Autocomplete" note="Sends text as you type. Free AI models may keep it and train on it." checked={settings.autocompleteEnabled} onChange={(on) => { void saveSettings({ autocompleteEnabled: on }); }} />
+          <SwitchRow label="Usage analytics" note="Shares what you use, never your text, to improve PromptPro." checked={analytics} onChange={(on) => { void chrome.storage.local.set({ pp_analytics_opt_out: !on }); }} />
         </div>
       )}
     </div>
     <h1 tabIndex={-1}>{step === 0 ? 'Upgrade a rough prompt' : 'What leaves your device'}</h1>
-    <p className="say">{step === 0 ? 'Write in the chat and press Upgrade. You see the new version before it replaces yours.' : 'You can change all of this in Profile.'}</p>
-    <button type="button" className="cta" onClick={step === 0 ? () => onStep(1) : finish}>{step === 0 ? 'Next' : 'Write my first prompt'}</button>
+    <p className="say">{step === 0 ? 'Write in the chat and press Upgrade. You see the new version before it replaces yours.' : 'Continue to agree to this. You can change it in Profile.'}</p>
+    <button type="button" className="cta" onClick={step === 0 ? () => onStep(1) : finish}>{step === 0 ? 'Next' : 'Agree and continue'}</button>
   </>;
 }

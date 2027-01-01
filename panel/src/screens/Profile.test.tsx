@@ -30,7 +30,7 @@ describe('Profile', () => {
   });
 
   it.each([
-    ['Autocomplete', 'autocompleteEnabled', false], ['No filler', 'noFluff', false], ['Low token mode', 'lowTokenEnabled', true],
+    ['Autocomplete', 'autocompleteEnabled', true], ['No filler', 'noFluff', false], ['Low token mode', 'lowTokenEnabled', true],
     ['Remember each site', 'siteMemory', false], ['Score badge', 'showScoreBadge', false]
   ])('%s changes the setting that the chat reads', async (name, key, value) => {
     const { c, user, page } = await open();

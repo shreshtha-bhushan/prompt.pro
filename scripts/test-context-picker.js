@@ -37,6 +37,7 @@ async function open(browser, site, { blocks = BLOCKS, projects = [ACME, BETA], c
       return call.url.endsWith('/api/entitlement') ? { status: 200, body: { tier: 'max' } } : server.server(call);
     },
     store: {
+      settings: { autocompleteEnabled: true }, // off until the user turns it on
       projects, currentProjectId: current, promptDb: { history: [], library, historyLimit: 50, contextBlocks: blocks },
       contextMeta: { ownerId: signedIn ? 'user_1' : null, checkedAt: Date.now(), failed: false },
       ...(signedIn ? { authSession: session('user_1'), lastUserId: 'user_1' } : {}),

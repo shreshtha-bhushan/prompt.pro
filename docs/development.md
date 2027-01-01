@@ -77,7 +77,7 @@ PostHog counts what people do. The landing page, the web app, the server and the
 | `$pageview`, `$autocapture`, recordings | Landing page and web app, after Accept | Pages and clicks. In the web app without any text |
 | `section_viewed`, `get_clicked`, `plan_clicked` | Landing page, after Accept | How far people read, and which button or plan |
 | `signed_up` | Server | A new account, with `from` (the button) and `utm_*` (the campaign) |
-| `extension_installed`, `extension_authenticated` | Extension | The install, and each sign-in. Not each new token |
+| `extension_installed`, `extension_authenticated` | Extension | The install, and each sign-in. Not each new token. Both wait until the welcome is done |
 | `optimization_run`, `optimization_failed` | Extension, or the server for Studio | `source` is `extension`, `panel` or `dashboard`. With `site`, `mode`, scores, or `error_type` |
 | `upgrade_used` | Extension | The result was put into the message |
 | `context_attached`, `project_selected`, `project_created`, `selection_saved`, `notes_found`, `rules_checked`, `continued` | Extension | The features of the chat pages and the panel |
@@ -88,13 +88,14 @@ PostHog counts what people do. The landing page, the web app, the server and the
 
 - Never send the text of a prompt, a note, a reply, a title, a name or an email address. `web/src/lib/tracking-privacy.ts` takes the query off every address and hides text in recordings.
 - The cookie `promptpro_cookie_consent` holds the answer for promptpro.one and app.promptpro.one. Without `accepted`, PostHog is not even downloaded.
+- The extension sends nothing, prompts included, before the user presses **Agree and continue** in the welcome. Autocomplete is off until they turn it on.
 - Nothing is sent by `npm run dev` or by a preview of a branch. People with the role `admin` are left out of the reports once they have pressed Accept while signed in.
 - `scripts/posthog-setup.ts` is the PromptPro dashboard. Without `--write` it only tries every query. A new event needs a line here and, if it answers a question, a report there: `node scripts/test-posthog-reports.js` checks both.
 
 ## Release
 
 - **Website:** Vercel builds `main`. A merge to `main` is a release.
-- **Extension:** raise `version` in `manifest.json`, run `node scripts/pack-extension.js`, and upload the packed folder as a zip. Try it first by hand with `docs/superpowers/plans/2026-12-30-hand-test.md`.
+- **Extension:** raise `version` in `manifest.json`, run `node scripts/pack-extension.js`, and upload the packed folder as a zip. The store's texts, answers and pictures are in `docs/chrome-web-store.md`. Try it first by hand with `docs/superpowers/plans/2026-12-30-hand-test.md`.
 - A new permission or a new kind of data also changes `web/content/legal/privacy-policy.md` and `SECURITY.md`.
 
 ## Branches and worktrees
