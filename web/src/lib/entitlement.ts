@@ -9,11 +9,14 @@
  */
 
 import { auth, clerkClient } from "@clerk/nextjs/server";
+import { after } from "next/server";
 import { getCurrentUser } from "./current-user";
 import { getAdminClient } from "./supabase/admin";
 import { PLAN_LIMITS, type PlanTier, type OptimizationMode } from "./plans";
 import { getRole } from "./roles";
 import { findOrCreateProfile } from "./profile-store";
+import { flushPosthog, posthogServer } from "./posthog-server";
+import { signupSource, type SignupSource } from "./signup-source";
 
 /** The shape returned to both Server Components and the /api/entitlement route */
 export type EntitlementSnapshot = {
@@ -86,18 +89,39 @@ async function readProfile(userId: string) {
  * could not be read or created; never treat that as a new Free user.
  */
 export async function ensureProfile(userId: string): Promise<any> {
+  let source: SignupSource = {};
   try {
-    return await findOrCreateProfile(getAdminClient(), userId, async () => {
-      const client = await clerkClient();
-      const user = await client.users.getUser(userId);
-      return {
-        email: user.primaryEmailAddress?.emailAddress ?? null,
-        fullName: user.fullName || `${user.firstName || ""} ${user.lastName || ""}`.trim(),
-      };
-    });
+    return await findOrCreateProfile(
+      getAdminClient(),
+      userId,
+      async () => {
+        const client = await clerkClient();
+        const user = await client.users.getUser(userId);
+        source = signupSource(user.unsafeMetadata?.source);
+        return {
+          email: user.primaryEmailAddress?.emailAddress ?? null,
+          fullName: user.fullName || `${user.firstName || ""} ${user.lastName || ""}`.trim(),
+        };
+      },
+      () => reportSignup(userId, source)
+    );
   } catch (err) {
     console.error("[ensureProfile] Error:", err);
     return null;
+  }
+}
+
+/** Counting must never stand in the way of a new account. */
+function reportSignup(userId: string, source: SignupSource) {
+  posthogServer.capture({
+    distinctId: userId,
+    event: "signed_up",
+    properties: { ...source, $set: { plan_tier: "free" }, $set_once: { signup_from: source.from, signup_source: source.utm_source } },
+  });
+  try {
+    after(flushPosthog);
+  } catch {
+    void flushPosthog();
   }
 }
 

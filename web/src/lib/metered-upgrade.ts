@@ -94,6 +94,8 @@ export interface UpgradeReply {
   body: Record<string, unknown>;
   retryAfterSeconds?: number;
   cost: number;
+  /** The stored result of a request that was sent before */
+  replayed?: true;
 }
 
 /**
@@ -288,6 +290,7 @@ export async function runMeteredUpgrade(
       return {
         status: 200,
         cost: 0,
+        replayed: true,
         body: { success: true, ...reservation.result, creditsBalance: balance, requestId },
       };
     case "in_progress":

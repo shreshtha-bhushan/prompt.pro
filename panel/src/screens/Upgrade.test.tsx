@@ -304,6 +304,7 @@ describe('Upgrade: the result', () => {
     expect(p.c.toldPage('PANEL_WRITE')).toEqual([{ type: 'PANEL_WRITE', text: 'Write a better post.', expected: 'write a post', url: CHAT_URL }]);
     expect(await screen.findByText('Message replaced', {}, { timeout: 2500 })).toBeInTheDocument();
     expect(p.c.asked('CLOSE_UPGRADE')).toHaveLength(1);
+    expect(p.c.asked('TRACK_EVENT')).toEqual([{ eventName: 'upgrade_used', properties: { site: 'claude', source: 'panel', strategy: 'enhance' } }]);
     await p.user.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(p.box).toBe('write a post'));
     expect(p.c.toldPage('PANEL_WRITE')[1]).toMatchObject({ expected: 'Write a better post.', text: 'write a post' });

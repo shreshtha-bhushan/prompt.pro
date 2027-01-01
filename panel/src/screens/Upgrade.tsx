@@ -243,7 +243,7 @@ const REPLACED_MS = 620;
 
 /** A result that was just made. It can be edited and changed until it goes into the chat. */
 function Fresh({ job, upgrade, change, begin, drop }: { upgrade: RunningUpgrade; change?: RunningUpgrade } & PageProps) {
-  const { plan } = useStore();
+  const { plan, analytics } = useStore();
   const online = useOnline();
   const page = usePage();
   const go = useGo();
@@ -304,6 +304,7 @@ function Fresh({ job, upgrade, change, begin, drop }: { upgrade: RunningUpgrade;
       place, text: filled, expected: messageOf(upgrade), label: 'Replace anyway', why: 'You wrote in the chat after this upgrade started. Replacing removes that.'
     }, async (written) => {
       done = away.current = true;
+      if (analytics) void ask('TRACK_EVENT', { eventName: 'upgrade_used', properties: { site: place.site, source: 'panel', strategy: upgrade.strategy } });
       await flyStar(from);
       setState('ok');
       sound.play('done');

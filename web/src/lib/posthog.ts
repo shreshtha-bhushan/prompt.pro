@@ -10,6 +10,7 @@
  * Privacy rules:
  *   - NEVER include prompt text or generated output in event properties
  *   - Include only metadata: mode, platform, credit_cost, score deltas, tier
+ *   - Recordings and click tracking hide all text; addresses lose their query (tracking-privacy.ts)
  *
  * Loading:
  *   PostHog is downloaded only after the visitor accepts it, and only once the page is
@@ -17,13 +18,14 @@
  */
 
 import type { PostHog } from "posthog-js"
+import { readConsent } from "./consent"
+import { bareAddress, maskAttribute, withBareAddresses } from "./tracking-privacy"
 
 type Action = (posthog: PostHog) => void
 
-const CONSENT_KEY = "promptpro_cookie_consent"
 const KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY
-/** False without a key, and after a failed download: the app works without analytics */
-let available = Boolean(KEY) && KEY !== "phc_placeholder"
+/** False without a key, while developing, and after a failed download: the app works without analytics */
+let available = Boolean(KEY) && KEY !== "phc_placeholder" && process.env.NODE_ENV !== "development"
 
 let client: PostHog | null = null
 let loading = false
@@ -31,7 +33,7 @@ let waiting: Action[] = []
 /** Who the visitor is. Kept from before consent, because it is only told to us once. */
 let identity: Action | null = null
 
-const hasConsent = () => localStorage.getItem(CONSENT_KEY) === "accepted"
+const hasConsent = () => readConsent() === "accepted"
 
 /** Runs the action now, or once PostHog has loaded. Without consent it is dropped. */
 function withPostHog(action: Action): void {
@@ -55,17 +57,24 @@ function load(): void {
         api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST || "/ingest",
         // Only create person profiles for identified (signed-in) users
         person_profiles: "identified_only",
-        // Strict Opt-In by Default (GDPR/ePrivacy compliant: zero telemetry until user accepts)
-        opt_out_capturing_by_default: !hasConsent(),
         // We fire pageviews manually via PageviewTracker (App Router requires it)
         capture_pageview: false,
         capture_pageleave: true,
+        // The screen shows prompts, notes and project names, so none of its text leaves the browser
+        mask_all_text: true,
+        mask_all_element_attributes: true,
         session_recording: {
-          // Prompts may contain sensitive text — mask everything by default
           maskAllInputs: true,
-          maskTextSelector: "[data-ph-mask]",
+          maskTextSelector: "*",
+          maskAttributeFn: maskAttribute,
+          maskCapturedNetworkRequestFn: (request) => ({ ...request, name: request.name && bareAddress(request.name) }),
         },
+        before_send: (event) =>
+          event && event.event !== "$snapshot"
+            ? { ...event, properties: withBareAddresses(event.properties), ...(event.$set && { $set: withBareAddresses(event.$set) }), ...(event.$set_once && { $set_once: withBareAddresses(event.$set_once) }) }
+            : event,
       })
+      resume(posthog)
       client = posthog
       const actions = waiting
       waiting = []
@@ -77,6 +86,11 @@ function load(): void {
   }
   if ("requestIdleCallback" in window) window.requestIdleCallback(start, { timeout: 3000 })
   else setTimeout(start, 500)
+}
+
+/** PostHog remembers an earlier Decline by itself. This is only called with consent. */
+const resume: Action = (posthog) => {
+  if (posthog.has_opted_out_capturing()) posthog.opt_in_capturing({ captureEventName: false })
 }
 
 /** Record a page view. App Router page changes do not reload, so this is called for each one. */
@@ -111,9 +125,15 @@ export function identifyUser(
   setIdentity((posthog) => posthog.identify(userId, traits))
 }
 
-/** Reset analytics identity — call on sign-out. */
+/**
+ * Forget the account after signing out. A visitor who never signed in stays the same person:
+ * otherwise nobody who comes from the landing page could be followed to the sign-up.
+ */
 export function resetUser(): void {
-  setIdentity((posthog) => posthog.reset())
+  identity = null
+  withPostHog((posthog) => {
+    if (posthog.get_distinct_id().startsWith("user_")) posthog.reset()
+  })
 }
 
 function setIdentity(action: Action): void {
@@ -127,10 +147,9 @@ export function optOutCapturing(): void {
   if (client) client.opt_out_capturing()
 }
 
-/** Opt the current user back in to event capture. */
+/** Consent given just now. Nothing was kept from before it, except who this is and the page that is open. */
 export function optInCapturing(): void {
-  // Consent given just now: nothing was kept from before it, except who this is
-  if (!client && !loading && identity) withPostHog(identity)
-  withPostHog((posthog) => posthog.opt_in_capturing())
+  withPostHog(resume)
+  if (identity) withPostHog(identity)
+  trackPageview(window.location.href, window.location.pathname)
 }
-

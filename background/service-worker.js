@@ -1616,7 +1616,7 @@ const ContextStore = {
         }
         s.projects.push({ id: projectId, name: clean, createdAt: new Date().toISOString() });
         s.currentProjectId = projectId;
-        swTrack('project_created', {});
+        swTrack('project_created', { source: 'extension' });
       });
     });
   },
@@ -1974,6 +1974,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               mode: selectedMode,
               error_type: rewrittenResult.error,
               status: rewrittenResult.status,
+              site: siteId || null,
               source: 'extension'
             });
             sendResponse(rewrittenResult);
@@ -2013,11 +2014,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           console.log(`[PromptPro] Optimization completed via path=${resultPath} mode=${selectedMode}`);
           // An answer made here because the server didn't reply must not stand in the way of the next try
           if (isLlmApi || basic) cacheUpgradeSet(cKey, payload);
-          swTrack('optimization_run', { mode: selectedMode, source: 'extension', is_local: !isLlmApi, path: resultPath, strategy, tone });
+          swTrack('optimization_run', {
+            mode: selectedMode, source: 'extension', site: siteId || null, is_local: !isLlmApi, path: resultPath, strategy, tone,
+            ai_failed: payload.aiFailed, notes: safeContextBlocks.length, score_before: beforeScore.total, score_after: afterScore.total
+          });
           sendResponse(payload);
         })
         .catch(err => {
-          swTrack('optimization_failed', { mode: selectedMode, error_type: 'UPGRADE_FAILED', error_message: err.message });
+          swTrack('optimization_failed', { mode: selectedMode, error_type: 'UPGRADE_FAILED', site: siteId || null, source: 'extension' });
           sendResponse({ error: 'UPGRADE_FAILED', message: err.message });
         });
     });
@@ -2063,6 +2067,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     OPEN_BILLING: '/dashboard/billing', OPEN_PRIVACY: '/privacy', OPEN_UPGRADE: `/upgrade${tier}`
   }[message.type];
   if (page) {
+    if (message.type === 'OPEN_UPGRADE') swTrack('plans_opened', { source: 'extension', tier: tier ? message.payload.tier : null });
     chrome.storage.local.get(['authSession'], ({ authSession }) => {
       chrome.tabs.create({ url: `${safeApiBase(authSession?.apiBase)}${page}` });
       sendResponse({ success: true });
@@ -2220,10 +2225,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           endSignIn();
         });
 
-        // Track extension authentication — user linked dashboard session to extension
-        if (user.id) {
-          swIdentifyUser(user.id, { email: user.email });
-          swTrack('extension_authenticated', { clerk_user_id: user.id });
+        // Only when somebody signs in. The website sends a new token every minute, which is not a new sign-in.
+        if (user.id && (oldSession?.user?.id !== user.id || result.authExpired)) {
+          swIdentifyUser(user.id).then(() => swTrack('extension_authenticated', {}));
         }
 
         sendResponse({ success: true });

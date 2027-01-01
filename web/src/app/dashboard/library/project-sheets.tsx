@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useRefreshNumbers } from "@/components/workspace/data"
 import { useDb } from "@/components/workspace/db"
 import { deleteProject, saveProject } from "@/lib/dashboard/library"
+import { trackEvent } from "@/lib/posthog"
 import { countProjectBlocks, type Project } from "@/lib/library-notes"
 import { Field, Form } from "@/ui/Form"
 import { count } from "@/ui/lib/format"
@@ -24,6 +25,7 @@ export function ProjectForm({ project, onSaved }: { project?: Project; onSaved: 
       const problem = await saveProject(db, userId, { id, name }, !project).catch(() => "Couldn’t save. Check your connection and try again.")
       if (problem) return { ok: false, code: "NOT_SAVED", message: problem }
       saved.current = { id, name }
+      if (!project) trackEvent("project_created", { source: "dashboard" })
       refresh()
       return null
     }}>

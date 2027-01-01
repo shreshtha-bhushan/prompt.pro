@@ -45,6 +45,14 @@ const tests = {
     const res = await w.send('START_SIGN_IN', { windowId: 1 }, { url: 'https://chatgpt.com/', tab: { id: 5 } });
     assert.deepStrictEqual([res?.ok, w.opened, w.store.signIn], [false, [], undefined]);
   },
+  async 'a sign-in is counted once, not again for every new token, and without the email address'() {
+    const w = work(); const at = (id, n) => ({ token: jwt({ sub: id, exp: Math.floor(Date.now() / 1000) + 1e7 + n }) });
+    const seen = () => w.events.filter((e) => e.event === 'extension_authenticated').map((e) => e.distinct_id);
+    for (const n of [1, 2, 3]) await w.website('user_1', at('user_1', n));
+    assert.deepStrictEqual(seen(), ['user_1']);
+    await w.website('user_2', at('user_2', 1)); assert.deepStrictEqual(seen(), ['user_1', 'user_2']);
+    assert.ok(!JSON.stringify(w.events).includes('@'));
+  },
   async 'success: the account is there, nothing waits any more, and the tab stays open'() {
     const w = work(); await w.start(); await w.website('user_1');
     assert.deepStrictEqual([w.store.authSession.user.id, w.store.signIn, w.closed], ['user_1', undefined, []]);
