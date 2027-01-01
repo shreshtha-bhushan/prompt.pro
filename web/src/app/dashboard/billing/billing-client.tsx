@@ -47,14 +47,14 @@ function Yours({ plan }: { plan: Promise<EntitlementSnapshot | null> }) {
     <Compare current={null} isAdmin={false} />
   </>
 
-  const { tier, isAdmin, creditsBalance: left, creditsResetAt, planStatus, ultraEndedAt, whopCustomerId } = mine
-  const { price, monthlyCredits: all } = PLAN_CONFIG[tier]
+  const { tier, isAdmin, creditsBalance: left, creditsResetAt, planStatus, ultraEndedAt, billingPeriod, whopCustomerId } = mine
+  const { price, priceYear, monthlyCredits: all } = PLAN_CONFIG[tier]
   const share = isAdmin ? 1 : Math.min(1, Math.max(0, left / all))
   const when = now === null ? "" : resets(creditsResetAt, now)
   const until = now === null ? null : olderHistoryUntil(tier, ultraEndedAt, new Date(now))
   return <>
     <div className="grp nowP">
-      <div className="t"><h2>{isAdmin ? "Admin" : planLabel(tier)}</h2><span>{isAdmin ? "Every plan is included" : price ? `$${price} a month` : "No payment"}</span></div>
+      <div className="t"><h2>{isAdmin ? "Admin" : planLabel(tier)}</h2><span>{isAdmin ? "Every plan is included" : price ? (billingPeriod === "annual" ? `$${priceYear} a year` : `$${price} a month`) : "No payment"}</span></div>
       <p><b>{isAdmin ? "Unlimited credits" : `${left.toLocaleString("en")} of ${all.toLocaleString("en")} credits left`}</b>{!isAdmin && when && <span> Resets {when}</span>}</p>
       <div className={`meter${share <= 0.2 ? " low" : ""}`}><i style={{ transform: `scaleX(${share})` }} /></div>
       {planStatus === "past_due" && <p className="why warn">Your last payment didn’t go through. Check your payment method in Whop.</p>}

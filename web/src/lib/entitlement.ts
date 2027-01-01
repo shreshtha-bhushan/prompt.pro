@@ -14,6 +14,7 @@ import { getCurrentUser } from "./current-user";
 import { getAdminClient } from "./supabase/admin";
 import { PLAN_LIMITS, type PlanTier, type OptimizationMode } from "./plans";
 import { getRole } from "./roles";
+import type { BillingPeriod } from "./whop-plans";
 import { findOrCreateProfile, syncAdmin } from "./profile-store";
 import { flushPosthog, posthogServer } from "./posthog-server";
 import { signupSource, type SignupSource } from "./signup-source";
@@ -29,6 +30,8 @@ export type EntitlementSnapshot = {
   planStatus: string;
   /** When the account last left Ultra. Null while on it, or if it never was. */
   ultraEndedAt: string | null;
+  /** What the last payment was for. It stays after the plan ends, and is null if it was never known. */
+  billingPeriod: BillingPeriod | null;
   whopCustomerId?: string | null;
   allowedModes: OptimizationMode[];
   limits: (typeof PLAN_LIMITS)[PlanTier];
@@ -67,6 +70,7 @@ export async function getEntitlement(): Promise<EntitlementSnapshot | null> {
     creditsResetAt: data?.credits_reset_at ?? null,
     planStatus: data?.plan_status ?? "none",
     ultraEndedAt: data?.ultra_ended_at ?? null,
+    billingPeriod: data?.billing_period ?? null,
     whopCustomerId: data?.whop_customer_id ?? null,
     allowedModes: (isAdmin ? ["quick", "advanced", "max"] : limits.allowedModes) as OptimizationMode[],
     limits,
