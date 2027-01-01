@@ -15,7 +15,7 @@ const PAGES: [name: string, about: string, href: string][] = [
   ["Plans and Billing", "Your plan, your credits and your invoices", "/dashboard/billing"],
   ["Settings", "How PromptPro works in your chats, and your account", "/dashboard/settings"],
 ]
-const LEGAL: [name: string, href: string][] = [["Privacy", "/privacy"], ["Terms", "/terms"]]
+const LEGAL: [name: string, href: string][] = [["Privacy", "/privacy"], ["Terms", "/terms"], ["Refunds", "/refunds"], ["Acceptable use", "/acceptable-use"], ["Data retention", "/data-retention"], ["Security", "/security"], ["Cookies", "/cookies"]]
 const SUPPORT = "support@promptpro.one"
 
 export function HelpClient() {

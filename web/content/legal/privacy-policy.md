@@ -124,19 +124,11 @@ We may also share information if the law requires it, to protect people's safety
 
 Session recordings hide what you type into form fields. However, recordings and automatic click tracking in the web app may capture other text on the screen, such as a prompt in your history. Both stay off unless you accept analytics cookies.
 
-To change your cookie choice in the web app, clear PromptPro's site data in your browser and the banner will appear again.
+To change your cookie choice in the web app, press **Cookie settings** at the bottom of this page. The [Cookie Policy](/cookies) lists what is stored.
 
 ## 7. How long we keep data
 
-| Data | How long |
-|---|---|
-| Prompt history | Up to 180 days, or 365 days on the Ultra plan, then deleted automatically. When an Ultra plan ends, the older history stays for another 30 days. You can delete it sooner. |
-| Library, projects and context notes | Until you delete them or ask us to delete your account |
-| Account, plan and credit records | While your account is open |
-| Billing records | As long as tax, accounting and dispute rules require |
-| Data stored by the extension | Until you clear it or remove the extension |
-
-After you ask us to delete your account, we delete or anonymize your personal data within 30 days, except records the law requires us to keep. Backup copies may take a little longer to expire.
+We delete prompt history after up to 180 days, or 365 days on the Ultra plan. Saved items and your account stay until you delete them or ask us to. After you ask us to delete your account, we delete or anonymize your personal data within 30 days, except records the law requires us to keep. The [Data Retention and Deletion Policy](/data-retention) lists every period.
 
 ## 8. Your choices and rights
 

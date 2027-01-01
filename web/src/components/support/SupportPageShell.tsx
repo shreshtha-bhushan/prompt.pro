@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { openCookieSettings } from "@/components/marketing/CookieConsentBanner"
 import { BrandMark } from "./BrandMark"
 
 interface SupportPageShellProps {
@@ -51,7 +52,7 @@ export function SupportPageShell({
       {/* ── Discreet System Footer ── */}
       {showFooter && (
         <footer className="relative z-20 w-full max-w-[1240px] mx-auto px-6 py-6 sm:py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-[15px] text-[#aeaeb2]">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <span>© {new Date().getFullYear()} PromptPro</span>
           </div>
 
@@ -65,6 +66,24 @@ export function SupportPageShell({
             <Link href="/terms" className="hover:text-white transition-colors duration-150">
               Terms
             </Link>
+            <Link href="/refunds" className="hover:text-white transition-colors duration-150">
+              Refunds
+            </Link>
+            <Link href="/acceptable-use" className="hover:text-white transition-colors duration-150">
+              Acceptable use
+            </Link>
+            <Link href="/data-retention" className="hover:text-white transition-colors duration-150">
+              Data retention
+            </Link>
+            <Link href="/security" className="hover:text-white transition-colors duration-150">
+              Security
+            </Link>
+            <Link href="/cookies" className="hover:text-white transition-colors duration-150">
+              Cookies
+            </Link>
+            <button type="button" onClick={openCookieSettings} className="hover:text-white transition-colors duration-150">
+              Cookie settings
+            </button>
             <a href="mailto:support@promptpro.one" className="hover:text-white transition-colors duration-150">
               support@promptpro.one
             </a>

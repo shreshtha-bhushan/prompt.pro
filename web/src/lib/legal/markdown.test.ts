@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 import test from "node:test"
 import { readInline, readLegal } from "./markdown.ts"
 
 const load = (name: string) => readFileSync(path.join(process.cwd(), "content/legal", name), "utf8")
-const FILES = ["privacy-policy.md", "terms-of-service.md"]
+const FILES = ["privacy-policy.md", "terms-of-service.md", "refund-and-cancellation-policy.md", "acceptable-use-policy.md", "data-retention-and-deletion-policy.md", "security-and-trust-policy.md", "cookie-policy.md"]
 
 test("reads bold text, links and addresses", () => {
   assert.deepEqual(readInline("Email **a@b.one** or see [the terms](/terms)."), [
@@ -19,7 +19,7 @@ test("stops at Markdown it does not know", () => {
   assert.throws(() => readLegal("# T\n\nNo date"))
 })
 
-test("both documents are complete", () => {
+test("every document is complete", () => {
   for (const name of FILES) {
     const source = load(name), { blocks } = readLegal(source)
     assert.doesNotMatch(source, /\[[A-Z][A-Z ]+\]/, `${name} still has a placeholder`)
@@ -38,5 +38,11 @@ test("the terms name the plans that are sold", async () => {
   for (const { name, price, monthlyCredits } of [PLAN_CONFIG.free, PLAN_CONFIG.plus, PLAN_CONFIG.max]) {
     const line = `| ${name} | $${price}${price ? " per month" : ""} | ${monthlyCredits.toLocaleString("en")} |`
     assert.ok(terms.includes(line), line)
+  }
+})
+
+test("links between the documents lead to a page", () => {
+  for (const name of FILES) for (const [, href] of load(name).matchAll(/\]\((\/[^)]*)\)/g)) {
+    assert.ok(existsSync(path.join(process.cwd(), "src/app", href, "page.tsx")), `${name} links to ${href}`)
   }
 })
