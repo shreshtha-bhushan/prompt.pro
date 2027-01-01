@@ -6,6 +6,9 @@
  * never touch a saved prompt, which lives in the same table.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { readAll } from "./dashboard/read-all.ts";
+import { isPlanLimit } from "./library-notes.ts";
+import { PAGE_ROWS, readPage } from "./pages.ts";
 import type { ContextAction } from "./validations/api.ts";
 
 export type Project = { id: string; name: string; createdAt: string };
@@ -13,7 +16,7 @@ export type Source = { site: "chatgpt" | "claude" | "gemini" | "grok" | "web"; u
 export type Block = { id: string; title: string; content: string; projectId: string | null; createdAt: string; source: Source | null; kind: "rules" | null };
 /** `complete` is false when there were more rows than returned: a missing row was then not deleted. */
 export type ContextData = { projects: Project[]; blocks: Block[]; complete: boolean };
-export type ContextCode = "NAME_TAKEN" | "PROJECT_GONE" | "ID_TAKEN" | "RULES_EXIST";
+export type ContextCode = "NAME_TAKEN" | "PROJECT_GONE" | "ID_TAKEN" | "RULES_EXIST" | "PLAN_LIMIT";
 export type ContextResult = { ok: true } | { ok: false; code: ContextCode };
 
 type Client = Pick<SupabaseClient, "from">;
@@ -21,19 +24,44 @@ type DbError = { code?: string; message: string };
 
 const MAX_ROWS = 1000;
 
-/** Throws when a read fails: an empty list would make the extension delete everything it holds. */
+const PROJECT = "id, name, created_at";
+const BLOCK = "id, title, content, project_id, created_at, source_site, source_url, kind";
+type ProjectRow = { id: string; name: string; created_at: string };
+type BlockRow = { id: string; title: string; content: string; project_id: string | null; created_at: string; source_site: Source["site"] | null; source_url: string | null; kind: "rules" | null };
+const toProject = (p: ProjectRow): Project => ({ id: p.id, name: p.name, createdAt: p.created_at });
+const toBlock = (b: BlockRow): Block => ({
+  id: b.id,
+  title: b.title,
+  content: b.content,
+  projectId: b.project_id,
+  createdAt: b.created_at,
+  source: b.source_site ? { site: b.source_site, url: b.source_url } : null,
+  kind: b.kind ?? null,
+});
+
+/** One part of an account of any size. The projects come with the first. Throws when a read fails. */
+export async function readContextPage(client: Client, userId: string, after: string): Promise<{ projects?: Project[]; blocks: Block[]; next: string | null }> {
+  const [projects, blocks] = await Promise.all([
+    after ? undefined : readAll<ProjectRow>((from, to) => client.from("projects").select(PROJECT).eq("user_id", userId).order("created_at").order("id").range(from, to), Infinity),
+    readPage<BlockRow>((id) => client.from("snippets").select(BLOCK).eq("user_id", userId).eq("type", "context").gt("id", id).order("id").limit(PAGE_ROWS), after),
+  ]);
+  if (projects === null) throw new Error("projects could not be read");
+  return { ...(projects && { projects: projects.rows.map(toProject) }), blocks: blocks.rows.map(toBlock), next: blocks.next };
+}
+
+/** For extensions from before the parts: the newest 1,000. Throws when a read fails: an empty list would make the extension delete everything it holds. */
 export async function readContext(client: Client, userId: string): Promise<ContextData> {
   const [projects, blocks] = await Promise.all([
     client
       .from("projects")
-      .select("id, name, created_at", { count: "exact" })
+      .select(PROJECT, { count: "exact" })
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(MAX_ROWS),
     client
       .from("snippets")
-      .select("id, title, content, project_id, created_at, source_site, source_url, kind", { count: "exact" })
+      .select(BLOCK, { count: "exact" })
       .eq("user_id", userId)
       .eq("type", "context")
       .order("created_at", { ascending: false })
@@ -45,24 +73,15 @@ export async function readContext(client: Client, userId: string): Promise<Conte
 
   // Newest first in the query, so that a capped answer drops the oldest rows
   return {
-    projects: projects.data.map((p) => ({ id: p.id, name: p.name, createdAt: p.created_at })).reverse(),
-    blocks: blocks.data
-      .map((b) => ({
-        id: b.id,
-        title: b.title,
-        content: b.content,
-        projectId: b.project_id,
-        createdAt: b.created_at,
-        source: b.source_site ? { site: b.source_site, url: b.source_url } : null,
-        kind: b.kind ?? null,
-      }))
-      .reverse(),
+    projects: projects.data.map(toProject).reverse(),
+    blocks: blocks.data.map(toBlock).reverse(),
     complete: projects.count === projects.data.length && blocks.count === blocks.data.length,
   };
 }
 
 /** Undefined means the error is not one the user can act on. */
 function toCode(error: DbError): ContextCode | undefined {
+  if (isPlanLimit(error)) return "PLAN_LIMIT";
   if (error.code === "23503") return "PROJECT_GONE";
   if (error.code === "23505" && error.message.includes("snippets_one_rules_note_idx")) return "RULES_EXIST";
   if (error.code === "23505") return error.message.includes("projects_user_name_idx") ? "NAME_TAKEN" : "ID_TAKEN";

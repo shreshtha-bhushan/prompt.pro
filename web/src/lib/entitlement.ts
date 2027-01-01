@@ -13,7 +13,7 @@ import { getCurrentUser } from "./current-user";
 import { getAdminClient } from "./supabase/admin";
 import { PLAN_LIMITS, type PlanTier, type OptimizationMode } from "./plans";
 import { getRole } from "./roles";
-import { findOrCreateProfile } from "./profile-store";
+import { findOrCreateProfile, syncAdmin } from "./profile-store";
 
 /** The shape returned to both Server Components and the /api/entitlement route */
 export type EntitlementSnapshot = {
@@ -51,6 +51,7 @@ export async function getEntitlement(): Promise<EntitlementSnapshot | null> {
 
   // ensureProfile returns the row. Read again only if it could not.
   const data = profile ?? (await readProfile(userId));
+  if (user) await syncAdmin(getAdminClient(), data, isAdmin); // without an answer from Clerk nobody loses it
 
   const tier = (data?.plan_tier ?? "free") as PlanTier;
   const limits = PLAN_LIMITS[tier] || PLAN_LIMITS.free;

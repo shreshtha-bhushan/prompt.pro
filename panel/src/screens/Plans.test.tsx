@@ -23,14 +23,15 @@ async function plans(store?: object) {
 
 describe('Plans', () => {
   it.each([
-    ['Free', '$0 for as long as you like', ['50', 'Quick and Advanced', '25', '15', '180 days']],
-    ['Plus', '$10 a month', ['500', 'Quick and Advanced', '250', '100', '180 days']],
-    ['Ultra', '$25 a month', ['2,000', 'Quick, Advanced and Max', 'Unlimited', 'Unlimited', '365 days']]
+    ['Free', '$0 for as long as you like', ['50', 'Quick and Advanced', '25', '15', '180 days', 'No']],
+    ['Plus', '$10 a month, or $100 a year', ['500', 'Quick and Advanced', '250', '100', '180 days', 'Yes']],
+    ['Ultra', '$25 a month, or $250 a year', ['2,000', 'Quick, Advanced and Max', 'Unlimited', 'Unlimited', '365 days', 'Yes']]
   ])('%s, with what it has', async (name, price, facts) => {
     const { user, sheet, rows } = await plans();
     await user.click(sheet.getByRole('radio', { name }));
     expect(sheet.getByText((_, el) => el?.className === 'price')).toHaveTextContent(price);
-    expect(rows()).toEqual(['Credits a month', 'AI modes', 'Saved prompts', 'Context notes', 'History'].map((what, i) => [what, facts[i]]));
+    expect(rows()).toEqual(['Credits a month', 'AI modes', 'Saved prompts', 'Context notes', 'History', 'Score charts'].map((what, i) => [what, facts[i]]));
+    expect(sheet.getByText(/^Every plan includes/)).toHaveTextContent('Every plan includes projects, reply checking, saving from any website, finding notes and continuing in another AI, with no limit. Unused credits do not carry over to the next month.');
   });
 
   it('starts at the next plan, says which one is yours, and opens the checkout of the chosen one', async () => {

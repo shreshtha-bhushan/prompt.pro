@@ -67,6 +67,7 @@ describe("library notes", () => {
       saveErrorMessage({ code: "23503", message: 'violates foreign key constraint "snippets_project_fk"' }, ""),
       "That project no longer exists. Choose another.",
     );
+    assert.equal(saveErrorMessage({ code: "P0001", message: "PLAN_LIMIT" }, ""), "Your plan has no room for another one. Delete one you no longer need, or get a larger plan.");
     assert.equal(saveErrorMessage({ message: "Failed to fetch" }, ""), "Couldn't save. Check your connection and try again.");
   });
 });

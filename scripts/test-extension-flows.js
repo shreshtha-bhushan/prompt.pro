@@ -51,6 +51,8 @@ const realServer = (fresh) => (call) => {
 const session = (token) => ({ authSession: { token, user, apiBase: PROD } });
 const PROMPT = { text: 'write a post about tea', siteId: 'chatgpt' };
 
+/** Whatever part of the list it asks for */
+const isSync = (call) => new URL(call.url).pathname.endsWith('/extension/sync');
 const plain = (v) => JSON.parse(JSON.stringify(v ?? null));
 /** What an account holds: P is a saved prompt, U an upgrade; `local` is how the device keeps an upgrade. */
 const account = (more = {}) => ({ projects: [], blocks: [], library: [], history: [], ...more });
@@ -72,7 +74,7 @@ function work({ accounts = {}, db = {}, who = 'user_1', lastUserId = who, hook =
     contextMeta: { ownerId: lastUserId === who ? who : lastUserId, checkedAt: Date.now(), failed: false },
     promptDb: { historyLimit: 50, history: [], library: [], contextBlocks: [], ...structuredClone(db) }, ...store
   } });
-  const syncCalls = () => b.calls.filter((x) => x.url.endsWith('/extension/sync'));
+  const syncCalls = () => b.calls.filter((x) => isSync(x));
   const w = {
     ...b, cloud: c, of: (id) => { const a = c.of(id); a.history ??= []; a.library ??= []; return a; },
     titles: () => b.store.promptDb.library.map((l) => l.title), upgrades: () => b.store.promptDb.history.map((h) => h.text), notes: () => b.store.promptDb.contextBlocks.map((n) => n.title),
@@ -219,7 +221,7 @@ const tests = {
       const seen = [];
       const w = work({ store: { authSession: { ...as('user_1'), token: old } }, refresh: held, hook: (call) => {
         if (call.url.endsWith('/token')) return refreshes ? { status: 200, body: { token: fresh } } : { status: 401, body: {} };
-        if (!call.url.endsWith('/sync')) return null;
+        if (!isSync(call)) return null;
         seen.push(call.auth);
         return call.auth === `Bearer ${old}` ? { status: 401, body: {} } : null;
       } });
@@ -266,6 +268,49 @@ const tests = {
     assert.strictEqual(w.store.activity, undefined);
     const old = work({}); await old.send('SYNC_ACCOUNT'); assert.strictEqual(old.store.activity, undefined);
   },
+  async 'SYNC_ACCOUNT brings every prompt of a large account, the newest first, and drops what was deleted there'() {
+    const many = Array.from({ length: 1700 }, (_, i) => ({ ...P(i + 1, `P${i + 1}`), createdAt: new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString() }));
+    const w = work({ accounts: { user_1: account({ library: many }) }, db: { library: [{ ...P(9000, 'Deleted elsewhere'), owner: 'user_1' }] } });
+    await w.send('SYNC_ACCOUNT');
+    assert.deepStrictEqual([w.titles().length, new Set(w.titles()).size, w.titles()[0], w.titles().at(-1)], [1700, 1700, 'P1700', 'P1']);
+    assert.strictEqual(w.reads(), 4);
+  },
+  async 'SYNC_ACCOUNT changes nothing when a later part of the account does not arrive'() {
+    const w = work({ accounts: { user_1: account({ library: Array.from({ length: 700 }, (_, i) => P(i + 1, `P${i + 1}`)) }) }, db: { library: [{ ...P(600, 'P600'), owner: 'user_1' }] }, hook: (call) => (/after=./.test(call.url) ? { status: 500, body: {} } : null) });
+    assert.strictEqual((await w.send('SYNC_ACCOUNT')).ok, false);
+    assert.deepStrictEqual(w.titles(), ['P600']);
+  },
+  async 'SYNC_ACCOUNT drops nothing when an older server does not say that the list is whole'() {
+    const w = work({ accounts: { user_1: account({ library: [P(1, 'Cloud')] }) }, db: { library: [{ ...P(3, 'Maybe older'), owner: 'user_1' }] } });
+    w.cloud.complete = false;
+    await w.send('SYNC_ACCOUNT');
+    assert.deepStrictEqual(w.titles(), ['Cloud', 'Maybe older']);
+  },
+  async 'SYNC_ACCOUNT sends any number of prompts, in requests that the server takes'() {
+    const long = Array.from({ length: 150 }, (_, i) => ({ id: `long_${i}`, title: `L${i}`, text: 'x'.repeat(20000), owner: 'user_1' }));
+    const short = Array.from({ length: 1500 }, (_, i) => ({ id: `lib_${i}`, title: `S${i}`, text: 'x', owner: 'user_1' }));
+    const w = work({ db: { library: [...long, ...short] } });
+    assert.deepStrictEqual(plain(await w.send('SYNC_ACCOUNT')), { ok: true });
+    assert.strictEqual(w.of('user_1').library.length, 1650);
+    assert(w.store.promptDb.library.every((l) => l.synced));
+  },
+  async 'a prompt that the plan has no room for stays on the device, and goes up once there is room'() {
+    const w = work({ accounts: { user_1: account({ library: [P(1, 'One')], most: { prompts: 2 } }) }, db: { library: ['A', 'B'].map((t) => ({ id: `lib_${t}`, title: t, text: t, owner: 'user_1' })) } });
+    assert.deepStrictEqual(plain(await w.send('SYNC_ACCOUNT')), { ok: true });
+    const synced = () => Object.fromEntries(w.store.promptDb.library.map((l) => [l.title, !!l.synced || l.id.length === 36]));
+    assert.deepStrictEqual(synced(), { One: true, A: true, B: false });
+    assert.strictEqual(w.store.syncStatus.state, 'synced');
+    await w.send('SYNC_ACCOUNT');
+    assert.deepStrictEqual(synced(), { One: true, A: true, B: false });
+    w.of('user_1').most = null;
+    await w.send('SYNC_ACCOUNT');
+    assert.deepStrictEqual([synced().B, w.of('user_1').library.map((l) => l.title)], [true, ['One', 'A', 'B']]);
+  },
+  async 'SIGN_OUT says so when the plan has no room for a prompt, and names only that one as unsaved'() {
+    const w = work({ accounts: { user_1: account({ most: { prompts: 1 } }) }, db: { library: ['A', 'B'].map((t) => ({ id: `lib_${t}`, title: t, text: t, owner: 'user_1' })) } });
+    assert.strictEqual((await w.send('SIGN_OUT')).code, 'UNSAVED');
+    assert.deepStrictEqual(w.store.promptDb.library.map((l) => [l.title, !!l.synced]), [['A', true], ['B', false]]);
+  },
   async 'SYNC_ACCOUNT: another account does not inherit history'() {
     const w = work({ lastUserId: 'user_0', db: { history: [{ id: 'h1', text: 'secret' }] } });
     await w.send('SYNC_ACCOUNT');
@@ -280,7 +325,7 @@ const tests = {
   },
   async 'a merge under way when another account signs in sends and keeps nothing of the first'() {
     const w = work({ accounts: { user_1: account({ library: [P(1, 'First account')] }) } });
-    const release = w.hold((call) => call.url.endsWith('/sync') && !call.body);
+    const release = w.hold((call) => isSync(call) && !call.body);
     const syncing = w.send('SYNC_ACCOUNT'); await tick();
     await w.signIn('user_2'); release(); await syncing;
     assert.deepStrictEqual([w.titles(), w.of('user_2').library, w.store.lastUserId], [[], [], 'user_2']);
@@ -339,7 +384,7 @@ const tests = {
   async 'a delete that comes due during a merge waits for it, and the item does not come back'() {
     const w = work(three());
     await w.send('DELETE_LATER', { kind: 'prompt', items: [w.item('One')], forAccount: 'user_1' });
-    const release = w.hold((call) => call.url.endsWith('/sync') && !call.body);
+    const release = w.hold((call) => isSync(call) && !call.body);
     const syncing = w.send('SYNC_ACCOUNT'); await w.wait(8000);
     assert.deepStrictEqual(w.sent('deleteLibrary'), []);
     release(); await syncing; await w.wait(100);

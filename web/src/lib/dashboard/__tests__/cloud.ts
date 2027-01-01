@@ -14,12 +14,15 @@ export interface Cloud {
   close: () => Promise<void>;
   /** The browser's client, signed in as this user */
   as: (userId: string) => SupabaseClient;
+  /** The server's client, with the service key */
+  server: () => SupabaseClient;
+  addUser: (id: string, options?: { plan?: string; role?: string }) => Promise<unknown>;
 }
 
 export async function openCloud(): Promise<Cloud> {
   const cloud = (await startCloud()) as Cloud;
-  cloud.as = (userId) => createClient(SUPABASE, "anon", {
-    accessToken: async () => sign(userId),
+  const client = (token: () => string) => createClient(SUPABASE, "anon", {
+    accessToken: async () => token(),
     global: {
       fetch: async (input, init) => {
         const request = new Request(input, init);
@@ -28,5 +31,7 @@ export async function openCloud(): Promise<Cloud> {
       },
     },
   });
+  cloud.as = (userId) => client(() => sign(userId));
+  cloud.server = () => client(() => "service");
   return cloud;
 }

@@ -12,6 +12,7 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { PLAN_LIMITS, featureLimits, type PlanTier, type OptimizationMode } from "@/lib/plans";
 import { ensureProfile } from "@/lib/entitlement";
 import { getRole } from "@/lib/roles";
+import { syncAdmin } from "@/lib/profile-store";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
 
 import { resolveAuthUserId } from "@/lib/auth-resolver";
@@ -34,13 +35,14 @@ export async function GET(request: NextRequest) {
   }
 
   // Ensure a profile row exists for new users
-  await ensureProfile(userId);
+  const row = await ensureProfile(userId);
 
   let isAdmin = false;
   try {
     const client = await clerkClient();
     const user = await client.users.getUser(userId);
     isAdmin = getRole(user) === "admin";
+    await syncAdmin(getAdminClient(), row, isAdmin);
   } catch (e) {
     console.error("[/api/entitlement] Clerk user error:", e);
   }

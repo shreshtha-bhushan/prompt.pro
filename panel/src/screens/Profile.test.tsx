@@ -92,6 +92,16 @@ describe('Profile', () => {
     expect(page.getByRole('button', { name: /Sync now/ })).toHaveTextContent('1 upgrade is too long for your account and stays on this device.');
   });
 
+  it('says what the plan has no room for, once a sync is done', async () => {
+    const prompts = Array.from({ length: 251 }, (_, i) => ({ id: i ? `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` : 'lib_new', owner: 'user_a', title: `T${i}`, text: 'x', tags: [] }));
+    const store = (library: object[]) => signedIn({ syncStatus: { state: 'synced', at: Date.now() }, promptDb: { history: [], library, contextBlocks: [], historyLimit: 50 } });
+    const { page, c } = await open({ store: store(prompts) });
+    const row = page.getByRole('button', { name: /Sync now/ });
+    expect(row).toHaveTextContent('Your plan has no room for 1 prompt, so it stays on this device.');
+    await c.api.storage.local.set(store(prompts.slice(0, 2))); await c.settle();
+    expect(row).not.toHaveTextContent('no room');
+  });
+
   it('signs out at once when everything is in the account', async () => {
     const { c, press } = await open({ answers: { SIGN_OUT: async () => { await c.api.storage.local.set({ authSession: undefined }); return { ok: true }; } } });
     await press('Sign out');

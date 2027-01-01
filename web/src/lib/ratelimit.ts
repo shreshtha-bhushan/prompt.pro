@@ -4,6 +4,7 @@
  * Tiered limits:
  *   - /api/optimize & /api/upgrade : 20 requests / 60s per user
  *   - /api/extension/sync          : 60 requests / 60s per user
+ *     its later pages            : 600 requests / 60s per user
  *   - /api/admin/grant-credits     : 10 requests / 60s per user
  *   - /api/webhooks/whop           : 120 requests / 60s per origin/source
  *
@@ -13,7 +14,7 @@
  * is skipped for a minute so an outage does not slow down every request.
  */
 
-export type RateLimitType = "optimize" | "sync" | "admin" | "webhook" | "autocomplete";
+export type RateLimitType = "optimize" | "sync" | "syncPage" | "admin" | "webhook" | "autocomplete";
 
 interface RateLimitResult {
   success: boolean;
@@ -31,6 +32,7 @@ const MAX_MEMORY_KEYS = 5_000;
 const LIMITS: Record<RateLimitType, { max: number; windowMs: number }> = {
   optimize: { max: 20, windowMs: 60_000 },
   sync: { max: 60, windowMs: 60_000 },
+  syncPage: { max: 600, windowMs: 60_000 },
   admin: { max: 10, windowMs: 60_000 },
   webhook: { max: 120, windowMs: 60_000 },
   autocomplete: { max: 60, windowMs: 60_000 },

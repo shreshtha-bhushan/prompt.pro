@@ -12,13 +12,12 @@
 
 const DELETE_AFTER_MS = 7 * 1000; // Undo is offered for 6 seconds
 const DELETE_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
-/** The account answers with its newest 500 prompts and context notes together (see the sync route). */
-const CLOUD_LIBRARY_LIMIT = 1000;
 
 /** A merge, a delete and a sign-out each read the account and then change it, so they take turns. */
 const inAccountQueue = createQueue();
 
 const callSyncApi = (userId, action = null) => callAccountApi('/api/extension/sync', userId, action);
+const readAccount = (userId) => readAllParts('/api/extension/sync', userId, 'library');
 const setSyncStatus = (state) => chrome.storage.local.set({ syncStatus: { state, at: Date.now() } });
 
 const promptKey = (item) => `${item.title}||${item.text}`;
@@ -190,8 +189,8 @@ async function deleteFromAccount(kind, item, owner) {
     return code || null;
   }
   // By its words too: this device may hold an id of its own
-  const { data, code } = kind === 'prompt' ? await callSyncApi(owner)
-    : isUuid(item.id) ? { data: { blocks: [] } } : await callContextApi(owner);
+  const { data, code } = kind === 'prompt' ? await readAccount(owner)
+    : isUuid(item.id) ? { data: { blocks: [] } } : await readAccountContext(owner);
   if (!data) return code;
   const ids = new Set((data.library || data.blocks).filter((stored) => DELETE_KINDS[kind].same(item, stored)).map((stored) => stored.id));
   if (isUuid(item.id)) ids.add(item.id);
@@ -229,7 +228,7 @@ async function savePrompt({ title, text, tags, forAccount }) {
   return { ok: true };
 }
 
-/** When this fails, the next merge sends it. A merge may also have sent it already. */
+/** When this fails, or the plan has no room, the next merge tries again. A merge may also have sent it already. */
 async function sendSavedPrompt(id, userId) {
   const prompt = (await PromptDatabase.getDB()).library.find((l) => l.id === id);
   if (!prompt || wasInAccount(prompt)) return;
@@ -270,10 +269,11 @@ async function mergeAccount(userId) {
   // As it is before the account answers: what is saved and sent meanwhile is missing from that answer too
   const before = await PromptDatabase.getDB();
   const sentBefore = new Set([...(before.history || []), ...(before.library || [])].filter(wasInAccount).map((item) => item.id));
-  const { data, code, noConnection } = await callSyncApi(userId);
+  const { data, code, noConnection } = await readAccount(userId);
   if (!data?.success) return { code: code || 'OFFLINE', noConnection };
   const cloudHistory = data.history || [];
-  const cloudLibrary = data.library || [];
+  // The parts come in the order of their ids
+  const cloudLibrary = [...(data.library || [])].sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
 
   let library; let history;
   const read = await withContext((s) => {
@@ -293,17 +293,13 @@ async function mergeAccount(userId) {
   // The account sends only its newest history. An older item is still there, so it may go from here too.
   const isLocalUpgrade = (h) => isOurs(h) && !cloudTexts.has(h.text) && !isGone(h);
   const cloudKeys = new Set(cloudLibrary.map(promptKey));
-  // With a full answer, a missing prompt may just be older than the rest
-  const libraryIsFull = cloudLibrary.length + (data.contextBlocks || []).length >= CLOUD_LIBRARY_LIMIT;
-  const isLocalPrompt = (l) => isOurs(l) && !cloudKeys.has(promptKey(l)) && (libraryIsFull || !isGone(l));
+  // When the answer may not be the whole list, a missing prompt may just be older than the rest
+  const isLocalPrompt = (l) => isOurs(l) && !cloudKeys.has(promptKey(l)) && (!data.complete || !isGone(l));
 
   // With the upgrades the account already has, so that the server can correct their site
   const historyToSend = history.filter((h) => isOurs(h) && upgradeFits(h) && (cloudTexts.has(h.text) || !wasInAccount(h)));
   const libraryToSend = library.filter((l) => isLocalPrompt(l) && promptFits(l) && !wasInAccount(l));
-  const pushed = historyToSend.length || libraryToSend.length ? await pushToAccount(userId, historyToSend, libraryToSend) : {};
-  const sent = !pushed.code;
-  const sentTexts = new Set(sent ? historyToSend.map((h) => h.text) : []);
-  const sentKeys = new Set(sent ? libraryToSend.map(promptKey) : []);
+  const { sentTexts, sentKeys, ...pushed } = await pushToAccount(userId, historyToSend, libraryToSend);
   const mark = (item, isSent) => (isSent ? { ...item, synced: true } : item);
 
   const saved = await withContext((s) => {
@@ -334,13 +330,40 @@ async function mergeAccount(userId) {
   return pushed;
 }
 
-/** The service worker sends context notes itself, one by one. */
-const pushToAccount = (userId, history, library) => callSyncApi(userId, {
-  action: 'bulkMerge',
-  history: history.map(toCloudHistory),
-  library: library.map(({ title, text }) => ({ title, text })),
-  contextBlocks: []
-});
+/** What one request may hold: the route takes 500 upgrades and 1,000 prompts, and the host about 4 MB. */
+const PUSH_ITEMS = 500;
+const PUSH_LENGTH = 1200000;
+
+/**
+ * Sends any number of upgrades and prompts, in as many requests as they need. The service worker sends context notes itself.
+ * Resolves to what the account has now, `sentTexts` and `sentKeys`, how many prompts the plan had no room for, and
+ * { code } when a request did not get through.
+ */
+async function pushToAccount(userId, history, library) {
+  const done = { sentTexts: new Set(), sentKeys: new Set(), noRoom: 0 };
+  const waiting = [
+    ...history.map((h) => ({ list: 'history', key: h.text, item: toCloudHistory(h) })),
+    ...library.map((l) => ({ list: 'library', key: promptKey(l), item: { title: l.title, text: l.text } }))
+  ];
+  while (waiting.length) {
+    const part = [];
+    for (let length = 0; waiting.length && part.length < PUSH_ITEMS;) {
+      length += JSON.stringify(waiting[0].item).length;
+      if (part.length && length > PUSH_LENGTH) break;
+      part.push(waiting.shift());
+    }
+    const of = (list) => part.filter((p) => p.list === list);
+    const { data, code, noConnection } = await callSyncApi(userId, {
+      action: 'bulkMerge', history: of('history').map((p) => p.item), library: of('library').map((p) => p.item), contextBlocks: []
+    });
+    if (!data) return { ...done, code, noConnection };
+    const left = new Set(data.notSaved?.library); // an older server has room for all
+    of('history').forEach((p) => done.sentTexts.add(p.key));
+    of('library').forEach((p, place) => { if (!left.has(place)) done.sentKeys.add(p.key); });
+    done.noRoom += left.size;
+  }
+  return done;
+}
 
 // ── Clearing and signing out ────────────────────────────────────
 
@@ -374,9 +397,17 @@ async function sendUnsaved(userId) {
   const [history, library] = [unsent(db.history), unsent(db.library)];
   const fit = [history.filter(upgradeFits), library.filter(promptFits)];
   const allFit = fit[0].length === history.length && fit[1].length === library.length;
-  const pushed = fit[0].length || fit[1].length ? await pushToAccount(userId, ...fit) : {};
+  const { sentTexts, sentKeys, ...pushed } = await pushToAccount(userId, ...fit);
+  if (sentTexts.size || sentKeys.size) {
+    await withContext((s) => {
+      if (s.contextMeta.ownerId !== userId) return;
+      const ours = isOwnedBy(userId);
+      for (const h of s.promptDb.history || []) if (ours(h) && sentTexts.has(h.text)) h.synced = true;
+      for (const l of s.promptDb.library || []) if (ours(l) && sentKeys.has(promptKey(l))) l.synced = true;
+    });
+  }
   const notes = await ContextStore.flush();
-  return deleted && allFit && !pushed.code && notes.ok && !running;
+  return deleted && allFit && !pushed.code && !pushed.noRoom && notes.ok && !running;
 }
 
 async function signOut({ discard = false } = {}) {

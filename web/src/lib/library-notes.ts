@@ -70,8 +70,12 @@ export function deleteProjectWarning(name: string, blocks: number): string {
   return `Delete ${name} and its ${blocks} blocks? This can't be undone. Move blocks first to keep them.`;
 }
 
+/** The database refused it because the plan is full: see the plan_item_limits migration. */
+export const isPlanLimit = (error: { message: string } | null) => error?.message === "PLAN_LIMIT";
+
 export function saveErrorMessage(error: { code?: string; message: string }, projectName: string): string {
   if (error.message.includes("projects_user_name_idx")) return `You already have a project called ${projectName}.`;
   if (error.message.includes("snippets_project_fk")) return "That project no longer exists. Choose another.";
+  if (isPlanLimit(error)) return "Your plan has no room for another one. Delete one you no longer need, or get a larger plan.";
   return "Couldn't save. Check your connection and try again.";
 }

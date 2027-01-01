@@ -1,4 +1,4 @@
-/** An in-process Postgres (PGlite) with the snippets table as it is today, plus the projects, source, kind and web source migrations. */
+/** An in-process Postgres (PGlite) with the snippets table as it is today, plus the projects, source, kind, web source and plan limit migrations. */
 import { readFileSync } from "node:fs";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 
@@ -28,12 +28,14 @@ export async function createContextDb(): Promise<PGlite> {
       user_id text, title text, content text, type text default 'snippet',
       created_at timestamptz default now()
     );
+    create table profiles (clerk_id text unique, plan_tier text not null default 'free');
   `);
   await db.exec(snippetsRules());
   await db.exec(migration("20261227074240_projects.sql"));
   await db.exec(migration("20261227074245_snippet_source.sql"));
   await db.exec(migration("20261230130524_snippet_kind.sql"));
   await db.exec(migration("20261230130533_snippet_web_source.sql"));
+  await db.exec(migration("20270101120000_plan_item_limits.sql"));
   return db;
 }
 

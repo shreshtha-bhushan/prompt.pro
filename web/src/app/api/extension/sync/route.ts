@@ -5,7 +5,7 @@
  *   1. Clerk authentication required
  *   2. Scoped strictly to authenticated user's clerk_id
  *   3. Rate limiting (60 requests / 60s)
- *   4. Zod schema validation with hard array length caps (500 items max)
+ *   4. Zod schema validation with hard array length caps for one request. An account can hold more: see `after`.
  *   5. Error response sanitization (no DB error message leakage)
  *   6. Strict CORS allowlisting
  */
@@ -16,12 +16,35 @@ import { resolveAuthUserId } from "@/lib/auth-resolver";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { rateLimit, buildRateLimitResponse } from "@/lib/ratelimit";
 import { syncActionSchema } from "@/lib/validations/api";
+import { PAGE_ROWS, pageStart, readPage } from "@/lib/pages";
+import { isPlanLimit } from "@/lib/library-notes";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
 
 export const dynamic = "force-dynamic";
 
 /** The extension's calendar shows 13 weeks */
 const ACTIVITY_MS = 91 * 24 * 60 * 60 * 1000;
+
+type Db = ReturnType<typeof getAdminClient>;
+type PromptRow = { id: string; title: string; content: string; created_at: string };
+const toPrompt = (s: PromptRow) => ({ id: s.id, title: s.title, text: s.content, createdAt: s.created_at });
+const readPrompts = (supabase: Db, userId: string, after: string) => readPage<PromptRow>(
+  (id) => supabase.from("snippets").select("id, title, content, created_at").eq("user_id", userId).eq("type", "snippet").gt("id", id).order("id").limit(PAGE_ROWS),
+  after
+);
+
+type NewItem = { title: string; content: string; type: "snippet" | "context" };
+/** Adds those that the account does not have and that its plan has room for. Answers the places of those without room. */
+async function addItems(supabase: Db, userId: string, items: NewItem[]): Promise<number[]> {
+  if (items.length === 0) return [];
+  const { data, error } = await supabase.rpc("add_snippets", { p_user_id: userId, p_items: items });
+  if (!error) return data;
+  if (error.code !== "PGRST202") throw error;
+  // The database does not know this function yet, and has no limits either
+  const added = await supabase.from("snippets").insert(items.map((item) => ({ ...item, user_id: userId })));
+  if (added.error) throw added.error;
+  return [];
+}
 
 export async function OPTIONS(request: NextRequest) {
   return handleOptions(request);
@@ -39,12 +62,20 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const rateLimitResult = await rateLimit("sync", userId);
+    // An account of any size comes in parts. Older extensions don't ask for them and get the newest 1,000.
+    const after = pageStart(request.url);
+    const rateLimitResult = await rateLimit(after ? "syncPage" : "sync", userId);
     if (!rateLimitResult.success) {
       return buildRateLimitResponse(rateLimitResult, corsHeaders);
     }
 
+    if (after === undefined) return NextResponse.json({ error: "invalid_request", code: "VALIDATION_FAILED" }, { status: 400, headers: corsHeaders });
+
     const supabase = getAdminClient();
+    if (after) {
+      const { rows, next } = await readPrompts(supabase, userId, after);
+      return NextResponse.json({ success: true, library: rows.map(toPrompt), next }, { headers: corsHeaders });
+    }
 
     // 1. Fetch recent optimization history
     const { data: logs, error: logsError } = await supabase
@@ -55,12 +86,13 @@ export async function GET(request: NextRequest) {
       .limit(50);
 
     // 2. Fetch snippets and context blocks
-    const { data: snippets, error: snippetsError } = await supabase
+    const page = after === "" ? await readPrompts(supabase, userId, after) : null;
+    const { data: snippets, error: snippetsError } = page ? { data: [], error: null } : await supabase
       .from("snippets")
       .select("id, title, content, type, created_at")
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
-      .limit(1000); // the extension knows this number: CLOUD_LIBRARY_LIMIT
+      .limit(1000);
 
     if (logsError || snippetsError) {
       console.error("[Sync GET DB Error]", logsError || snippetsError);
@@ -91,12 +123,7 @@ export async function GET(request: NextRequest) {
 
     const library = (snippets || [])
       .filter((s) => s.type === "snippet")
-      .map((s) => ({
-        id: s.id,
-        title: s.title,
-        text: s.content,
-        createdAt: s.created_at,
-      }));
+      .map(toPrompt);
 
     const contextBlocks = (snippets || [])
       .filter((s) => s.type === "context")
@@ -112,8 +139,7 @@ export async function GET(request: NextRequest) {
       {
         success: true,
         history,
-        library,
-        contextBlocks,
+        ...(page ? { library: page.rows.map(toPrompt), next: page.next } : { library, contextBlocks }),
         ...(timesError ? {} : { activity: (times || []).map((log) => new Date(log.created_at).getTime()) }),
       },
       { headers: corsHeaders }
@@ -178,7 +204,8 @@ export async function POST(request: NextRequest) {
         const { data: existingLogs } = await supabase
           .from("optimization_logs")
           .select("id, upgraded_prompt, site, original_prompt")
-          .eq("user_id", userId);
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }); // at most 1,000 rows come back, and the extension sends its newest
 
         const existingMap = new Map((existingLogs || []).map((l) => [l.upgraded_prompt, l]));
         const newLogs: Array<Record<string, unknown>> = [];
@@ -226,35 +253,17 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      // Merge Snippets & Context Blocks
-      const newSnippets: Array<Record<string, unknown>> = [];
-      const { data: existingSnippets } = await supabase
-        .from("snippets")
-        .select("title, content, type")
-        .eq("user_id", userId);
+      // Merge prompts and notes. What the plan has no room for stays on the device.
+      const left = await addItems(supabase, userId, [
+        ...library.map((l) => ({ title: l.title, content: l.text, type: "snippet" as const })),
+        ...contextBlocks.map((c) => ({ title: c.title, content: c.content, type: "context" as const })),
+      ]);
+      const notSaved = {
+        library: left.filter((place) => place < library.length),
+        contextBlocks: left.filter((place) => place >= library.length).map((place) => place - library.length),
+      };
 
-      const snippetSet = new Set(
-        (existingSnippets || []).map((s) => `${s.type}:${s.title}:${s.content}`)
-      );
-
-      for (const l of library) {
-        if (!snippetSet.has(`snippet:${l.title}:${l.text}`)) {
-          newSnippets.push({ user_id: userId, title: l.title, content: l.text, type: "snippet" });
-        }
-      }
-
-      for (const c of contextBlocks) {
-        if (!snippetSet.has(`context:${c.title}:${c.content}`)) {
-          newSnippets.push({ user_id: userId, title: c.title, content: c.content, type: "context" });
-        }
-      }
-
-      if (newSnippets.length > 0) {
-        const { error } = await supabase.from("snippets").insert(newSnippets);
-        if (error) throw error;
-      }
-
-      return NextResponse.json({ success: true }, { headers: corsHeaders });
+      return NextResponse.json({ success: true, notSaved }, { headers: corsHeaders });
     }
 
     if (actionData.action === "clearHistory") {
@@ -289,6 +298,7 @@ export async function POST(request: NextRequest) {
         content: actionData.text || "",
         type: "snippet",
       });
+      if (isPlanLimit(error)) return NextResponse.json({ error: "conflict", code: "PLAN_LIMIT" }, { status: 409, headers: corsHeaders });
       if (error) throw error;
       return NextResponse.json({ success: true }, { headers: corsHeaders });
     }
@@ -307,6 +317,7 @@ export async function POST(request: NextRequest) {
         content: actionData.content || "",
         type: "context",
       });
+      if (isPlanLimit(error)) return NextResponse.json({ error: "conflict", code: "PLAN_LIMIT" }, { status: 409, headers: corsHeaders });
       if (error) throw error;
       return NextResponse.json({ success: true }, { headers: corsHeaders });
     }

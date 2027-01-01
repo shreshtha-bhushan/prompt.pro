@@ -14,7 +14,7 @@ async function open(plan: EntitlementSnapshot | null, status?: string) {
 }
 const main = () => within(screen.getByRole('main'));
 const row = (name: string) => within(main().getByRole('rowheader', { name }).closest('tr')!).getAllByRole('cell').map((c) => c.textContent);
-const n = (value: number | 'unlimited') => (value === 'unlimited' ? 'No limit' : value.toLocaleString('en'));
+const n = (value: number | 'unlimited') => (value === 'unlimited' ? 'Unlimited' : value.toLocaleString('en'));
 const all = Object.values(PLAN_CONFIG);
 
 it('the numbers of the table are those of PLAN_CONFIG, and history is what is really kept', async () => {
@@ -24,6 +24,7 @@ it('the numbers of the table are those of PLAN_CONFIG, and history is what is re
   expect(row('Context notes')).toEqual(all.map((p) => n(p.contextBlocks)));
   expect(row('AI modes')).toEqual(['Quick, Advanced', 'Quick, Advanced', 'Quick, Advanced, Max']);
   expect(row('History')).toEqual(['180 days', '180 days', '365 days']);
+  expect(row('Score charts')).toEqual(['No', 'Yes', 'Yes']);
   for (const p of all) expect(main().getByRole('columnheader', { name: new RegExp(`^${p.name}.*\\$${p.price}`) })).toBeInTheDocument();
 });
 
@@ -33,6 +34,16 @@ it.each([['free', { 'Get Plus': '/upgrade?tier=plus', 'Get Ultra': '/upgrade?tie
   expect(main().getAllByRole('link').filter((a) => a.getAttribute('href')!.startsWith('/upgrade'))).toHaveLength(Object.keys(links).length);
   expect(main().getByText('Your plan')).toBeInTheDocument();
   expect(main().getAllByRole('link').filter((a) => a.classList.contains('cta')).length).toBeLessThanOrEqual(1);
+});
+
+it('the yearly prices, what credits do, and what every plan has', async () => {
+  await open(snapshot('free'));
+  expect(all.map((p) => p.priceYear)).toEqual([0, 100, 250]);
+  expect(main().getByRole('columnheader', { name: /^Plus/ })).toHaveTextContent('Plus $10 a month, or $100 a year');
+  expect(main().getByRole('columnheader', { name: /^Ultra/ })).toHaveTextContent('Ultra $25 a month, or $250 a year');
+  expect(main().getByRole('columnheader', { name: /^Free/ })).not.toHaveTextContent('year');
+  expect(main().getByText(/^1 credit is one Quick upgrade/)).toHaveTextContent('Advanced uses 5, Max uses 10. Unused credits do not carry over to the next month.');
+  expect(main().getByText(/^Every plan includes/)).toHaveTextContent('Every plan includes projects, reply checking, saving from any website, finding notes and continuing in another AI, with no limit.');
 });
 
 it('payment method and invoices open Whop, for those who pay there', async () => {

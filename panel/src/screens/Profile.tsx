@@ -4,7 +4,7 @@ import { ago, initials, listCounts, midnight } from '@ui/lib/format';
 import { useGo } from '../lib/go';
 import { PLANS, planName } from '../lib/plans';
 import { saveSettings } from '../lib/settings';
-import { LONGEST_PROMPT, LONGEST_UPGRADE } from '../lib/shared';
+import { isLimitReached, LONGEST_PROMPT, LONGEST_UPGRADE } from '../lib/shared';
 import { sound } from '@ui/lib/sound';
 import { useStore } from '../lib/store';
 import { Activity } from '@ui/Activity';
@@ -81,14 +81,21 @@ function Preference({ name, label, note }: { name: OnOff; label: string; note: s
 }
 
 function SyncRow() {
-  const { sync, history, library } = useStore();
+  const { sync, history, library, blocks, plan } = useStore();
   const [mine, run] = useAction(syncAccount);
   const state = mine || (sync?.state === 'syncing' ? 'busy' : '');
   const long = listCounts([[history.filter((h) => onlyHere(h) && h.text.length > LONGEST_UPGRADE).length, 'upgrade'], [library.filter((l) => onlyHere(l) && l.text.length > LONGEST_PROMPT).length, 'prompt']]);
   const kept = !long ? '' : /^1 \w+$/.test(long) ? `. ${long} is too long for your account and stays on this device.` : `. ${long} are too long for your account and stay on this device.`;
+  // After a sync, what fits and is still only here was refused by the account
+  const full = (kind: 'savedPrompts' | 'contextBlocks', all: object[]) => isLimitReached(plan.limits, kind, all.length);
+  const refused = listCounts([
+    [full('savedPrompts', library) ? library.filter((l) => onlyHere(l) && l.text.length <= LONGEST_PROMPT).length : 0, 'prompt'],
+    [full('contextBlocks', blocks) ? blocks.filter((b) => b.pending).length : 0, 'note']
+  ]);
+  const noRoom = !refused ? '' : `${kept ? '' : '.'} Your plan has no room for ${refused}, so ${/^1 \w+$/.test(refused) ? 'it stays' : 'they stay'} on this device.`;
   const note = {
     busy: 'Syncing', ok: 'Up to date', bad: "Couldn't sync. Check your connection and try again.",
-    '': sync?.state === 'synced' ? `Updated ${ago(sync.at)}${kept}` : 'Not synced'
+    '': sync?.state === 'synced' ? `Updated ${ago(sync.at)}${kept}${noRoom}` : 'Not synced'
   }[state];
   return (
     <button type="button" className="row" aria-disabled={state === 'busy' || undefined} onClick={() => { if (state !== 'busy') void run(); }}>

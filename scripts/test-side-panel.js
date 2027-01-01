@@ -15,7 +15,7 @@ const { inEveryState } = require('./lib/panel-looks');
 const eq = assert.deepStrictEqual;
 const ACME = { id: uuid(100), name: 'Acme Co', createdAt: '2026-01-01T00:00:00Z' };
 const BETA = { id: uuid(101), name: 'Beta', createdAt: '2026-01-02T00:00:00Z' };
-const N = (n, title, projectId = null) => ({ id: uuid(n), title, content: `${title} text`, projectId, createdAt: `2026-01-0${n}T00:00:00Z` });
+const N = (n, title, projectId = null) => ({ id: uuid(n), title, content: `${title} text`, projectId, createdAt: `2026-01-${String(n).padStart(2, "0")}T00:00:00Z` });
 const three = () => ({ projects: [ACME, BETA], blocks: [N(1, 'Voice', ACME.id), N(2, 'Beta notes', BETA.id), N(3, 'Playbook')] });
 const db = (more = {}) => ({ promptDb: { historyLimit: 50, history: [], library: [], contextBlocks: [], ...more } });
 const PROMPT = { title: 'Greeting', text: 'hi', tags: [] };
@@ -32,7 +32,7 @@ const deletions = (w) => w.worker.calls.map((c) => c.body).filter((b) => /^delet
 const pushed = (w) => w.worker.calls.filter((c) => c.body?.action === 'bulkMerge').map((c) => [JSON.parse(Buffer.from(c.auth.split('.')[1], 'base64url')).sub, titles(c.body.library), titles(c.body.history)]);
 /** The merge at the start is over */
 const synced = (w) => until(() => eq(w.store.syncStatus?.state, 'synced'));
-const isRead = (call) => call.url.endsWith('/sync') && call.method === 'GET';
+const isRead = (call) => /\/sync(\?|$)/.test(call.url) && call.method === 'GET';
 /** Holds the calls that `which` picks until open() */
 function gate(which = () => true) {
   let open; const until_ = new Promise((r) => { open = r; }); const g = { held: 0, open, wait: async (call) => { if (which(call) && !g.over) { g.held++; await until_; } } };
@@ -104,8 +104,12 @@ const savedTests = {
     const p = await w.openPanel(); await g.reached(); await savePrompt(p, 'Mine'); g.open(); await synced(w);
     await until(() => eq([saved(w), titles(w.mine().library)], [['Mine'], ['Mine']]));
   }],
-  'a prompt missing from a full answer is kept, but not sent again': [{ store: both(uuid(7), uuid(5)), account: { library: Array.from({ length: 1000 }, (_, n) => ({ id: uuid(1000 + n), title: `P${n}`, text: 'x' })) } }, async (w) => {
+  'a prompt missing from the whole list of a large account was deleted there, and goes here too': [{ store: both(uuid(7), uuid(5)), account: { library: Array.from({ length: 1200 }, (_, n) => ({ id: uuid(1000 + n), title: `P${n}`, text: 'x' })) } }, async (w) => {
     await w.openPanel(); await synced(w);
+    eq([saved(w).length, saved(w).includes('Greeting'), w.mine().library.length], [1200, false, 1200]);
+  }],
+  'a prompt missing from the full answer of an older server is kept, but not sent again': [{ store: both(uuid(7), uuid(5)), account: { library: Array.from({ length: 1000 }, (_, n) => ({ id: uuid(1000 + n), title: `P${n}`, text: 'x' })) } }, async (w) => {
+    w.accounts.complete = false; await w.openPanel(); await synced(w);
     eq([saved(w).length, saved(w).includes('Greeting'), w.mine().library.length], [1001, true, 1000]);
   }],
   'signing out does not send back what the dashboard deleted': [{ account: { library: [inAccount()], history: [LOG()] } }, async (w) => {
@@ -260,11 +264,11 @@ const savedTests = {
     await p.sees('Sign in to keep a separate set of notes for each client or project.'); await p.page.keyboard.press('Escape');
     await fillNote(p, 'Note', 'x'); await p.press('Save note'); await p.lists('context', ['Note']); eq(w.worker.calls, []);
   }],
-  'the plan limit stops a new note but not an edit': [{ tier: 'free', account: { blocks: [1, 2, 3, 4, 5].map((n) => N(n, `Note ${n}`)) } }, async (w) => {
-    const p = await w.openPanel(); await synced(w); await p.tab('Context'); await until(async () => eq((await p.list('context')).length, 5)); await until(() => assert(w.store.entitlementSnapshot));
-    await p.press('New note'); await p.sees('All 5 notes are used'); await p.press('Not now');
+  'the plan limit stops a new note but not an edit': [{ tier: 'free', account: { blocks: Array.from({ length: 15 }, (_, i) => N(i + 1, `Note ${i + 1}`)) } }, async (w) => {
+    const p = await w.openPanel(); await synced(w); await p.tab('Context'); await until(async () => eq((await p.list('context')).length, 15)); await until(() => assert(w.store.entitlementSnapshot));
+    await p.press('New note'); await p.sees('All 15 notes are used'); await p.press('Not now');
     await p.press('Edit Note 1'); await p.page.getByRole('textbox', { name: 'Note', exact: true }).fill('changed'); await p.press('Save note');
-    await until(() => eq([w.mine().blocks.length, w.mine().blocks[0].content], [5, 'changed']));
+    await until(() => eq([w.mine().blocks.length, w.mine().blocks[0].content], [15, 'changed']));
   }],
   'a plan without a limit takes a 51st note': [{ tier: 'max', account: { blocks: Array.from({ length: 50 }, (_, n) => ({ ...N(1, `Note ${n}`), id: uuid(200 + n) })) } }, async (w) => {
     const p = await w.openPanel(); await synced(w); await until(() => assert(w.store.entitlementSnapshot)); await p.tab('Context'); await until(async () => eq((await p.list('context')).length, 50));

@@ -12,7 +12,7 @@ function makeServer({ status = true, plan = {}, extension = null } = {}) {
     await s.before?.(call);
     const path = new URL(call.url).pathname;
     if (path === '/api/extension/token') return { status: 401, body: {} };
-    if (path.startsWith('/api/extension/')) return extension ? extension(call) : { status: 200, body: path.endsWith('context') ? { projects: [], blocks: [] } : { success: true, history: [], library: [] } };
+    if (path.startsWith('/api/extension/')) return extension ? extension(call) : { status: 200, body: path.endsWith('context') ? { projects: [], blocks: [], next: null } : { success: true, history: [], library: [], next: null } };
     if (s.refused.has(call.auth) || !call.auth) return { status: 401, body: { code: 'AUTH_REQUIRED', message: 'Sign in required to optimize prompts.' } };
     const user = JSON.parse(Buffer.from(call.auth.split('.')[1], 'base64url')).sub;
     if (path === '/api/entitlement') return { status: 200, body: { tier: 'plus', ...plan, creditsBalance: s.balance[user] } };

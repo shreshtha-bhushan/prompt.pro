@@ -9,8 +9,8 @@ export async function countThings(client: Pick<SupabaseClient, "from">, userId: 
   const [upgrades, prompts, notes, projects] = await Promise.all([
     client.from("optimization_logs").select("id", { count: "exact", head: true }).eq("user_id", userId),
     client.from("snippets").select("id", { count: "exact", head: true }).eq("user_id", userId).or("type.is.null,type.neq.context"),
-    readAll<{ project_id: string | null; kind: string | null }>((from, to) => client.from("snippets").select("project_id,kind").eq("user_id", userId).eq("type", "context").order("id").range(from, to)),
-    readAll<{ id: string; name: string }>((from, to) => client.from("projects").select("id,name").eq("user_id", userId).order("created_at").order("id").range(from, to)),
+    readAll<{ project_id: string | null; kind: string | null }>((from, to) => client.from("snippets").select("project_id,kind").eq("user_id", userId).eq("type", "context").order("id").range(from, to), Infinity),
+    readAll<{ id: string; name: string }>((from, to) => client.from("projects").select("id,name").eq("user_id", userId).order("created_at").order("id").range(from, to), Infinity),
   ]);
   const notesOf = (id: string | null) => (notes ? notes.rows.filter((n) => n.kind !== "rules" && (n.project_id ?? null) === id).length : undefined);
   return {
