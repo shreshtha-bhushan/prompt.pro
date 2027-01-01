@@ -37,7 +37,7 @@ function Part({ block }: { block: Block }) {
 }
 
 /** A legal text from content/legal. The file is the only place where its words are written. */
-export async function LegalPage({ file }: { file: "privacy-policy.md" | "terms-of-service.md" }) {
+export async function LegalPage({ file }: { file: `${string}.md` }) {
   const { title, updated, blocks } = readLegal(await readFile(path.join(process.cwd(), "content/legal", file), "utf8"))
   return (
     <SupportPageShell backHref="https://promptpro.one" backLabel="promptpro.one">

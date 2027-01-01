@@ -62,21 +62,11 @@ If we raise the price of your plan, we'll tell you at least 30 days before it ap
 
 ## 6. Cancelling
 
-You can cancel at any time from your Whop account at [whop.com/hub](https://whop.com/hub). You'll keep your paid plan until the end of the period you've paid for. You then move to the Free plan, and any credits above the Free plan's amount are removed.
-
-Deleting the extension doesn't cancel your subscription.
-
-**Switching plans:** when you buy a different paid plan, your previous subscription ends right away. Unused time on it isn't refunded.
+You can cancel at any time from your Whop account at [whop.com/hub](https://whop.com/hub). You keep your paid plan until the end of the period you've paid for. The [Refund and Cancellation Policy](/refunds), which is part of these terms, explains what happens next and how switching plans works.
 
 ## 7. Refunds
 
-- **First purchase:** if PromptPro isn't right for you, ask for a full refund within **7 days** of your first payment for a paid plan, as long as you've used no more than 50 credits since paying.
-- **Our mistakes:** if you were charged twice, or charged after cancelling, we'll refund the incorrect charge.
-- **Renewals and partly used periods** aren't refundable, unless the law says otherwise.
-
-To ask for a refund, email **support@promptpro.one** with the email address you used to pay. We'll reply within 5 business days. Please contact us before you dispute a charge with your bank, as we can usually fix it faster.
-
-These rules don't limit any refund or cancellation rights you have under your local law.
+You can get your first payment back within **7 days**, if you've used no more than 50 credits since paying. We refund charges made by mistake. Renewals and partly used periods aren't refundable, unless the law says otherwise. The [Refund and Cancellation Policy](/refunds) has the full rules and how to ask.
 
 ## 8. Your content
 
@@ -94,16 +84,7 @@ AI can be wrong, incomplete or unsuitable, and may give similar results to diffe
 
 ## 10. Acceptable use
 
-Don't use PromptPro to:
-
-- break the law or harm, harass or deceive others;
-- create content that sexually exploits children, promotes violence or helps someone make weapons or malware;
-- infringe other people's rights, or submit their private information without permission;
-- get around credits, plan limits, rate limits or security measures;
-- access another person's account or data;
-- disrupt the Service, or use bots or scripts to overload it;
-- copy, resell or reverse engineer the Service, except where the law allows it; or
-- break the rules of the AI tools you use with PromptPro.
+Follow the [Acceptable Use Policy](/acceptable-use), which is part of these terms. In short: don't break the law, harm others, infringe their rights, get around plan limits or security, or disrupt the Service.
 
 ## 11. Our rights
 

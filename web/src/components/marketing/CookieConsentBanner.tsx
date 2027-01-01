@@ -5,6 +5,11 @@ import Link from "next/link"
 import { Cookie } from "lucide-react"
 import { optInCapturing, optOutCapturing } from "@/lib/posthog"
 
+const OPEN = "promptpro:cookie-settings"
+
+/** Asks the cookie question again, so that a choice can be changed */
+export const openCookieSettings = () => window.dispatchEvent(new Event(OPEN))
+
 export function CookieConsentBanner() {
   const [visible, setVisible] = useState(false)
 
@@ -21,6 +26,12 @@ export function CookieConsentBanner() {
         optInCapturing()
       }
     }
+  }, [])
+
+  useEffect(() => {
+    const open = () => setVisible(true)
+    window.addEventListener(OPEN, open)
+    return () => window.removeEventListener(OPEN, open)
   }, [])
 
   const handleAccept = () => {
