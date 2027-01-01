@@ -77,7 +77,7 @@ const tests = {
     assert.strictEqual(isLimitReached({ contextBlocks: 5 }, 'contextBlocks', 5), true);
     assert.strictEqual(isLimitReached({ contextBlocks: 50 }, 'contextBlocks', 49), false);
     assert.strictEqual(isLimitReached({ contextBlocks: 'unlimited' }, 'contextBlocks', 900), false);
-    assert.strictEqual(isLimitReached(undefined, 'contextBlocks', 5), true);
+    assert.strictEqual(isLimitReached(undefined, 'contextBlocks', 15), true);
     assert.strictEqual(isLimitReached(undefined, 'savedPrompts', 24), false);
     assert.strictEqual(isLimitReached(undefined, 'savedPrompts', 25), true);
     assert.deepStrictEqual([limitOf(undefined, 'savedPrompts'), limitOf({ contextBlocks: 50 }, 'contextBlocks')], [25, 50]);

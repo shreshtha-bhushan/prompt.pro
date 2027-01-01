@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { planRunCosts, worstCaseMargin } from "../margins.ts";
-import { PLAN_CONFIG } from "../../src/lib/plans.ts";
+import { CREDIT_COSTS, PLAN_CONFIG } from "../../src/lib/plans.ts";
 
 describe("worst-case margin", () => {
   it("assumes every credit goes to the mode that costs most per credit", () => {
@@ -29,6 +29,8 @@ describe("margins with the configured slots and token limits", () => {
   });
 
   it("keep a Free user under $0.20 a month", () => {
-    assert.ok(planRunCosts("free").quick! * PLAN_CONFIG.free.monthlyCredits * 1.055 < 0.2);
+    const { quick, advanced } = planRunCosts("free");
+    const perCredit = Math.max(quick! / CREDIT_COSTS.quick, advanced! / CREDIT_COSTS.advanced);
+    assert.ok(perCredit * PLAN_CONFIG.free.monthlyCredits * 1.055 < 0.2);
   });
 });
