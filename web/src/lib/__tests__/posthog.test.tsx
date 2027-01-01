@@ -65,7 +65,7 @@ it('hides all text and attributes, and takes the query off addresses', async () 
   trackEvent('a');
   await vi.waitFor(() => expect(ph.init).toHaveBeenCalled(), { timeout: 10_000 });
   const config = ph.init.mock.calls[0][1];
-  expect(config).toMatchObject({ api_host: '/ingest', mask_all_text: true, mask_all_element_attributes: true, session_recording: { maskAllInputs: true, maskTextSelector: '*' } });
+  expect(config).toMatchObject({ api_host: '/ingest', advanced_disable_feature_flags: true, mask_all_text: true, mask_all_element_attributes: true, session_recording: { maskAllInputs: true, maskTextSelector: '*' } });
   const mask = config.session_recording.maskAttributeFn;
   expect(mask('aria-label', 'In Acme website')).toBe('***');
   expect(mask('class', 'pn list')).toBe('pn list');

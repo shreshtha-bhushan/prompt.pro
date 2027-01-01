@@ -60,6 +60,8 @@ function load(): void {
         // We fire pageviews manually via PageviewTracker (App Router requires it)
         capture_pageview: false,
         capture_pageleave: true,
+        // Not used here, and its request carries the whole first address, query and all
+        advanced_disable_feature_flags: true,
         // The screen shows prompts, notes and project names, so none of its text leaves the browser
         mask_all_text: true,
         mask_all_element_attributes: true,
