@@ -8,6 +8,7 @@
 | `panel/` | The side panel: Vite, React 19, Tailwind 4. Built into `panel/dist`, which the manifest opens. |
 | `web/` | The website at app.promptpro.one: Next.js 16, Clerk, Supabase, Whop, Upstash, PostHog, Tailwind 3. The dashboard and every `/api` route. |
 | `web/src/ui/` | Parts and colours that the panel and the dashboard share. The panel imports them as `@ui`. |
+| `assets/` | The logo, the extension's icons, and the pictures of the store and the README. One script makes the logo files, for both websites too: see `assets/README.md`. |
 | `supabase/migrations/` | The database, in order. The live database holds the same list. |
 | `scripts/` | Tests of the extension and the dashboard, the packer, and approved pictures in `scripts/looks/`. |
 | `docs/superpowers/` | Approved designs and plans, kept as a record. The code is the truth where they differ. |

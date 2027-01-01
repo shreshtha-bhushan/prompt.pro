@@ -30,14 +30,6 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: "PromptPro Team" }],
   creator: "PromptPro",
-  icons: {
-    icon: [
-      { url: "/icon.svg", type: "image/svg+xml" },
-      { url: "/icon", type: "image/png" },
-    ],
-    shortcut: "/icon.svg",
-    apple: "/apple-icon",
-  },
   openGraph: {
     type: "website",
     locale: "en_US",
