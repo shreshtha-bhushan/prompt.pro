@@ -39,8 +39,15 @@ function _swStripContent(props) {
   return safe;
 }
 
+/** The user has read what leaves the device and gone on. Before that nothing they write or do is sent. */
+async function hasAgreed() {
+  const { firstUse, authSession, skipLogin } = await chrome.storage.local.get(['firstUse', 'authSession', 'skipLogin']);
+  return firstUse ? !!firstUse.welcomed : !!(authSession?.token || skipLogin); // from before there was a welcome
+}
+
 async function _swSend(eventName, properties) {
   await swInitAnalytics();
+  if (!(await hasAgreed())) return;
   if (!_POSTHOG_KEY_SW || _POSTHOG_KEY_SW === 'phc_placeholder' || _sw_optedOut) return;
   const distinctId = _sw_distinctId || _sw_anonId || 'anonymous';
   const payload = {
@@ -93,6 +100,7 @@ async function swInitAnalytics() {
 
 async function swIdentifyUser(clerkUserId, properties) {
   await swInitAnalytics();
+  if (!(await hasAgreed())) return;
   if (!clerkUserId || _sw_optedOut || _POSTHOG_KEY_SW === 'phc_placeholder') return;
   _sw_distinctId = clerkUserId;
   const payload = {
@@ -117,6 +125,14 @@ async function swIdentifyUser(clerkUserId, properties) {
 
 function swTrack(eventName, properties) { _swSend(eventName, properties); }
 
+async function countFirstUse() {
+  await _swSend('extension_installed', { extension_version: _SW_VERSION });
+  const { authSession } = await chrome.storage.local.get(['authSession']);
+  if (!authSession?.user?.id) return;
+  await swIdentifyUser(authSession.user.id);
+  swTrack('extension_authenticated', {});
+}
+
 // Initialize analytics and hydrate identity when service worker starts
 swInitAnalytics();
 
@@ -129,6 +145,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (changes.authSession) {
       _sw_distinctId = changes.authSession.newValue?.user?.id || null;
     }
+    // The welcome is done: now the install counts, and a sign-in made during it
+    if (changes.firstUse?.oldValue?.welcomed === false && changes.firstUse.newValue?.welcomed) { countFirstUse(); syncAccount(); }
   }
 });
 
@@ -1274,6 +1292,7 @@ const OLD_EXAMPLE_BLOCKS = {
   ctx_tone: 'Brand voice is extremely energetic and concise.'
 };
 const CONTEXT_ERRORS = {
+  NOT_AGREED: 'Click the PromptPro icon in the toolbar and finish the first steps there.',
   PROJECT_GONE: 'That project no longer exists. Choose another.',
   SIGNED_OUT: 'Sign in to use projects.',
   ACCOUNT_CHANGED: "You've switched accounts. Select the text again to save it.",
@@ -1468,6 +1487,8 @@ async function callAccountApi(path, userId, action = null) {
   const { authSession: session } = await chrome.storage.local.get(['authSession']);
   // The account may have changed since this change was asked for
   if (!userId || session?.user?.id !== userId) return { code: 'SIGNED_OUT' };
+  // Reading the account is fine; what the user wrote goes up only after the welcome, and syncs then
+  if (action && !(await hasAgreed())) return { code: 'NOT_AGREED' };
   const apiBase = safeApiBase(session.apiBase);
   const send = (token) => fetch(`${apiBase}${path}`, {
     method: action ? 'POST' : 'GET',
@@ -1901,7 +1922,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       style = null,
       contextBlocks = [],
       attached = false, // the notes are in the message already
-      basic = false // rewritten on this device: free, and no server call
+      basic: askedBasic = false // rewritten on this device: free, and no server call
     } = message.payload || {};
 
     if (!text || typeof text !== 'string' || text.trim().length === 0) {
@@ -1923,7 +1944,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const suggestionsPromise = generateSmartSuggestions(text, analysis);
 
     // Retrieve settings dynamically to handle OpenRouter API & preferences
-    chrome.storage.local.get(['settings', 'authSession', 'selectedOptimizeMode'], (result) => {
+    chrome.storage.local.get(['settings', 'authSession', 'selectedOptimizeMode'], async (result) => {
+      const agreed = await hasAgreed();
+      const basic = askedBasic || !agreed;
       const settings = result.settings || {};
       const session = result.authSession || {};
       const selectedMode = result.selectedOptimizeMode || 'quick';
@@ -2028,11 +2051,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             aiFailed: !!rewrittenResult?.aiFailed, // the preview says so; not when the basic rewrite was chosen
             applied: true,
             contextUsed: safeContextBlocks.map((b) => b.title),
-            ...(contextNotice ? { contextNotice } : {})
+            ...(!agreed ? { contextNotice: 'Basic rewrite, made on your device. For AI upgrades, click the PromptPro icon in the toolbar.' } : contextNotice ? { contextNotice } : {})
           };
           console.log(`[PromptPro] Optimization completed via path=${resultPath} mode=${selectedMode}`);
           // An answer made here because the server didn't reply must not stand in the way of the next try
-          if (isLlmApi || basic) cacheUpgradeSet(cKey, payload);
+          if (isLlmApi || askedBasic) cacheUpgradeSet(cKey, payload);
           swTrack('optimization_run', {
             mode: selectedMode, source: 'extension', site: siteId || null, is_local: !isLlmApi, path: resultPath, strategy, tone,
             ai_failed: payload.aiFailed, notes: safeContextBlocks.length, score_before: beforeScore.total, score_after: afterScore.total
@@ -2182,25 +2205,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true;
     }
 
-    chrome.storage.local.get(['settings', 'authSession'], (res) => {
-      const settings = res.settings || {};
-      if (settings.autocompleteEnabled === false) {
-        sendResponse({ completion: null });
-        return;
-      }
-
-      const session = res.authSession || {};
+    (async () => {
+      const { settings, authSession: session } = await chrome.storage.local.get(['settings', 'authSession']);
+      if (settings?.autocompleteEnabled !== true || !session?.token || !(await hasAgreed())) return null;
       const apiBase = safeApiBase(session.apiBase);
-
-      fetch(`${apiBase}/api/autocomplete`, {
+      const token = await resolveFreshToken(session, apiBase);
+      if (!token) return null; // the server would refuse it, so the text stays here
+      const response = await fetch(`${apiBase}/api/autocomplete`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ text })
-      })
-      .then(r => r.ok ? r.json() : { completion: null })
-      .then(data => sendResponse({ completion: data?.completion || null }))
-      .catch(() => sendResponse({ completion: null }));
-    });
+      });
+      return response.ok ? (await response.json())?.completion || null : null;
+    })().catch(() => null).then((completion) => sendResponse({ completion }));
     return true;
   }
 
@@ -2290,11 +2307,9 @@ chrome.runtime.onInstalled.addListener((details) => {
         defaultTone: null,
         showScoreBadge: true,
         enabled: true,
-        autocompleteEnabled: true,
+        autocompleteEnabled: false, // it sends text while the user types, so only they turn it on
         lowTokenEnabled: false
       }
     });
-    // Track fresh install — fires only once per device
-    swTrack('extension_installed', { extension_version: _SW_VERSION });
   }
 });

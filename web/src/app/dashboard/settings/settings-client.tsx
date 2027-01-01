@@ -15,7 +15,7 @@ import { Row } from "@/ui/Row"
 import { SwitchRow } from "@/ui/Switch"
 
 const KEY = "promptpro_dashboard_settings"
-const FIRST = { enabled: true, defaultStrategy: "enhance", defaultTone: "professional", lowTokenEnabled: false, noFluff: false, siteMemory: true, autocompleteEnabled: true }
+const FIRST = { enabled: true, defaultStrategy: "enhance", defaultTone: "professional", lowTokenEnabled: false, noFluff: false, siteMemory: true, autocompleteEnabled: false }
 type Settings = typeof FIRST
 type Name = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
 const TONES = [{ value: "none", label: "None" }, ...ALL.map((label) => ({ value: label.toLowerCase(), label }))]

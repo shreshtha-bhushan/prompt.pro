@@ -24,7 +24,7 @@ const siteId = (site) => site.split(' ')[0].toLowerCase();
 
 async function open(browser, site, { prompt = PROMPT, blocks = BLOCKS, ...options } = {}) {
   const server = cloud({ user_1: { projects: [ACME], blocks: blocks.map(({ active, ...b }) => b) } });
-  const worker = boot({ server: server.server, store: {
+  const worker = boot({ server: server.server, store: { settings: { autocompleteEnabled: true },
     projects: [ACME], currentProjectId: ACME.id, promptDb: { history: [], library: [], historyLimit: 50, contextBlocks: blocks },
     contextMeta: { ownerId: 'user_1', checkedAt: Date.now(), failed: false }, authSession: session('user_1'), lastUserId: 'user_1'
   } });

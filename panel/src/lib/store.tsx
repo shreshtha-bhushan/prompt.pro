@@ -31,7 +31,7 @@ export interface Store {
 
 export const DEFAULT_SETTINGS: Settings = {
   defaultStrategy: 'enhance', defaultTone: null, showScoreBadge: true, noFluff: true, lowTokenEnabled: false,
-  siteMemory: true, openrouterEnabled: true, autocompleteEnabled: true
+  siteMemory: true, openrouterEnabled: true, autocompleteEnabled: false
 };
 
 const KEYS = [

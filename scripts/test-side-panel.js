@@ -381,7 +381,7 @@ const workTests = {
     await w.openChat('ChatGPT'); const p = await w.openPanel(); await p.press('Sign in'); await p.sees('Finish signing in'); eq(w.worker.opened, ['https://app.promptpro.one/dashboard']);
     await p.press('Cancel'); await p.sees('Better prompts, in the chat you already use'); eq([w.store.signIn, w.store.authSession], [undefined, undefined]);
     await p.press('Sign in'); await p.sees('Finish signing in'); await w.wait(10 * 60 * 1000 + 1000); await p.sees('Sign-in took too long'); await p.press('Try again'); await p.sees('Finish signing in');
-    await w.website('user_1'); await p.sees('Upgrade a rough prompt'); await p.press('Next'); await p.press('Write my first prompt'); await p.sees('You are signed in'); await p.press('Back to ChatGPT'); await p.sees('Ready in ChatGPT'); eq(w.active(1).url, 'https://chatgpt.com/');
+    await w.website('user_1'); await p.sees('Upgrade a rough prompt'); await p.press('Next'); await p.press('Agree and continue'); await p.sees('You are signed in'); await p.press('Back to ChatGPT'); await p.sees('Ready in ChatGPT'); eq(w.active(1).url, 'https://chatgpt.com/');
   }],
   '[R] the session ended: Home says so, Cancel changes nothing, and signing in goes on': [{ store: { authExpired: true, ...db({ library: [{ ...PROMPT, id: uuid(7) }] }) }, account: { library: [inAccount()] }, before: (b) => b.local.set({ authSession: { ...require('./lib/open-panel').as('user_1'), token: require('./lib/boot-worker').expired({ sub: 'user_1' }) } }) }, async (w) => {
     await w.openChat('ChatGPT', { text: DRAFT }); const p = await w.openPanel(); await p.sees('Your session ended.'); await p.page.locator('.msgc .cta').click(); await p.sees('Finish signing in'); await p.press('Cancel'); await p.hides('Finish signing in');
@@ -437,7 +437,7 @@ async function wholePath(w, { calm = false } = {}) {
     }());
   });
   await key(p, 'Sign in'); await p.sees('Finish signing in'); await w.website('user_1'); await p.sees('Upgrade a rough prompt'); await hasFocus(p, 'signing in');
-  await key(p, 'Next'); await p.sees('What leaves your device'); await key(p, 'Write my first prompt'); await p.sees('You are signed in', { exact: true }); await hasFocus(p, 'Write my first prompt'); await key(p, 'Back to ChatGPT'); await p.sees('Ready in ChatGPT'); await synced(w);
+  await key(p, 'Next'); await p.sees('What leaves your device'); await key(p, 'Agree and continue'); await p.sees('You are signed in', { exact: true }); await hasFocus(p, 'Agree and continue'); await key(p, 'Back to ChatGPT'); await p.sees('Ready in ChatGPT'); await synced(w);
   await key(p, /^Project: .*Change project/); await p.page.getByRole('radio', { name: /General/ }).waitFor(); await hasFocus(p, 'opening the projects'); await reach(p, /General|Acme|Beta/);
   await p.page.keyboard.press('Home').catch(() => {}); await until(async () => { if (w.store.currentProjectId === ACME.id) return; await p.page.keyboard.press('ArrowDown'); await p.page.waitForTimeout(80); assert.strictEqual(w.store.currentProjectId, ACME.id); }, 5000);
   await p.page.keyboard.press('Escape'); await hasFocus(p, 'closing the projects'); await until(async () => eq(await p.page.locator('.app').getAttribute('inert'), null));

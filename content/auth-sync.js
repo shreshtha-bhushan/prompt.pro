@@ -63,7 +63,7 @@ window.addEventListener("message", (event) => {
 /** One setting at a time, and only an answer after it was stored. What the panel shows where nothing is stored is told the same way. */
 const PP_SETTINGS = {
   enabled: [true, 'boolean'], defaultStrategy: ['enhance', /^(enhance|elaborate|concise)$/], defaultTone: [null, /^[a-z]{1,30}$/],
-  lowTokenEnabled: [false, 'boolean'], noFluff: [true, 'boolean'], siteMemory: [true, 'boolean'], autocompleteEnabled: [true, 'boolean']
+  lowTokenEnabled: [false, 'boolean'], noFluff: [true, 'boolean'], siteMemory: [true, 'boolean'], autocompleteEnabled: [false, 'boolean']
 };
 const ppTakes = (key, value) => {
   if (!Object.hasOwn(PP_SETTINGS, key)) return false;

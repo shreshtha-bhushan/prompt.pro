@@ -21,7 +21,7 @@ The extension works on ChatGPT, Claude, Gemini, Grok and PromptPro's own site. O
 
 ## 3. Your prompts and AI companies
 
-To rewrite a prompt we send its text to AI providers. Autocomplete sends your draft while you type, and the free models it uses may keep that text and train on it. Don't put passwords, health records or other people's private information in your prompts. The [Privacy Policy](/privacy) explains this in full.
+To rewrite a prompt we send its text to AI providers. Autocomplete is off until you turn it on. It sends your draft while you type, and the free models it uses may keep that text and train on it. Don't put passwords, health records or other people's private information in your prompts. The [Privacy Policy](/privacy) explains this in full.
 
 ## 4. What we don't claim
 

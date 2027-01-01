@@ -11,7 +11,7 @@ PromptPro is operated by **Shreshtha Bhushan**, an individual based in **India**
 - We use your prompts to improve them for you. We don't sell them, use them for advertising, or train AI models on them ourselves.
 - To rewrite a prompt, we send its text to AI providers. Please don't put passwords, health records, or other people's private information in your prompts.
 - You can save context, such as notes about a client, and attach it to a message. When you send that message, the AI site you're using receives the context too.
-- **Autocomplete sends your draft while you type.** It is on by default, and the free AI models it uses may keep that text and train on it. You can turn it off at any time.
+- **Autocomplete is off until you turn it on.** It sends your draft while you type, and the free AI models it uses may keep that text and train on it. You can turn it off again at any time.
 - We delete prompt history after 180 days, or after 365 days on the Ultra plan. You can delete it sooner.
 
 ## 1. What we collect
@@ -36,11 +36,13 @@ PromptPro is operated by **Shreshtha Bhushan**, an individual based in **India**
 
 ## 2. How the Chrome extension works
 
+The first time you open the extension, it shows you what leaves your device. Until you agree, it sends us nothing you write and no usage analytics, and an upgrade is made on your device.
+
 The extension runs only on ChatGPT, Claude, Gemini, Grok and PromptPro's own site. On other websites it does nothing until you choose **Save to PromptPro** there, and then it gets only what is described below.
 
 - **When you upgrade a prompt,** the extension sends us the text in the message box, any context notes you switched on, and your settings. If you aren't signed in, or our AI is unavailable, it can use simple rules on your device to improve the prompt instead.
 - **When you attach context,** the extension writes the project's name and the notes you ticked into the message box of the site you're on (ChatGPT, Claude, Gemini or Grok). Once it's in the message box, that site can read it, and it receives the text when you send the message. Its own privacy policy then applies. You can remove the text before sending.
-- **While you type,** if Autocomplete is on, the extension sends us the draft in the message box to suggest the next few words. We don't save these drafts to your history.
+- **While you type,** if you turned Autocomplete on and are signed in, the extension sends us the draft in the message box to suggest the next few words. We don't save these drafts to your history.
 - **Text you save from a chat:** when you select text and click Save, we store that text, its title and the date. For context notes we also store the name of the AI site and, when the chat has its own address, a link to it. It stays on your device and, when you're signed in, also syncs to your account, until you delete it. We don't collect any other AI replies or past conversations on those sites.
 - **Text you save from any website:** when you select text on any page, right-click and press **Save to PromptPro**, Chrome gives the extension that text, the page's title and its address. The side panel shows them. We store them only if you press **Save**, and of the address we leave out everything after ? or #. If you don't save, the text stays in your browser's memory until the panel shows it or the browser closes. The extension reads nothing else on other websites.
 - **Checking a reply:** when you press **Check the last reply**, the extension reads that one reply, or the text you selected, on your device. We don't send or store it. If you then press **Ask for a fix**, it writes a request into the message box, with the text if you had selected some. The AI site receives it when you send the message. Autocomplete doesn't read the message box while that request is in it.
@@ -89,7 +91,7 @@ We don't make decisions about you by automated means that have legal or similarl
 We send prompts to AI models through a service called **OpenRouter**. We send the text and instructions, not your name, email address or account ID. If your prompt itself contains personal details, the provider will receive them.
 
 - **Prompt upgrades** currently use a model from Meta. If it is busy or down, we try once with a model from OpenAI. The companies that run these models handle your text under their own terms and may keep it for a limited time, for example to detect abuse.
-- **Autocomplete** currently uses free models chosen by OpenRouter. The companies behind free models **may keep your text and use it to train their models**. If you don't want this, turn Autocomplete off.
+- **Autocomplete** currently uses free models chosen by OpenRouter. The companies behind free models **may keep your text and use it to train their models**. If you don't want this, leave Autocomplete off.
 
 The models we use can change, and we'll update this list when they do. If a change affects how your data is handled, we'll tell you as section 13 describes.
 
@@ -118,7 +120,7 @@ We may also share information if the law requires it, to protect people's safety
 |---|---|---|
 | **Essential** | Keeps you signed in and remembers your settings | Needed for the Service to work |
 | **Website and web app analytics (PostHog)** | Shows how people find PromptPro, and which pages, buttons and features they use. May include session recordings. When you're signed in, this is linked to your account ID and plan, together with your earlier visits in the same browser. We don't send PostHog your name or email address. | Off until you press **Accept** in the cookie banner |
-| **Extension analytics (PostHog)** | Records actions such as signing in, upgrades (which AI, which settings, how many notes, and the scores before and after, never the text), putting an upgrade in your message, opening our plans, attaching context (which site, how many notes and how long, never their names or text), checking a reply (which site, whether it was the last reply or selected text, and how many rules were kept, broken or left to you, never their text or the reply), continuing in another AI (from which AI to which, how many rules and notes went along, and whether a reply did, never their text), finding notes for a message (which AI, how many were found and turned on, never their names or your message) and saving text from a chat or a website (which AI, or only that it was a website, whether it was a context note or a prompt, and how long, never its text, title, project or address). When you're signed in, this is linked to your account ID. | On by default. Switch off **Usage Analytics** in the extension. |
+| **Extension analytics (PostHog)** | Records actions such as signing in, upgrades (which AI, which settings, how many notes, and the scores before and after, never the text), putting an upgrade in your message, opening our plans, attaching context (which site, how many notes and how long, never their names or text), checking a reply (which site, whether it was the last reply or selected text, and how many rules were kept, broken or left to you, never their text or the reply), continuing in another AI (from which AI to which, how many rules and notes went along, and whether a reply did, never their text), finding notes for a message (which AI, how many were found and turned on, never their names or your message) and saving text from a chat or a website (which AI, or only that it was a website, whether it was a context note or a prompt, and how long, never its text, title, project or address). When you're signed in, this is linked to your account ID. | Starts after you agree on the extension's first screens, where you can switch it off. You can also switch off **Usage analytics** in your profile at any time. |
 | **Service events (PostHog)** | Our servers record events such as a new account (and the button or campaign that led to it), a completed upgrade or a plan change, linked to your account ID | Part of running the Service. Email us to object. |
 | **Website statistics (Vercel)** | Counts visits to promptpro.one without analytics cookies | Contact us with any concerns |
 
