@@ -7,7 +7,7 @@
 
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { auth, clerkClient } from "@clerk/nextjs/server";
+import { clerkClient } from "@clerk/nextjs/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { PLAN_LIMITS, featureLimits, type PlanTier, type OptimizationMode } from "@/lib/plans";
 import { ensureProfile } from "@/lib/entitlement";

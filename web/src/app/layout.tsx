@@ -2,14 +2,12 @@ import type { Metadata } from 'next'
 import { ClerkProvider } from '@clerk/nextjs'
 import { GeistSans as geistSans } from 'geist/font/sans'
 import { GeistMono as geistMono } from 'geist/font/mono'
-import '../styles/tokens.css'
 import './globals.css'
 import { ExtensionSync } from '@/components/extension-sync'
 
 import { clerkAppearance, clerkWords } from '@/lib/clerk-appearance'
 import { PostHogProvider } from '@/components/providers/posthog-provider'
 import { CookieConsentBanner } from '@/components/marketing/CookieConsentBanner'
-import { StickyMobileCTA } from '@/components/marketing/StickyMobileCTA'
 
 
 export const metadata: Metadata = {
@@ -70,7 +68,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <PostHogProvider>
             <ExtensionSync />
             {children}
-            <StickyMobileCTA />
             <CookieConsentBanner />
           </PostHogProvider>
         </body>

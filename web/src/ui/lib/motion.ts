@@ -1,7 +1,6 @@
 /** Movement: when there is any, how long it takes, and its curves. See "Motion" in the design. */
 export const OUT = 'cubic-bezier(.23,1,.32,1)';
 export const DRAWER = 'cubic-bezier(.32,.72,0,1)';
-export const FEEDBACK_MS = 160;
 export const SPATIAL_MS = 260;
 
 export const prefersCalm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;

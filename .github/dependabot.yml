@@ -15,12 +15,6 @@ updates:
       - "dependencies"
       - "security"
     groups:
-      radix-ui:
-        patterns:
-          - "@radix-ui/*"
-      dnd-kit:
-        patterns:
-          - "@dnd-kit/*"
       upstash:
         patterns:
           - "@upstash/*"
@@ -31,4 +25,16 @@ updates:
       - dependency-name: "react"
         update-types: ["version-update:semver-major"]
       - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+      # Tailwind 4 moves the PostCSS plugin and renames classes: migrate on purpose
+      - dependency-name: "tailwindcss"
+        update-types: ["version-update:semver-major"]
+      # Whop SDK 2 is a rewrite of the client used by billing and webhooks
+      - dependency-name: "@whop/sdk"
+        update-types: ["version-update:semver-major"]
+      # Motion 15 needs a check of every animation, with and without reduced motion
+      - dependency-name: "motion"
+        update-types: ["version-update:semver-major"]
+      # The types follow the Node version that Vercel runs
+      - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]

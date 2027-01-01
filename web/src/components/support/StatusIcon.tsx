@@ -1,6 +1,5 @@
 "use client"
 
-import * as React from "react"
 import { Check, AlertCircle, AlertTriangle, WifiOff, Lock, HelpCircle, ShieldCheck } from "lucide-react"
 
 type StatusType = "success" | "error" | "warning" | "offline" | "lock" | "info" | "shield"

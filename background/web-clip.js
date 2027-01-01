@@ -19,10 +19,13 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId !== CLIP_ITEM || !text || !tab) return;
   // At once: Chrome opens the panel only inside the press. If it can't, the text waits until the user opens it.
   Promise.resolve(chrome.sidePanel.open({ windowId: tab.windowId })).catch(() => {});
-  chrome.storage.session.set({
+  const keep = (title) => chrome.storage.session.set({
     webClip: {
       id: crypto.randomUUID(), text: text.slice(0, CONTEXT_MAX_CONTENT), cut: text.length > CONTEXT_MAX_CONTENT,
-      title: String(tab.title || '').trim().slice(0, 200), source: PromptProSaveRules.sourceOf(info.pageUrl || tab.url), windowId: tab.windowId, at: Date.now()
+      title: String(title || '').trim().slice(0, 200), source: PromptProSaveRules.sourceOf(info.pageUrl || tab.url), windowId: tab.windowId, at: Date.now()
     }
   });
+  // The press itself lets us see this tab (activeTab), but Chrome may have written the event before that: then ask again
+  if (tab.title) keep(tab.title);
+  else chrome.tabs.get(tab.id).then((now) => keep(now.title), () => keep(''));
 });

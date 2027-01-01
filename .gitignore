@@ -51,6 +51,7 @@ web/test.js
 web/test-supabase.mjs
 web/payload.json
 web/config.json
+web/eval/results/
 
 # Logs
 *.log
@@ -62,8 +63,8 @@ yarn-error.log*
 .vscode/
 .idea/
 .superpowers/
-.claude/worktrees/
-.claude/settings.local.json
+.claude/
+skills-lock.json
 .DS_Store
 Thumbs.db
 desktop.ini

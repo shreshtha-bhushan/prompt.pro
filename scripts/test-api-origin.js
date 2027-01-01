@@ -24,7 +24,7 @@ assert(!patterns.includes('https://*.vercel.app/*'), 'manifest must not trust ev
 // A session linked at the old address goes on at the new one
 assert.strictEqual(store.safe('https://prompt-pro-liart.vercel.app'), PROD);
 assert(patterns.includes(`${PROD}/*`) && !patterns.some((p) => /vercel\.app|accounts\.dev/.test(p)), 'the manifest names the app address, and no old one');
-for (const file of ['background/service-worker.js', 'background/analytics.js', 'background/account-sync.js', 'background/upgrades.js', 'background/sign-in.js', 'content/main.js', 'content/panel-bridge.js']) {
+for (const file of ['background/service-worker.js', 'background/account-sync.js', 'background/upgrades.js', 'background/sign-in.js', 'content/main.js', 'content/panel-bridge.js']) {
   assert(!fs.readFileSync(path.join(root, file), 'utf8').includes('prompt-pro-liart'), `${file} still uses the old address`);
 }
 console.log('PASS  API origin allowlist');

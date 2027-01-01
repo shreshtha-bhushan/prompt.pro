@@ -134,6 +134,3 @@ export function optInCapturing(): void {
   withPostHog((posthog) => posthog.opt_in_capturing())
 }
 
-export const optInPostHog = optInCapturing
-export const optOutPostHog = optOutCapturing
-

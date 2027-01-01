@@ -1,6 +1,5 @@
 "use client"
 
-import * as React from "react"
 import { SupportPageShell } from "@/components/support/SupportPageShell"
 import { SupportCard } from "@/components/support/SupportCard"
 import { StatusIcon } from "@/components/support/StatusIcon"

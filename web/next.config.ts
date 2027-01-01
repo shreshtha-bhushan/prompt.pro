@@ -7,10 +7,18 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
   async redirects() {
+    const moved = [
+      // Before the dashboard had its own addresses. Anything after ? is kept.
+      ...["history", "library", "optimization", "settings"].map((page) => ({ source: `/${page}`, destination: `/dashboard/${page}`, permanent: false })),
+      { source: "/prompt-data", destination: "/dashboard/analytics", permanent: false },
+      // The product's own website tells what PromptPro is
+      ...["about", "demo"].map((page) => ({ source: `/${page}`, destination: "https://promptpro.one", permanent: false })),
+    ];
     // Clerk's live keys work only on promptpro.one, so with them nobody could sign in at the old address.
     // Its /api and /ingest stay, for extensions that have not been updated yet.
-    if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.startsWith("pk_live_")) return [];
+    if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.startsWith("pk_live_")) return moved;
     return [
+      ...moved,
       {
         source: "/:path((?!api/|ingest/|_next/).*)",
         has: [{ type: "host", value: "prompt-pro-liart.vercel.app" }],

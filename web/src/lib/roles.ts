@@ -11,8 +11,6 @@
  *   → Metadata → Public metadata: { "role": "admin" }
  */
 
-import type { User } from "@clerk/nextjs/server";
-
 export type Role = "user" | "admin";
 
 /**

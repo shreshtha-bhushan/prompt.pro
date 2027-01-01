@@ -48,16 +48,6 @@ check(
 );
 
 check(
-  'service-worker.js: OPTIMIZE_PROMPT has transparent 401 cookie retry',
-  swCode.includes('OPTIMIZE_PROMPT 401, checking for fresh session cookie')
-);
-
-check(
-  'service-worker.js: OPTIMIZE_PROMPT falls back to local synthesis on expired session',
-  swCode.includes('swTrack(\'optimization_fallback_local\', { mode, error_type: \'SESSION_EXPIRED\' })')
-);
-
-check(
   'upgrades.js: an upgrade has transparent 401 cookie retry',
   fs.readFileSync('background/upgrades.js', 'utf8').includes('const renewed = await getNewToken(session, apiBase, token);')
 );

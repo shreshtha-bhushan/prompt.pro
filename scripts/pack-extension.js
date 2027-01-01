@@ -1,12 +1,23 @@
 /**
  * Builds the side panel and puts the extension together in build/extension/: what goes to the Chrome Web Store,
- * and what "Load unpacked" should be given. It needs `npm install` in panel/ once.
+ * and what "Load unpacked" should be given. It needs `npm install` in panel/ once. The addresses on the
+ * developer's own computer are left out: to work against a server there, load the repository's folder instead.
  *   node scripts/pack-extension.js
  */
 const fs = require('fs'); const path = require('path'); const { execSync } = require('child_process');
 
 // assets/images belongs to the README
 const PARTS = ['manifest.json', 'background', 'content', 'shared', 'styles', 'assets/icons', 'panel/dist'];
+
+const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)\//;
+
+/** The manifest that people install: it asks for nothing on their own computer */
+function shipped(manifest) {
+  const others = (list) => list.filter((address) => !LOCAL.test(address));
+  manifest.host_permissions = others(manifest.host_permissions);
+  for (const script of manifest.content_scripts) script.matches = others(script.matches);
+  return manifest;
+}
 
 /** Every file that Chrome is told to load, from the extension's folder */
 function named(dir) {
@@ -28,6 +39,8 @@ function named(dir) {
 function pack({ from, to }) {
   fs.rmSync(to, { recursive: true, force: true });
   for (const part of PARTS) fs.cpSync(path.join(from, part), path.join(to, part), { recursive: true });
+  const manifest = path.join(to, 'manifest.json');
+  fs.writeFileSync(manifest, `${JSON.stringify(shipped(JSON.parse(fs.readFileSync(manifest, 'utf8'))), null, 2)}\n`);
   const missing = named(to).filter((file) => !fs.existsSync(path.join(to, file)));
   if (missing.length) throw new Error(`Missing: ${missing.join(', ')}`);
 }

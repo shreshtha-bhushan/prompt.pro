@@ -9,9 +9,9 @@ This document summarizes the threat model for a Chrome extension that injects UI
 | **T1 — UI injection abuse** | Malicious or buggy DOM injection could block Send, steal clicks, or spoof native controls. | Inject a **sibling** before the send control (`insertBefore`), `type="button"`, `stopPropagation` on our UI only, `data-promptpro` markers, no overlay on native buttons. |
 | **T2 — Keylogging / input capture** | Reading every keystroke or full page text and exfiltrating it. | No keystroke logging. Prompt text is read when the user invokes upgrade/apply and, while autocomplete is enabled (the default), as the user types in a supported composer. |
 | **T3 — Unauthorized exfiltration** | Sending prompts or browsing data to third-party servers. | Prompt content is sent only to the PromptPro API, which forwards it to model providers through OpenRouter. Local heuristics are the fallback. |
-| **T4 — Storage disclosure** | Stolen device or malicious extension reading storage. | Settings and data are kept in extension storage; signed-in users' history, library and context notes are also synced to Supabase. Users can clear history/library via the popup. |
-| **T5 — Message spoofing** | Another page sending `chrome.runtime.sendMessage` to the extension. | Message handlers validate **`sender.id === chrome.runtime.id`** so only this extension’s contexts (popup, content, offscreen) are accepted. |
-| **T6 — Clipboard abuse** | Writing sensitive data without user action. | Clipboard use in the popup is **button-triggered** (“Copy”) only. |
+| **T4 — Storage disclosure** | Stolen device or malicious extension reading storage. | Settings and data are kept in extension storage; signed-in users' history, library and context notes are also synced to Supabase. Users can clear history and library in the side panel. |
+| **T5 — Message spoofing** | Another page sending `chrome.runtime.sendMessage` to the extension. | Message handlers validate **`sender.id === chrome.runtime.id`** so only this extension’s contexts (side panel, content, service worker) are accepted. |
+| **T6 — Clipboard abuse** | Writing sensitive data without user action. | Clipboard use in the side panel is **button-triggered** (“Copy”) only. |
 
 Residual risk: **any** content script can be affected by page scripts in the same world; we do not claim immunity from a fully compromised renderer. The design minimizes attack surface and avoids privileged patterns (e.g. no `<all_urls>`).
 
@@ -26,14 +26,14 @@ Residual risk: **any** content script can be affected by page scripts in the sam
 ## Privacy architecture
 
 - **Data locations**: `chrome.storage.local` for settings, history, library, and context blocks; optional `chrome.storage.session` for ephemeral session state.
-- **Data flow**: Content script → `chrome.runtime.sendMessage` → service worker → local scoring, then the PromptPro API (`/api/upgrade`, `/api/optimize`, `/api/autocomplete`) for AI features. Signed-in data syncs through `/api/extension/sync`.
+- **Data flow**: Content script → `chrome.runtime.sendMessage` → service worker → local scoring, then the PromptPro API (`/api/upgrade`, `/api/autocomplete`) for AI features. Signed-in data syncs through `/api/extension/sync`.
 - **Transparency**: Description and UI copy must state that AI features send prompt text to servers, including while typing when autocomplete is on.
-- **User control**: History can be cleared; library entries and context blocks can be deleted from the popup.
+- **User control**: History can be cleared; library entries and context blocks can be deleted in the side panel or the dashboard.
 
 ## Chrome Web Store policy alignment (high level)
 
 - **Single purpose**: Improve prompts on supported AI sites; no unrelated behavior.
-- **Narrow permissions**: `storage`, `activeTab`, and explicit host permissions for listed chat origins only.
+- **Narrow permissions**: `storage`, `activeTab`, `cookies` (PromptPro's own sign-in), `sidePanel`, `contextMenus`, and host permissions for the listed chat sites and app.promptpro.one only. No `tabs` and no `<all_urls>`. The packed extension has no `localhost`.
 - **No undisclosed collection**: Remote transmission of prompts must be disclosed in the listing and privacy policy.
 - **Privacy policy**: Publish a short policy that matches the above (what is sent, what is stored, how to delete).
 

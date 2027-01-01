@@ -1,19 +1,11 @@
 /**
  * PromptPro — Monthly Credit Reset Edge Function
  *
+ * NOT USED any more: since migration 20260818_cron_vault_hardening the hourly job calls public.reset_due_credits() in
+ * the database. Don't schedule this one as well. The source stays for as long as the function is still deployed.
+ *
  * Scans all profiles where credits_reset_at <= now() and resets their
  * credit balance to the plan allotment. Does NOT roll over unused credits.
- *
- * Schedule: Run hourly via Supabase Edge Function scheduler:
- *   supabase functions schedule reset-credits --cron "0 * * * *"
- *
- * Or configure via pg_cron in Supabase:
- *   SELECT cron.schedule(
- *     'reset-credits-hourly',
- *     '0 * * * *',
- *     $$SELECT net.http_post(url:='<YOUR_SUPABASE_FUNCTIONS_URL>/reset-credits',
- *              headers:='{"Authorization": "Bearer <SERVICE_ROLE_KEY>"}'::jsonb)$$
- *   );
  */
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -24,7 +16,7 @@ Deno.serve(async (req: Request) => {
   // or an admin with the service role key
   const authHeader = req.headers.get("Authorization");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (serviceRoleKey && authHeader !== `Bearer ${serviceRoleKey}`) {
+  if (!serviceRoleKey || authHeader !== `Bearer ${serviceRoleKey}`) {
     return new Response("Unauthorized", { status: 401 });
   }
 
