@@ -12,7 +12,7 @@ PromptPro is operated by **Shreshtha Bhushan**, an individual based in **India**
 - Sign-in is handled by Clerk. We don't store your password.
 - Payments are handled by Whop. We never receive your full card number.
 - Each account is limited to its own data.
-- Access to our systems is restricted.
+- Anyone can sign up for PromptPro, but only the people who run it can access our servers and database.
 - We check that payment notices really come from Whop before acting on them.
 
 ## 2. The Chrome extension

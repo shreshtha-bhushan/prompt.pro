@@ -16,7 +16,7 @@ These are needed for the app to work, so they can't be switched off.
 | Your cookie choice | PromptPro | Remembers whether you accepted analytics |
 | App preferences, such as the menu, your last project and your dashboard settings | PromptPro | Shows the app the way you left it |
 | A prompt on its way to Studio | PromptPro | Carries the text from one page to another, and is removed once used |
-| Checkout cookies and storage | Whop | Takes your payment when you buy a plan |
+| Any cookies or storage the checkout needs | Whop | Takes your payment when you buy a plan. Whop's own policy applies. |
 
 ## 2. Analytics, only if you accept
 
