@@ -6,6 +6,7 @@ const assert = require('assert');
 const { boot, jwt, expired, tick } = require('./lib/boot-worker');
 const { cloud, session, uuid, UUID } = require('./lib/fake-cloud');
 
+const isContext = (call) => new URL(call.url).pathname.endsWith('/context');
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
 const B = (n, title, projectId = null, more = {}) => ({ id: uuid(n), title, content: `${title} text`, projectId, createdAt: `2026-01-0${n % 9 + 1}T00:00:00Z`, ...more });
@@ -27,7 +28,7 @@ function start({ accounts, blocks, who = 'user_1', cookie = null, refresh, ...st
     ticks: async () => Object.fromEntries((await b.send('GET_CONTEXT', {})).state.blocks.map((x) => [x.title, x.active])),
     signIn: async (id) => { await b.local.set({ authSession: session(id), authExpired: false }); await settle(); },
     signOut: async () => { await b.local.remove(['authSession']); await settle(); },
-    writes: () => b.calls.filter((x) => x.url.endsWith('/context') && x.body).map((x) => x.body)
+    writes: () => b.calls.filter((x) => isContext(x) && x.body).map((x) => x.body)
   };
 }
 
@@ -50,7 +51,7 @@ const tests = {
   },
   async 'a stale refresh waits a minute, and none is made without asking'() {
     const s = start({ blocks: [] });
-    const reads = () => s.calls.filter((c) => c.url.endsWith('/context')).length;
+    const reads = () => s.calls.filter(isContext).length;
     await s.send('GET_CONTEXT', {}); await s.settle(); assert.strictEqual(reads(), 0);
     await s.send('GET_CONTEXT', { refresh: 'stale' }); await s.settle(); assert.strictEqual(reads(), 1);
     await s.send('GET_CONTEXT', { refresh: 'stale' }); await s.settle(); assert.strictEqual(reads(), 1);
@@ -76,6 +77,20 @@ const tests = {
     await s.send('CONTEXT_SET_RULE', { id: RULES.id, rule: 'a2', on: true }); assert.deepStrictEqual(await off(), []);
     await s.send('CONTEXT_SAVE_BLOCK', { id: RULES.id, title: 'Rules', content: '- a2', projectId: ACME.id, off: [] }); assert.strictEqual(await off(), undefined);
     assert(!s.writes().some((w) => 'off' in w));
+  },
+  async 'every note of a large account arrives, and one deleted elsewhere goes'() {
+    const many = Array.from({ length: 1200 }, (_, i) => B(i + 1, `N${i + 1}`));
+    const s = start({ accounts: { user_1: { projects: [ACME], blocks: many } }, blocks: [B(5000, 'Deleted elsewhere')] });
+    const { blocks, projects } = await s.refresh();
+    assert.deepStrictEqual([blocks.length, blocks.some((b) => b.title === 'Deleted elsewhere'), projects.length], [1200, false, 1]);
+  },
+  async 'a note that the plan has no room for is refused with the reason, and one made signed out waits on the device'() {
+    const s = start({ accounts: { user_1: { projects: [], blocks: [B(1, 'One')], most: { notes: 1 } } }, blocks: [B(1, 'One'), { ...B(2, 'Waits'), pending: true }] });
+    const res = await s.send('CONTEXT_SAVE_BLOCK', { title: 'Two', content: 'x' });
+    assert.deepStrictEqual([res.ok, res.code, res.message], [false, 'PLAN_LIMIT', 'Your plan has no room for another note. Delete one, or get a larger plan.']);
+    const { blocks } = await s.refresh();
+    assert.deepStrictEqual(blocks.map((b) => [b.title, !!b.pending]), [['One', false], ['Waits', true]]);
+    assert.strictEqual((await s.send('CONTEXT_SAVE_BLOCK', { id: uuid(1), title: 'One', content: 'changed' })).ok, true);
   },
   async 'a failed answer and an incomplete answer remove nothing'() {
     const s = start({ accounts: { user_1: { projects: [], blocks: [B(2, 'Kept')] } }, blocks: [{ ...B(1, 'Only here'), active: true }, B(2, 'Kept')] });

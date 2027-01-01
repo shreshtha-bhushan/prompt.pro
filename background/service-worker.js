@@ -1282,6 +1282,7 @@ const CONTEXT_ERRORS = {
   BUSY: 'Too many changes at once. Try again in a minute.',
   TOO_LATE: 'This is deleted already.',
   RULES_EXIST: 'Rules were added on another device. Check them, then save yours again.',
+  PLAN_LIMIT: 'Your plan has no room for another note. Delete one, or get a larger plan.',
   UNSAVED: "Some changes haven't reached your account yet."
 };
 
@@ -1443,6 +1444,24 @@ async function updatePrompts(forAccount, change) {
 }
 
 const callContextApi = (userId, action = null) => callAccountApi('/api/extension/context', userId, action);
+const readAccountContext = (userId) => readAllParts('/api/extension/context', userId, 'blocks');
+
+/**
+ * Reads an account of any size: the server sends `list` in parts, and the rest with the first one. `complete` tells whether
+ * it is the whole list, so that a missing item was deleted. An older server sends one answer and may leave items out.
+ */
+async function readAllParts(path, userId, list) {
+  const res = await callAccountApi(`${path}?after=`, userId);
+  if (!res.data || res.data.next === undefined) return res;
+  const all = { ...res.data, complete: true };
+  for (let next = all.next; next;) {
+    const { data, ...failed } = await callAccountApi(`${path}?after=${next}`, userId);
+    if (!data) return failed;
+    all[list] = all[list].concat(data[list]);
+    next = data.next;
+  }
+  return { data: all };
+}
 
 /** Calls a route as `userId`. Resolves to { data } or { code }, with `noConnection` when nothing answered. */
 async function callAccountApi(path, userId, action = null) {
@@ -1527,7 +1546,7 @@ async function refreshContext() {
   const { userId } = await withContext((s) => { s.contextMeta.checkedAt = Date.now(); });
   if (!userId) return false;
   await uploadPending(userId);
-  const { data } = await callContextApi(userId);
+  const { data } = await readAccountContext(userId);
   const valid = Array.isArray(data?.projects) && Array.isArray(data?.blocks);
   const { state } = await withContext((s) => {
     if (s.contextMeta.ownerId !== userId) return; // another account's answer

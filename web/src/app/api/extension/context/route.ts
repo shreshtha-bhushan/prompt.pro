@@ -10,7 +10,8 @@ import { resolveAuthUserId } from "@/lib/auth-resolver";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { rateLimit, buildRateLimitResponse } from "@/lib/ratelimit";
 import { contextActionSchema } from "@/lib/validations/api";
-import { changeContext, readContext } from "@/lib/context-store";
+import { changeContext, readContext, readContextPage } from "@/lib/context-store";
+import { pageStart } from "@/lib/pages";
 import { getCorsHeaders, handleOptions } from "@/lib/cors";
 
 export const dynamic = "force-dynamic";
@@ -20,12 +21,12 @@ export async function OPTIONS(request: NextRequest) {
 }
 
 /** The signed-in user's id, or the response that ends the request. */
-async function authorize(request: NextRequest, headers: Record<string, string>): Promise<string | Response> {
+async function authorize(request: NextRequest, headers: Record<string, string>, isLaterPage = false): Promise<string | Response> {
   const userId = await resolveAuthUserId(request);
   if (!userId) {
     return NextResponse.json({ error: "unauthorized", code: "AUTH_REQUIRED" }, { status: 401, headers });
   }
-  const limit = await rateLimit("sync", userId);
+  const limit = await rateLimit(isLaterPage ? "syncPage" : "sync", userId);
   return limit.success ? userId : buildRateLimitResponse(limit, headers);
 }
 
@@ -40,9 +41,12 @@ function unavailable(headers: Record<string, string>, label: string, error: unkn
 export async function GET(request: NextRequest) {
   const headers = getCorsHeaders(request);
   try {
-    const userId = await authorize(request, headers);
+    const after = pageStart(request.url);
+    const userId = await authorize(request, headers, !!after);
     if (typeof userId !== "string") return userId;
-    return NextResponse.json(await readContext(getAdminClient(), userId), { headers });
+    if (after === undefined) return NextResponse.json({ error: "invalid_request", code: "VALIDATION_FAILED" }, { status: 400, headers });
+    const data = after === null ? await readContext(getAdminClient(), userId) : await readContextPage(getAdminClient(), userId, after);
+    return NextResponse.json(data, { headers });
   } catch (error: unknown) {
     return unavailable(headers, "[Context GET Error]", error);
   }

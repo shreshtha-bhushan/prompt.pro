@@ -42,9 +42,9 @@ const stubs: Record<string, string> = {
 };
 registerHooks({
   resolve(specifier, context, next) {
-    if (specifier === "@/lib/validations/api") return next(new URL("../validations/api.ts", import.meta.url).href, context);
     const stub = stubs[specifier];
-    return stub ? { url: `data:text/javascript,${encodeURIComponent(stub)}`, shortCircuit: true } : next(specifier, context);
+    if (stub) return { url: `data:text/javascript,${encodeURIComponent(stub)}`, shortCircuit: true };
+    return next(specifier.startsWith("@/lib/") ? new URL(`../${specifier.slice(6)}.ts`, import.meta.url).href : specifier, context);
   },
 });
 const { GET, POST } = await import("../../app/api/extension/sync/route.ts");

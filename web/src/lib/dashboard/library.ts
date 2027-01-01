@@ -16,8 +16,8 @@ const NOT_SAVED = saveErrorMessage({ message: "" }, "");
 /** All of it, or null when a part could not be read. */
 export async function readLibrary(client: Db, userId: string): Promise<Library | null> {
   const [items, projects] = await Promise.all([
-    readAll<Note>((from, to) => client.from("snippets").select(COLUMNS).eq("user_id", userId).order("created_at", { ascending: false }).order("id").range(from, to)),
-    readAll<Project>((from, to) => client.from("projects").select("id,name").eq("user_id", userId).order("created_at").order("id").range(from, to)),
+    readAll<Note>((from, to) => client.from("snippets").select(COLUMNS).eq("user_id", userId).order("created_at", { ascending: false }).order("id").range(from, to), Infinity),
+    readAll<Project>((from, to) => client.from("projects").select("id,name").eq("user_id", userId).order("created_at").order("id").range(from, to), Infinity),
   ]);
   return items && projects && { items: items.rows, projects: projects.rows };
 }

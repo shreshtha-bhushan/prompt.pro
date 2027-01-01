@@ -17,6 +17,7 @@
 import type { Metadata } from "next";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
+import { BillingPeriod } from "@/components/BillingPeriod";
 import { CheckoutEmbed } from "@/components/CheckoutEmbed";
 import { getEntitlement } from "@/lib/entitlement";
 import { PLAN_CONFIG } from "@/lib/plans";
@@ -81,6 +82,7 @@ export default async function UpgradePage({
             <div className="text-[20px] font-semibold text-white capitalize">
               {planName} · {period === "annual" ? "Annual" : "Monthly"}
             </div>
+            <BillingPeriod tier={tier} period={period} />
           </div>
 
           <div className="h-px bg-white/[0.05]" />

@@ -41,3 +41,8 @@ it("can be taken back", async () => {
   cloud.failing = () => 500;
   assert.equal(await unsavePrompt(cloud.as("u1"), "u1", answer.id), false);
 });
+it("says when the plan has no room, and that it is there when it was saved before", async () => {
+  await cloud.db.query("insert into snippets (user_id, title, content, type) select 'u1', 'p' || i, 'c', 'snippet' from generate_series(1, 25) i");
+  assert.equal((await save("Menu", "one")).state, "full");
+  assert.equal((await save("p1", "c")).state, "there");
+});

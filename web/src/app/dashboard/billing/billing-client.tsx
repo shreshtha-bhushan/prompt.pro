@@ -34,7 +34,8 @@ export function BillingClient({ plan, status }: { plan: Promise<EntitlementSnaps
 const Compare = (props: Parameters<typeof PlanTable>[0]) => <>
   <h2 className="lab">Compare plans</h2>
   <PlanTable {...props} />
-  <p className="why">{count(CREDIT_COSTS.quick, "credit")} is one Quick upgrade. Advanced uses {CREDIT_COSTS.advanced}, Max uses {CREDIT_COSTS.max}.</p>
+  <p className="why">{count(CREDIT_COSTS.quick, "credit")} is one Quick upgrade. Advanced uses {CREDIT_COSTS.advanced}, Max uses {CREDIT_COSTS.max}. Unused credits do not carry over to the next month.</p>
+  <p className="why">Every plan includes projects, reply checking, saving from any website, finding notes and continuing in another AI, with no limit.</p>
 </>
 
 function Yours({ plan }: { plan: Promise<EntitlementSnapshot | null> }) {

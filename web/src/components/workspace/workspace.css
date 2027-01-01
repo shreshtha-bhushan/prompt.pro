@@ -381,7 +381,7 @@ a.cta{color:var(--on-light)}
 .plans{width:100%;border-collapse:collapse;table-layout:fixed}
 .plans :is(th,td){height:48px;padding:0 16px;text-align:left;font-size:16px;font-weight:500;border-top:1px solid var(--line)}
 .plans :is(th,td):first-child{width:26%;font-size:15px;font-weight:400;color:var(--soft)}
-.plans thead :is(th,td){height:auto;padding:16px 16px 10px;border:0;font-weight:600}
+.plans thead :is(th,td){height:auto;padding:16px 16px 10px;border:0;font-weight:600;vertical-align:top}
 .plans thead b{display:block;font-size:34px;line-height:40px;font-weight:700;letter-spacing:-.02em}
 .plans thead small{font-size:14px;font-weight:400;color:var(--soft)}
 .plans tfoot :is(th,td){height:68px}

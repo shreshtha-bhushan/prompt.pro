@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@supabase/supabase-js";
-import { findOrCreateProfile } from "../profile-store.ts";
+import { findOrCreateProfile, syncAdmin } from "../profile-store.ts";
 
 type Row = Record<string, unknown>;
 
@@ -76,6 +76,27 @@ describe("findOrCreateProfile", () => {
       "read", "POST auth user", "insert resolution=ignore-duplicates", "read",
       "GET auth user", "DELETE auth user", // the library reads a user before it deletes one
     ]);
+  });
+});
+
+describe("syncAdmin", () => {
+  const changes = async (profile: Parameters<typeof syncAdmin>[1], isAdmin: boolean, status = 204) => {
+    const sent: unknown[] = [];
+    const client = createClient("http://fake.test", "key", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: async (input, init) => { sent.push([init?.method, new URL(String(input)).search, JSON.parse(String(init?.body))]); return new Response(status === 204 ? null : "{}", { status }); } },
+    });
+    await syncAdmin(client, profile, isAdmin);
+    return sent;
+  };
+  it("writes who is an admin only when it changed, both ways", async () => {
+    assert.deepEqual(await changes({ ...paid, is_admin: false }, true), [["PATCH", "?clerk_id=eq.user_1", { is_admin: true }]]);
+    assert.deepEqual(await changes({ ...paid, is_admin: true }, false), [["PATCH", "?clerk_id=eq.user_1", { is_admin: false }]]);
+    for (const [row, now] of [[{ ...paid, is_admin: true }, true], [{ ...paid, is_admin: false }, false], [paid, false], [null, true]] as const) assert.deepEqual(await changes(row, now), []);
+  });
+  it("never stops a page when it fails", async (t) => {
+    t.mock.method(console, "error", () => {});
+    await changes({ ...paid, is_admin: false }, true, 400);
   });
 });
 

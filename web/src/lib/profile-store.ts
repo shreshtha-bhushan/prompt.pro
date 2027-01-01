@@ -13,6 +13,16 @@ export interface ClerkIdentity {
   fullName: string;
 }
 
+/**
+ * Copies to the profile whether someone is an admin, which only Clerk knows, so that the database gives admins no limits.
+ * Writes only when it changed. Before the migration that adds the column this fails, and nothing depends on it.
+ */
+export async function syncAdmin(supabase: SupabaseClient, profile: { clerk_id: string; is_admin?: boolean } | null, isAdmin: boolean): Promise<void> {
+  if (!profile || (profile.is_admin ?? false) === isAdmin) return;
+  const { error } = await supabase.from("profiles").update({ is_admin: isAdmin }).eq("clerk_id", profile.clerk_id);
+  if (error) console.error("[syncAdmin] Error:", error.message);
+}
+
 export async function findOrCreateProfile(
   supabase: SupabaseClient,
   userId: string,

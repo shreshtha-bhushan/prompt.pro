@@ -3,13 +3,16 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import type { Note } from "../../library-notes.ts";
 import { openCloud, type Cloud } from "./cloud.ts";
 import { addItem, arrange, blanksIn, changeItem, clearPrompts, deleteItem, deleteProject, moveNote, promptsOf, notesOf, readLibrary, saveProject } from "../library.ts";
+import { readHome } from "../home.ts";
+import { countThings } from "../sidebar-counts.ts";
 
 let cloud: Cloud;
 const ID = "00000000-0000-4000-8000-000000000001";
 const P = "00000000-0000-4000-8000-0000000000aa";
 const mine = () => cloud.as("u1");
 const words = async () => (await cloud.db.query<Note>("select title, content, type, project_id from snippets order by title")).rows;
-before(async () => { cloud = await openCloud(); });
+// A plan without limits: these tests are about other things
+before(async () => { cloud = await openCloud(); await cloud.addUser("u1", { plan: "max" }); });
 after(() => cloud.close());
 beforeEach(async () => { cloud.failing = () => 0; cloud.mostRows = 1000; await cloud.db.query("delete from snippets"); await cloud.db.query("delete from projects"); });
 const add = (more: Partial<Parameters<typeof addItem>[2]> = {}) => addItem(mine(), "u1", { id: ID, kind: "note", projectId: null, title: "Voice", content: "Short.", ...more });
@@ -26,6 +29,12 @@ describe("reading", () => {
     assert.equal(all!.items.length, 40);
     assert.equal(promptsOf(all!.items).length, 20);
     assert.deepEqual(all!.projects.map((p) => p.name), ["Acme"]);
+  });
+  it("more than 10,000 prompts and notes", async () => {
+    await cloud.db.query("insert into snippets (user_id, title, content, type) select 'u1', 'T' || n, 'x', case when n % 2 = 0 then 'context' else 'snippet' end from generate_series(1, 21000) n");
+    assert.equal((await readLibrary(mine(), "u1"))!.items.length, 21000);
+    assert.equal((await countThings(mine(), "u1")).generalNotes, 10500);
+    assert.equal((await readHome(mine(), "u1", Date.now())).notes!.length, 10500);
   });
   it("null when a part of it could not be read", async () => {
     cloud.failing = (r) => (r.path.includes("projects") ? 500 : 0);

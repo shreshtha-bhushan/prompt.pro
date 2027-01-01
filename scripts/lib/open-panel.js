@@ -18,8 +18,8 @@ const RULES = "script-src 'self'; object-src 'self'";
 /** Sessions that outlive the minutes the tests skip */
 const as = (id, name = id === 'user_1' ? 'Asha Rao' : 'Ben Ode') => { const s = session(id, jwt({ sub: id, exp: Math.floor(Date.now() / 1000) + 1e7 })); return { ...s, user: { ...s.user, name } }; };
 
-const MODES = { free: ['quick'], plus: ['quick', 'advanced'], max: ['quick', 'advanced', 'max'] };
-const LIMITS = { free: { contextBlocks: 5, savedPrompts: 25 }, plus: { contextBlocks: 50, savedPrompts: 250 }, max: { contextBlocks: 'unlimited', savedPrompts: 'unlimited' } };
+const MODES = { free: ['quick', 'advanced'], plus: ['quick', 'advanced'], max: ['quick', 'advanced', 'max'] };
+const LIMITS = { free: { contextBlocks: 15, savedPrompts: 25 }, plus: { contextBlocks: 100, savedPrompts: 250 }, max: { contextBlocks: 'unlimited', savedPrompts: 'unlimited' } };
 
 /** Runs `check` until it passes. Nothing here has to guess how long a busy computer takes. */
 async function until(check, ms = 10000) {

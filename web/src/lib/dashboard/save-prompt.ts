@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isPlanLimit } from "../library-notes.ts";
 
-export type SavedPrompt = { state: "saved"; id: string } | { state: "there" } | { state: "failed" };
+export type SavedPrompt = { state: "saved"; id: string } | { state: "there" } | { state: "full" } | { state: "failed" };
 
 /** Saves a text to the Library, once. The type is the one that the extension's sync takes along. */
 export async function savePrompt(client: Pick<SupabaseClient, "from">, userId: string, title: string, content: string): Promise<SavedPrompt> {
@@ -8,6 +9,7 @@ export async function savePrompt(client: Pick<SupabaseClient, "from">, userId: s
   if (same.error) return { state: "failed" };
   if (same.data.some((prompt) => prompt.content === content)) return { state: "there" };
   const { data, error } = await client.from("snippets").insert({ user_id: userId, title, content, type: "snippet" }).select("id");
+  if (isPlanLimit(error)) return { state: "full" };
   return error || !data?.[0] ? { state: "failed" } : { state: "saved", id: data[0].id };
 }
 /** For Undo. Answers whether it worked. */

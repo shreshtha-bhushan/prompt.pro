@@ -20,7 +20,7 @@ export async function readHome(client: Db, userId: string, now: number): Promise
   const [recent, times, notes] = await Promise.all([
     nextPage(client, userId, { size: 6 }).then((page) => page.rows, () => null),
     client.from(LOGS).select("created_at,score_before,score_after").eq("user_id", userId).gte("created_at", new Date(now - DAYS * DAY).toISOString()).order("created_at", { ascending: false }).limit(FIRST_TIMES),
-    readAll<NotePlace>((from, to) => client.from("snippets").select("id,project_id,kind,source_site").eq("user_id", userId).eq("type", "context").order("id").range(from, to)),
+    readAll<NotePlace>((from, to) => client.from("snippets").select("id,project_id,kind,source_site").eq("user_id", userId).eq("type", "context").order("id").range(from, to), Infinity),
   ]);
   return { recent, times: times.data && toTimes(times.data), scores: times.data && toScores(times.data), notes: notes && notes.rows };
 }
