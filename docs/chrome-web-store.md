@@ -69,10 +69,10 @@ PromptPro is not affiliated with or endorsed by OpenAI, Anthropic, Google or xAI
 
 | Field | File |
 |---|---|
-| Store icon, 128x128 | `assets/brand/chrome-store-icon-128.png` |
+| Store icon, 128x128 | `assets/store/icon-128.png` |
 | Screenshots, 1280x800, in this order | `assets/store/screenshot-1-context.png` to `screenshot-5-library.png` |
-| Small promo tile, 440x280 | `assets/brand/chrome-store-promo-440x280.png` |
-| Marquee, 1400x560 | `assets/brand/chrome-store-marquee-1400x560.png` |
+| Small promo tile, 440x280 | `assets/store/promo-440x280.png` |
+| Marquee, 1400x560 | `assets/store/marquee-1400x560.png` |
 
 `node scripts/make-store-pictures.js` makes the screenshots again from the built panel. Their content is invented.
 

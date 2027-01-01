@@ -33,7 +33,7 @@ const server = await createServer({
         cut.getContext('2d').drawImage(box.querySelector('canvas'), 0, 0);
         return cut.toDataURL('image/webp', quality);
       };
-      // The star of web/public/icon.svg without its tile. Paper prepares every picture on white: here on the tile's black, so that there is no edge
+      // The star of assets/brand/mark-white.svg, without a tile. Paper prepares every picture on white: here on the tile's black, so that there is no edge
       const alone = async () => {
         const icon = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M16 4C16 13 21 16 28 16C21 16 16 19 16 28C16 19 11 16 4 16C11 16 16 13 16 4Z" fill="#FFFFFF"/></svg>';
         const context = CanvasRenderingContext2D.prototype; const { fillRect } = context;

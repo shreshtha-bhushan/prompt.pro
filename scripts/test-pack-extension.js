@@ -18,7 +18,7 @@ const tests = {
     pack({ from: root, to: out });
     const all = files(out);
     assert.deepStrictEqual([...new Set(all.map((f) => f.split('/')[0]))].sort(), ['assets', 'background', 'content', 'manifest.json', 'panel', 'shared', 'styles']);
-    for (const f of ['background/service-worker.js', 'background/upgrades.js', 'content/panel-bridge.js', 'panel/dist/index.html', 'panel/dist/licenses.txt', 'panel/dist/star.png', 'assets/icons/icon128.png']) assert(all.includes(f), f);
+    for (const f of ['background/service-worker.js', 'background/upgrades.js', 'content/panel-bridge.js', 'panel/dist/index.html', 'panel/dist/licenses.txt', 'panel/dist/star.png', 'assets/icons/icon-128.png']) assert(all.includes(f), f);
     assert.deepStrictEqual(all.filter((f) => /node_modules|\.map$|\.tsx?$|\.test\.|popup|^assets\/(?!icons)|\.env/.test(f)), []);
   },
   'asks for no permission to read the address of every tab'() {

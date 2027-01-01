@@ -41,11 +41,11 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">{PATHS[name]}</svg>;
 }
 
-/** Our star */
+/** Our star: the shape of assets/brand/mark-white.svg, filling the box */
 export function Mark({ size = 18, className }: { size?: number; className?: string }) {
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <path d="M16 2C16 12 21 16 30 16 21 16 16 20 16 30 16 20 11 16 2 16 11 16 16 12 16 2Z" />
+      <path d="M16 2C16 12.5 21.833 16 30 16C21.833 16 16 19.5 16 30C16 19.5 10.167 16 2 16C10.167 16 16 12.5 16 2Z" />
     </svg>
   );
 }

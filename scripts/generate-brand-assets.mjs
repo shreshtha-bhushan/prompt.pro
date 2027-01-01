@@ -1,16 +1,15 @@
-// Renders every file in assets/brand from one source of truth.
-// Run from the repo root (needs `npm install` in web/):  node scripts/generate-brand-assets.mjs
+// Draws our logo once and writes it everywhere it is used: assets/, the web app and, if its folder is given, the landing page.
+// Run from the repo root (needs `npm install` in web/):  node scripts/generate-brand-assets.mjs [folder of PromptProLanding]
 import { createRequire } from 'node:module';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sharp = createRequire(path.join(root, 'web', 'package.json'))('sharp');
-const out = path.join(root, 'assets', 'brand');
 const font = path.join(root, 'web/node_modules/geist/dist/fonts/geist-sans');
 
-// Same geometry as icons/icon.svg, on a 32-unit grid.
+// Our star, on a 32-unit grid. Every other drawing of it, in code or in a picture, has this shape.
 const STAR = 'M16 4C16 13 21 16 28 16C21 16 16 19 16 28C16 19 11 16 4 16C11 16 16 13 16 4Z';
 
 // Continuous-curvature corner (superellipse), the shape iOS icons use.
@@ -155,33 +154,60 @@ function ico(images) {
 }
 
 const flatMark = (c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="${c}" d="${STAR}"/></svg>\n`;
-const favicons = await Promise.all([16, 32, 48].map(async (size) => ({ size, data: await iconPng(size, { detail: false, star: size === 16 ? 1.22 : 1.1 }) })));
+// Small sizes have a larger star, without glow and rim.
+const small = (size) => iconPng(size, { detail: false, star: size === 16 ? 1.22 : 1.1 });
+const [x16, x32, x48] = await Promise.all([16, 32, 48].map(small));
+const favicon = ico([{ size: 16, data: x16 }, { size: 32, data: x32 }, { size: 48, data: x48 }]);
+const faviconSvg = svg(32, 32, '0 0 32 32', icon({ detail: false, star: 1.1 })) + '\n';
+const [x192, x512, maskable, apple, store] = await Promise.all([
+  iconPng(192), iconPng(512), iconPng(512, { shape: 'square', star: 0.8 }), iconPng(180, { shape: 'square', star: 0.92 }), iconPng(128, {}, 16),
+]);
 
 const files = {
-  'google-oauth-logo-120.png': iconPng(120),
-  'icon.svg': svg(1024, 1024, '0 0 32 32', icon()) + '\n',
-  'mark-white.svg': flatMark('#FFFFFF'),
-  'mark-black.svg': flatMark('#0A0A0A'),
-  'icon-1024.png': iconPng(1024),
-  'icon-512.png': iconPng(512),
-  'icon-192.png': iconPng(192),
-  'icon-maskable-512.png': iconPng(512, { shape: 'square', star: 0.8 }),
-  'apple-touch-icon-180.png': iconPng(180, { shape: 'square', star: 0.92 }),
-  'favicon-16.png': favicons[0].data,
-  'favicon-32.png': favicons[1].data,
-  'favicon-48.png': favicons[2].data,
-  'favicon.ico': ico(favicons),
-  'wordmark-on-dark.png': wordmark('dark'),
-  'wordmark-on-light.png': wordmark('light'),
-  'chrome-store-icon-128.png': iconPng(128, {}, 16),
-  'chrome-store-promo-440x280.png': scene(440, 280, { iconSize: 84, nameSize: 38, top: 0.17, horizon: 0.79 }),
-  'chrome-store-marquee-1400x560.png': scene(1400, 560, { headline: 'Write better prompts. Instantly.', iconSize: 68, nameSize: 44, headSize: 84, top: 0.2, horizon: 0.76 }),
-  'social-share-1200x630.png': scene(1200, 630, { headline: 'Write better prompts. Instantly.', iconSize: 72, nameSize: 46, headSize: 74, top: 0.24, horizon: 0.76 }),
+  'assets/brand/icon.svg': svg(1024, 1024, '0 0 32 32', icon()) + '\n',
+  'assets/brand/icon-1024.png': iconPng(1024),
+  'assets/brand/icon-512.png': x512,
+  'assets/brand/icon-192.png': x192,
+  'assets/brand/icon-maskable-512.png': maskable,
+  'assets/brand/apple-touch-icon-180.png': apple,
+  'assets/brand/favicon.svg': faviconSvg,
+  'assets/brand/favicon.ico': favicon,
+  'assets/brand/mark-white.svg': flatMark('#FFFFFF'),
+  'assets/brand/mark-black.svg': flatMark('#0A0A0A'),
+  'assets/brand/wordmark-on-dark.png': wordmark('dark'),
+  'assets/brand/wordmark-on-light.png': wordmark('light'),
+  'assets/brand/google-oauth-logo-120.png': iconPng(120),
+  'assets/brand/social-share-1200x630.png': scene(1200, 630, { headline: 'Write better prompts. Instantly.', iconSize: 72, nameSize: 46, headSize: 74, top: 0.24, horizon: 0.76 }),
+  'assets/icons/icon-16.png': x16,
+  'assets/icons/icon-32.png': x32,
+  'assets/icons/icon-48.png': x48,
+  'assets/icons/icon-128.png': store,
+  'assets/store/icon-128.png': store,
+  'assets/store/promo-440x280.png': scene(440, 280, { iconSize: 84, nameSize: 38, top: 0.17, horizon: 0.79 }),
+  'assets/store/marquee-1400x560.png': scene(1400, 560, { headline: 'Write better prompts. Instantly.', iconSize: 68, nameSize: 44, headSize: 84, top: 0.2, horizon: 0.76 }),
 };
 
-await mkdir(out, { recursive: true });
-await Promise.all(Object.entries(files).map(async ([name, data]) => {
-  const buf = await data;
-  await writeFile(path.join(out, name), buf);
-  console.log(`${name.padEnd(36)} ${(buf.length / 1024).toFixed(1)} KB`);
-}));
+// Both websites have the same files under the same names. Next.js makes the <link> tags from those in app/.
+const site = (app) => ({
+  [`${app}/favicon.ico`]: favicon,
+  [`${app}/icon.svg`]: faviconSvg,
+  [`${app}/apple-icon.png`]: apple,
+  'public/icon-192.png': x192,
+  'public/icon-512.png': x512,
+  'public/icon-maskable-512.png': maskable,
+});
+
+async function write(folder, list) {
+  for (const [name, data] of Object.entries(list)) {
+    const buf = Buffer.from(await data);
+    await mkdir(path.dirname(path.join(folder, name)), { recursive: true });
+    await writeFile(path.join(folder, name), buf);
+    console.log(`${path.relative(root, path.join(folder, name)).padEnd(60)} ${(buf.length / 1024).toFixed(1)} KB`);
+  }
+}
+
+const landing = process.argv[2] && path.resolve(process.argv[2]);
+if (landing) await access(path.join(landing, 'app', 'layout.tsx')); // stops here if it is another folder
+await write(root, files);
+await write(path.join(root, 'web'), site('src/app'));
+if (landing) await write(landing, site('app'));

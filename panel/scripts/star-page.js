@@ -2,7 +2,7 @@ import { ShaderMount, toProcessedHeatmap } from '@paper-design/shaders';
 import { fragmentShaderSource } from '@ui/logo-shader-heat';
 import { LOOKS, picture, uniforms } from '@ui/logo-shader-settings';
 
-// The same star as web/public/icon.svg
+// The same star as assets/brand/mark-white.svg
 const ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0A0A0A"/><path d="M16 4C16 13 21 16 28 16C21 16 16 19 16 28C16 19 11 16 4 16C11 16 16 13 16 4Z" fill="#FFFFFF"/></svg>');
 const asData = (blob) => new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(blob); });
 const frame = () => new Promise((resolve) => { requestAnimationFrame(resolve); });

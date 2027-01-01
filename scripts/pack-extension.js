@@ -6,7 +6,7 @@
  */
 const fs = require('fs'); const path = require('path'); const { execSync } = require('child_process');
 
-// assets/images belongs to the README
+// The rest of assets/ is for the store, the README and the websites
 const PARTS = ['manifest.json', 'background', 'content', 'shared', 'styles', 'assets/icons', 'panel/dist'];
 
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)\//;
