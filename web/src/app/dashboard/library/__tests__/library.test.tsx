@@ -13,6 +13,8 @@ import { LibraryClient } from '../library-client';
 const server = vi.hoisted(() => ({ readLibrary: vi.fn(), addItem: vi.fn(), changeItem: vi.fn(), deleteItem: vi.fn(), clearPrompts: vi.fn(), deleteProject: vi.fn(), moveNote: vi.fn(), saveProject: vi.fn(), countProjectBlocks: vi.fn() }));
 vi.mock('@/lib/dashboard/library', async (real) => ({ ...(await real<object>()), ...Object.fromEntries(Object.entries(server).filter(([k]) => k !== 'countProjectBlocks')) }));
 vi.mock('@/lib/library-notes', async (real) => ({ ...(await real<object>()), countProjectBlocks: server.countProjectBlocks }));
+const events = vi.hoisted(() => ({ trackEvent: vi.fn() }));
+vi.mock('@/lib/posthog', () => events);
 
 let turn = 0;
 /** Every test has its own ids, because deleted ones stay hidden */
@@ -330,6 +332,7 @@ it('Free with 15 notes: the limit is explained before anything is typed', async 
   const all = [...Array.from({ length: 13 }, (_, i) => note(i + 1, 'A')), note(14, 'B'), note(15, null)];
   await open(lib(...all), '/dashboard/library?project=A&new=note', { plan: 'free' });
   expect(screen.getByRole('heading', { name: 'Free keeps 15 notes' })).toBeInTheDocument();
+  expect(events.trackEvent.mock.calls).toEqual([['limit_reached', { limit: 'note' }]]);
   expect(item()).toHaveTextContent('Delete one, or get Plus for 100 notes.');
   expect(within(item()).queryByRole('textbox')).toBeNull();
   expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/dashboard/billing');
@@ -343,6 +346,7 @@ it('a new note belongs to the project that is open', async () => {
   server.addItem.mockImplementation(async (_db, _user, v) => saved(note(9, v.projectId, { id: v.id, title: v.title, content: v.content })));
   await press('Save note');
   expect(server.addItem.mock.calls[0][2]).toMatchObject({ kind: 'note', projectId: 'A' });
+  expect(events.trackEvent.mock.calls).toEqual([['note_created', { source: 'dashboard' }]]);
   expect(titles()).toEqual(['Voice']);
   expect(gets()).toHaveTextContent('Warm.');
 });
@@ -470,11 +474,13 @@ it('a taken project name gives its message; a new project is opened', async () =
   fireEvent.change(box.getByRole('textbox', { name: 'Name' }), { target: { value: 'Acme' } });
   await press('Create project', box);
   expect(box.getByRole('alert')).toHaveTextContent('You already have a project called Acme.');
+  expect(events.trackEvent).not.toHaveBeenCalled();
   await later(2000);
   fireEvent.change(box.getByRole('textbox', { name: 'Name' }), { target: { value: 'Cafe' } });
   await press(/Create project|Try again/, box);
   await later(1000);
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Cafe');
+  expect(events.trackEvent.mock.calls).toEqual([['project_created', { source: 'dashboard' }]]);
 });
 
 it('renames a project', async () => {

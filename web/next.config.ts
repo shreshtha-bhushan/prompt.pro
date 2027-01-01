@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.resolve(__dirname),
   },
+  // PostHog's addresses end with a slash. A redirect would lose events that are sent as a page closes.
+  skipTrailingSlashRedirect: true,
   async redirects() {
     const moved = [
       // Before the dashboard had its own addresses. Anything after ? is kept.
@@ -34,6 +36,10 @@ const nextConfig: NextConfig = {
       {
         source: "/ingest/static/:path*",
         destination: "https://us-assets.i.posthog.com/static/:path*",
+      },
+      {
+        source: "/ingest/array/:path*",
+        destination: "https://us-assets.i.posthog.com/array/:path*",
       },
       {
         source: "/ingest/:path*",

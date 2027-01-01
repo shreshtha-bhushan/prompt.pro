@@ -2,7 +2,7 @@
 
 **Last updated:** January 1, 2027
 
-This policy covers cookies and similar browser storage in the PromptPro web app (app.promptpro.one). What analytics records is described in the [Privacy Policy](/privacy).
+This policy covers cookies and similar browser storage on our website (promptpro.one) and in our web app (app.promptpro.one). What analytics records is described in the [Privacy Policy](/privacy).
 
 PromptPro is operated by **Shreshtha Bhushan**, an individual based in **India**.
 
@@ -22,13 +22,13 @@ These are needed for the app to work, so they can't be switched off.
 
 | What | Set by | Why |
 |---|---|---|
-| Analytics cookies and browser storage | PostHog | Shows which pages and features people use. May include session recordings. |
+| Analytics cookies and browser storage | PostHog | Shows how people find PromptPro, and which pages, buttons and features they use. May include session recordings. |
 
-Nothing from PostHog is loaded in the web app until you press **Accept** in the cookie banner.
+Nothing from PostHog is loaded until you press **Accept** in the cookie banner. Your answer covers both sites, so we ask once and remember it for a year.
 
 ## 3. Changing your choice
 
-Press **Cookie settings** at the bottom of this page and choose again. You can also clear PromptPro's site data in your browser.
+Press **Cookie settings** at the bottom of this page, or at the bottom of promptpro.one, and choose again. You can also clear PromptPro's site data in your browser.
 
 ## 4. Contact
 

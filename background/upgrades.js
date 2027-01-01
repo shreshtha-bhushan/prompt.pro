@@ -284,7 +284,11 @@ async function finishUpgrade(id, { rewritten }) {
   });
   if (!ended) return;
   await noteUpgrade();
-  swTrack('optimization_run', { mode: ended.mode, source: 'panel', is_local: ended.basic, strategy: ended.strategy, tone: ended.tone });
+  const { before, after } = ended.result.score;
+  swTrack('optimization_run', {
+    mode: ended.mode, source: 'panel', site: ended.siteId || null, is_local: ended.basic, strategy: ended.strategy, tone: ended.tone,
+    notes: ended.blocks.length, score_before: before, score_after: after
+  });
   if (!ended.basic) await refreshEntitlement(ended.owner);
 }
 
@@ -294,7 +298,7 @@ const loseUpgrade = (id, code) => endUpgrade(id, 'lost', { code, message: "We co
 async function endUpgrade(id, state, error) {
   const ended = await changeUpgrade(id, (u) => Object.assign(u, { state, error }));
   if (!ended) return;
-  swTrack('optimization_failed', { mode: ended.mode, error_type: error.code, source: 'panel' });
+  swTrack('optimization_failed', { mode: ended.mode, error_type: error.code, site: ended.siteId || null, source: 'panel' });
   if (ended.owner) await refreshEntitlement(ended.owner);
 }
 

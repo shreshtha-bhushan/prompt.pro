@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { Cookie } from "lucide-react"
+import { readConsent, writeConsent, type Choice } from "@/lib/consent"
 import { optInCapturing, optOutCapturing } from "@/lib/posthog"
 
 const OPEN = "promptpro:cookie-settings"
@@ -14,18 +15,10 @@ export function CookieConsentBanner() {
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const consent = localStorage.getItem("promptpro_cookie_consent")
-      if (!consent) {
-        // Small delay for smooth entry
-        const timer = setTimeout(() => setVisible(true), 800)
-        return () => clearTimeout(timer)
-      } else if (consent === "declined") {
-        optOutCapturing()
-      } else if (consent === "accepted") {
-        optInCapturing()
-      }
-    }
+    if (readConsent()) return
+    // Small delay for smooth entry
+    const timer = setTimeout(() => setVisible(true), 800)
+    return () => clearTimeout(timer)
   }, [])
 
   useEffect(() => {
@@ -34,20 +27,12 @@ export function CookieConsentBanner() {
     return () => window.removeEventListener(OPEN, open)
   }, [])
 
-  const handleAccept = () => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem("promptpro_cookie_consent", "accepted")
-    }
-    optInCapturing()
+  const choose = (choice: Choice) => {
+    const before = readConsent()
+    writeConsent(choice)
     setVisible(false)
-  }
-
-  const handleDecline = () => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem("promptpro_cookie_consent", "declined")
-    }
-    optOutCapturing()
-    setVisible(false)
+    if (choice === "declined") optOutCapturing()
+    else if (before !== "accepted") optInCapturing()
   }
 
   if (!visible) return null
@@ -68,7 +53,7 @@ export function CookieConsentBanner() {
               Analytics cookies
             </h4>
             <p className="text-[12.5px] text-white/60 leading-relaxed font-sans">
-              With your OK, PostHog shows us which pages and features people use. It may record your screen, which can include a prompt. See our{" "}
+              With your OK, PostHog shows us which pages and features people use. It may record your clicks and screens, with all text hidden. See our{" "}
               <Link
                 href="/privacy"
                 className="text-white hover:underline underline-offset-4 font-medium"
@@ -83,14 +68,14 @@ export function CookieConsentBanner() {
         <div className="flex items-center gap-2.5 pt-1">
           <button
             type="button"
-            onClick={handleAccept}
+            onClick={() => choose("accepted")}
             className="flex-1 h-[34px] rounded-xl bg-white text-[#111111] text-[12px] font-semibold hover:bg-white/90 transition-all font-sans"
           >
             Accept
           </button>
           <button
             type="button"
-            onClick={handleDecline}
+            onClick={() => choose("declined")}
             className="flex-1 h-[34px] rounded-xl bg-white/[0.06] border border-white/[0.08] text-white/70 hover:text-white hover:bg-white/[0.1] text-[12px] font-medium transition-all font-sans"
           >
             Decline

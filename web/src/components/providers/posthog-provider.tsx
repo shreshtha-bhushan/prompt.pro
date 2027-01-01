@@ -5,6 +5,9 @@ import { usePathname, useSearchParams } from "next/navigation"
 import { useUser } from "@clerk/nextjs"
 import { identifyUser, resetUser, trackPageview } from "@/lib/posthog"
 
+/** PostHog's own name for it. The reports leave these people out. */
+const ours = (role: string) => (role === "admin" ? { $internal_or_test_user: true } : {})
+
 export function PostHogProvider({ children }: { children: React.ReactNode }) {
   return (
     <>
@@ -41,8 +44,7 @@ function PageviewTracker() {
 
 /**
  * Identifies the signed-in Clerk user in PostHog.
- * Also attaches plan_tier from Clerk public metadata when available.
- * Resets anonymous identity on sign-out.
+ * Without name and email address: the account ID is enough. The server sets the plan.
  */
 function UserIdentifier() {
   const { user, isLoaded, isSignedIn } = useUser()
@@ -51,13 +53,10 @@ function UserIdentifier() {
     if (!isLoaded) return
 
     if (isSignedIn && user) {
+      const role = String((user.publicMetadata as any)?.role ?? "user")
       identifyUser(user.id, {
-        email: user.primaryEmailAddress?.emailAddress,
-        name: user.fullName || user.firstName,
-        username: user.username,
-        // plan_tier is stored in Clerk public metadata by the Whop webhook handler
-        plan_tier: (user.publicMetadata as any)?.plan_tier ?? "free",
-        role: (user.publicMetadata as any)?.role ?? "user",
+        role,
+        ...ours(role),
         created_at: user.createdAt?.toISOString(),
       })
     } else if (isLoaded && !isSignedIn) {

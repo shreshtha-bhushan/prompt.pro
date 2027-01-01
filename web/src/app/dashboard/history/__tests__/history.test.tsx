@@ -9,6 +9,8 @@ import { HistoryClient } from '../history-client';
 
 const server = vi.hoisted(() => ({ nextPage: vi.fn(), oneUpgrade: vi.fn(), deleteUpgrade: vi.fn(), clearUpgrades: vi.fn(), savePrompt: vi.fn(), unsavePrompt: vi.fn() }));
 vi.mock('@/lib/dashboard/rows', async (real) => ({ ...(await real<object>()), nextPage: server.nextPage, oneUpgrade: server.oneUpgrade, deleteUpgrade: server.deleteUpgrade, clearUpgrades: server.clearUpgrades }));
+const events = vi.hoisted(() => ({ trackEvent: vi.fn() }));
+vi.mock('@/lib/posthog', () => events);
 vi.mock('@/lib/dashboard/save-prompt', () => ({ savePrompt: server.savePrompt, unsavePrompt: server.unsavePrompt }));
 
 const NOW = new Date(2026, 11, 28, 15).getTime();
@@ -382,9 +384,11 @@ it('saves to the Library, says so only when it is true, and offers Undo', async 
   press('Save to Library');
   await later(0);
   expect(screen.getByText('Couldn’t save it. Check your connection and try again.')).toBeInTheDocument();
+  expect(events.trackEvent).not.toHaveBeenCalled();
   press('Try again');
   await later(0);
   expect(screen.getByText('Saved to Library')).toBeInTheDocument();
+  expect(events.trackEvent.mock.calls).toEqual([['prompt_saved', { source: 'dashboard' }]]);
   expect(screen.getByRole('button', { name: 'In your Library' })).toBeDisabled();
   press('Undo');
   await later(0);

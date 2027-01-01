@@ -78,3 +78,20 @@ describe("findOrCreateProfile", () => {
     ]);
   });
 });
+
+describe("onCreated", () => {
+  it("is called once for a new account, and never for one that exists", async () => {
+    let created = 0;
+    const f = fakeSupabase();
+    await findOrCreateProfile(f.client, "user_1", identity, () => { created++; });
+    await findOrCreateProfile(f.client, "user_1", identity, () => { created++; });
+    assert.equal(created, 1);
+  });
+
+  it("is not called for the request that loses the race", async () => {
+    let created = 0;
+    const f = fakeSupabase({ onCreateUser: (rows) => { if (!rows.length) rows.push({ ...paid }); } });
+    await findOrCreateProfile(f.client, "user_1", identity, () => { created++; });
+    assert.equal(created, 0);
+  });
+});
