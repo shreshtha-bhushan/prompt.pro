@@ -17,7 +17,7 @@
 
 import { prepareUpgrade } from "@/lib/upgrade-request";
 import type { NextRequest } from "next/server";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { resolveAuthUserId } from "@/lib/auth-resolver";
 import { modeFor } from "@/lib/dashboard/costs";
 import { runMeteredUpgrade, type ModelOutcome } from "@/lib/metered-upgrade";
@@ -29,6 +29,8 @@ import { logPrefix, isRequestId } from "@/lib/request-id";
 import { estimateTokens, type ModelSlot } from "@/lib/models";
 import { runUpgradeModel } from "@/lib/run-upgrade";
 import { isEngineV4Enabled } from "@/lib/engine";
+import { flushPosthog, posthogServer } from "@/lib/posthog-server";
+import { upgradeEvent } from "@/lib/upgrade-event";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -87,6 +89,15 @@ export async function POST(request: NextRequest) {
     { userId, requestId, input: parsed, inputTokens, mode, startedAt },
     { ...upgradeDeps(userId, lp), runModel }
   );
+
+  // The extension signs in with a token and reports its own upgrades
+  const event = request.headers.has("authorization") ? null : upgradeEvent({ userId, requestId, mode, strategy: parsed.strategy }, reply);
+  if (event) {
+    after(async () => {
+      posthogServer.capture(event);
+      await flushPosthog();
+    });
+  }
   return upgradeResponse(reply, corsHeaders);
 
   async function runModel(deadlineAt: number, slot: ModelSlot): Promise<ModelOutcome> {

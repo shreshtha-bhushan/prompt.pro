@@ -240,6 +240,13 @@ const tests = {
     assert.deepStrictEqual([w.one().state, w.posts().length, w.history().length, w.events.filter((e) => e.event === 'optimization_run').length], ['done', 1, 1, 1]);
     assert.strictEqual((await w.send('RESUME_UPGRADES', {}, { tab: { id: 5 }, url: 'https://claude.ai/' })).ok, false);
   },
+  async 'an upgrade is counted with its site and scores, and never with its text'() {
+    const w = work(); await w.start(); await settle();
+    const { properties } = w.events.find((e) => e.event === 'optimization_run');
+    const { score } = w.one().result;
+    assert.deepStrictEqual([properties.site, properties.source, properties.notes, properties.score_before, properties.score_after], ['claude', 'panel', 1, score.before, score.after]);
+    assert.ok(!/write a post|Warm|Acme/.test(JSON.stringify(w.events)));
+  },
   async 'a basic rewrite adds the notes, but not when they are in the message already'() {
     for (const attached of [false, true]) {
       const w = work(); await w.start({ basic: true, attached }); await settle();
@@ -290,6 +297,7 @@ const tests = {
   async 'our pages open in a new tab, and Get Ultra names the plan'() {
     const w = work(); for (const type of ['HISTORY', 'LIBRARY', 'ACCOUNT', 'BILLING', 'PRIVACY', 'UPGRADE']) await w.send(`OPEN_${type}`);
     for (const tier of ['max', 'x&y=1']) await w.send('OPEN_UPGRADE', { tier });
+    await settle(); assert.deepStrictEqual(w.events.filter((e) => e.event === 'plans_opened').map((e) => e.properties.tier), [null, 'max', null]);
     assert.deepStrictEqual(w.opened, ['dashboard/history', 'dashboard/library', 'dashboard/settings', 'dashboard/billing', 'privacy', 'upgrade', 'upgrade?tier=max', 'upgrade'].map((p) => `${PROD}/${p}`));
   },
   async 'signing out while one runs says so and keeps it; signing out anyway drops it'() {

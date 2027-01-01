@@ -153,6 +153,7 @@ export async function POST(request: NextRequest) {
           properties: {
             previous_tier: applied.previous_tier,
             reason: kind === "payment_failed" ? "payment_failed" : "membership_deactivated",
+            $set: { plan_tier: "free" },
           },
         });
       } else if (applied.granted) {
@@ -164,6 +165,7 @@ export async function POST(request: NextRequest) {
             billing_period: plan?.period,
             previous_tier: applied.previous_tier,
             membership_id: membershipId,
+            $set: { plan_tier: plan?.tier },
           },
         });
       }

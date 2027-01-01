@@ -68,6 +68,29 @@ If the type check complains about pages that do not exist, delete `web/.next` an
 
 The credits are reset every hour in the database by `reset_due_credits()`. The Edge Function in `supabase/functions/reset-credits` is no longer used.
 
+## Analytics
+
+PostHog counts what people do. The landing page, the web app, the server and the extension send to the same project, so one person can be followed from the first visit to the payment.
+
+| Event | Sent by | Says |
+|---|---|---|
+| `$pageview`, `$autocapture`, recordings | Landing page and web app, after Accept | Pages and clicks. In the web app without any text |
+| `section_viewed`, `get_clicked`, `plan_clicked` | Landing page, after Accept | How far people read, and which button or plan |
+| `signed_up` | Server | A new account, with `from` (the button) and `utm_*` (the campaign) |
+| `extension_installed`, `extension_authenticated` | Extension | The install, and each sign-in. Not each new token |
+| `optimization_run`, `optimization_failed` | Extension, or the server for Studio | `source` is `extension`, `panel` or `dashboard`. With `site`, `mode`, scores, or `error_type` |
+| `upgrade_used` | Extension | The result was put into the message |
+| `context_attached`, `project_selected`, `project_created`, `selection_saved`, `notes_found`, `rules_checked`, `continued` | Extension | The features of the chat pages and the panel |
+| `note_created`, `prompt_saved`, `project_created` | Web app, after Accept | The same in the dashboard |
+| `limit_reached`, `plans_opened`, `checkout_started` | Web app after Accept, and the extension | What leads to a payment |
+| `checkout_completed`, `plan_canceled`, `plan_downgraded` | Server, from Whop's webhook | The payment, and the end of a plan |
+| `input_detection_failed` | Extension | The button found no place on an AI website |
+
+- Never send the text of a prompt, a note, a reply, a title, a name or an email address. `web/src/lib/tracking-privacy.ts` takes the query off every address and hides text in recordings.
+- The cookie `promptpro_cookie_consent` holds the answer for promptpro.one and app.promptpro.one. Without `accepted`, PostHog is not even downloaded.
+- Nothing is sent by `npm run dev` or by a preview of a branch. People with the role `admin` are left out of the reports once they have pressed Accept while signed in.
+- `scripts/posthog-setup.ts` is the PromptPro dashboard. Without `--write` it only tries every query. A new event needs a line here and, if it answers a question, a report there: `node scripts/test-posthog-reports.js` checks both.
+
 ## Release
 
 - **Website:** Vercel builds `main`. A merge to `main` is a release.

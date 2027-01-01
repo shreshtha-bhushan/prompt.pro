@@ -27,6 +27,7 @@ import { projectHref } from "@/lib/dashboard/places"
 import { useUndoDelete } from "@/lib/dashboard/undo"
 import { isContextNote, sourceLabel, type Note, type Project } from "@/lib/library-notes"
 import { featureLimits, planLabel, PLAN_CONFIG } from "@/lib/plans"
+import { trackEvent } from "@/lib/posthog"
 import { takeServerAnswer } from "@/lib/server-answer"
 import { hostOf, parseRules } from "@/lib/shared"
 import { copyText, CopyButton } from "@/ui/CopyButton"
@@ -205,6 +206,7 @@ function Place({ kind, project, library, patch, failed, onAgain, onSync }: { kin
     const answer = await addItem(db, userId, { id: newId.current.id, kind, projectId, title: sent.title, content: sent.content })
     if (answer.state !== "saved") return answer
     newId.current = { from: "", id: "" }
+    trackEvent(note ? "note_created" : "prompt_saved", { source: "dashboard" })
     settle(from, sent, answer.row)
     refresh()
     setAddress({ id: answer.row.id, new: null }, "replace")
@@ -231,12 +233,16 @@ function Place({ kind, project, library, patch, failed, onAgain, onSync }: { kin
     toast(`Moved to ${to.name}`, () => void move(item, item.project_id ?? null))
   }
 
+  const full = !!limit && isNew
+  useEffect(() => { if (full) trackEvent("limit_reached", { limit: kind }) }, [full, kind])
   const copyTo = async (item: Note, to: Project) => {
+    if (limit) trackEvent("limit_reached", { limit: kind })
     if (limit) return sheet.open(limit.title, <><p className="soft">{limit.says}</p><Go className="cta wide" href="/dashboard/billing">See plans</Go></>)
     const source = item.source_site ? { site: item.source_site, url: item.source_url ?? null } : undefined
     const answer = await addItem(db, userId, { id: crypto.randomUUID(), kind, projectId: to === GENERAL ? null : to.id, title: item.title ?? "", content: item.content ?? "", source }).catch(() => null)
     if (answer?.state !== "saved") return toast(answer?.state === "failed" ? answer.message : "Couldn’t copy it. Check your connection and try again.", undefined, "bad")
     const made = answer.row
+    trackEvent("note_created", { source: "copy" })
     setSwitch(userId, made.id, false)
     patch(put(made))
     refresh()

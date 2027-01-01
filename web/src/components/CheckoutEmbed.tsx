@@ -2,6 +2,7 @@
 
 import Script from 'next/script';
 import { useEffect, useRef, useState } from 'react';
+import { trackEvent } from '@/lib/posthog';
 
 interface WhopCheckout {
   create(element: 'checkout'): { mount(target: HTMLElement): void };
@@ -29,13 +30,16 @@ declare global {
 interface CheckoutEmbedProps {
   /** Whop plan ID (plan_...). A product ID does not work here. */
   planId: string;
+  /** What is counted when the checkout opens */
+  tier: string;
+  period: 'monthly' | 'annual';
   /** Clerk user ID. Whop copies it onto the payment, and the webhook upgrades this user. */
   userId: string;
   sandbox: boolean;
 }
 
 /** Whop's embedded checkout: https://docs.whop.com/developer/guides/embed-checkout */
-export function CheckoutEmbed({ planId, userId, sandbox }: CheckoutEmbedProps) {
+export function CheckoutEmbed({ planId, tier, period, userId, sandbox }: CheckoutEmbedProps) {
   const container = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -59,12 +63,13 @@ export function CheckoutEmbed({ planId, userId, sandbox }: CheckoutEmbedProps) {
           onComplete: () => window.location.assign('/dashboard/billing?status=succeeded'),
         });
       checkout.create('checkout').mount(container.current);
+      trackEvent('checkout_started', { tier, billing_period: period });
     } catch (err) {
       console.error('[CheckoutEmbed] Whop checkout did not start:', err);
       setFailed(true);
     }
     return () => checkout?.destroy();
-  }, [ready, planId, userId, sandbox]);
+  }, [ready, planId, tier, period, userId, sandbox]);
 
   return (
     <>

@@ -79,7 +79,7 @@ If the law where you live requires a legal basis, we rely on these:
 |---|---|
 | Providing the Service, your account and billing | Our contract with you |
 | Security, preventing abuse, fixing errors and understanding usage | Our legitimate interest in running a safe, useful product |
-| Analytics cookies and session recordings in the web app | Your consent |
+| Analytics cookies and session recordings on our website and in the web app | Your consent |
 | Tax, accounting and legal requests | Legal obligation |
 
 We don't make decisions about you by automated means that have legal or similarly serious effects.
@@ -117,14 +117,14 @@ We may also share information if the law requires it, to protect people's safety
 | Type | What it does | Your choice |
 |---|---|---|
 | **Essential** | Keeps you signed in and remembers your settings | Needed for the Service to work |
-| **Web app analytics (PostHog)** | Shows which pages and features people use. May include session recordings. When you're signed in, this is linked to your name, email address and plan. | Off until you press **Accept** in the cookie banner |
-| **Extension analytics (PostHog)** | Records actions such as upgrades, copies, attaching context (which site, how many notes and how long, never their names or text), checking a reply (which site, whether it was the last reply or selected text, and how many rules were kept, broken or left to you, never their text or the reply), continuing in another AI (from which AI to which, how many rules and notes went along, and whether a reply did, never their text), finding notes for a message (which AI, how many were found and turned on, never their names or your message) and saving text from a chat or a website (which AI, or only that it was a website, whether it was a context note or a prompt, and how long, never its text, title, project or address). When you're signed in, this is linked to your account and email address. | On by default. Switch off **Usage Analytics** in the extension. |
-| **Service events (PostHog)** | Our servers record events such as a completed upgrade or a plan change, linked to your account ID | Part of running the Service. Email us to object. |
+| **Website and web app analytics (PostHog)** | Shows how people find PromptPro, and which pages, buttons and features they use. May include session recordings. When you're signed in, this is linked to your account ID and plan, together with your earlier visits in the same browser. We don't send PostHog your name or email address. | Off until you press **Accept** in the cookie banner |
+| **Extension analytics (PostHog)** | Records actions such as signing in, upgrades (which AI, which settings, how many notes, and the scores before and after, never the text), putting an upgrade in your message, opening our plans, attaching context (which site, how many notes and how long, never their names or text), checking a reply (which site, whether it was the last reply or selected text, and how many rules were kept, broken or left to you, never their text or the reply), continuing in another AI (from which AI to which, how many rules and notes went along, and whether a reply did, never their text), finding notes for a message (which AI, how many were found and turned on, never their names or your message) and saving text from a chat or a website (which AI, or only that it was a website, whether it was a context note or a prompt, and how long, never its text, title, project or address). When you're signed in, this is linked to your account ID. | On by default. Switch off **Usage Analytics** in the extension. |
+| **Service events (PostHog)** | Our servers record events such as a new account (and the button or campaign that led to it), a completed upgrade or a plan change, linked to your account ID | Part of running the Service. Email us to object. |
 | **Website statistics (Vercel)** | Counts visits to promptpro.one without analytics cookies | Contact us with any concerns |
 
-Session recordings hide what you type into form fields. However, recordings and automatic click tracking in the web app may capture other text on the screen, such as a prompt in your history. Both stay off unless you accept analytics cookies.
+Recordings and automatic click tracking in the web app hide all text, both what is on the screen and what you type, so your prompts, notes and project names aren't in them. On our website only what you type is hidden. Both stay off unless you accept analytics cookies.
 
-To change your cookie choice in the web app, press **Cookie settings** at the bottom of this page. The [Cookie Policy](/cookies) lists what is stored.
+Your choice covers our website and the web app. To change it, press **Cookie settings** at the bottom of either one. The [Cookie Policy](/cookies) lists what is stored.
 
 ## 7. How long we keep data
 

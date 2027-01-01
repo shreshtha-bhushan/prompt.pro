@@ -98,6 +98,8 @@ export default async function UpgradePage({
             {planId ? (
               <CheckoutEmbed
                 planId={planId}
+                tier={tier}
+                period={period === "annual" ? "annual" : "monthly"}
                 userId={userId}
                 sandbox={process.env.WHOP_SANDBOX === "true"}
               />

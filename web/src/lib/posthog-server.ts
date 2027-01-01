@@ -5,7 +5,9 @@ let _client: PostHog | null = null;
 function getClient(): PostHog {
   if (!_client) {
     const apiKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
-    if (!apiKey || apiKey === "phc_placeholder") {
+    // What we do while developing, or on a preview of a branch, must not be counted with real customers
+    const practice = process.env.NODE_ENV === "development" || process.env.VERCEL_ENV === "preview";
+    if (!apiKey || apiKey === "phc_placeholder" || practice) {
       // Return a no-op stub when key is not configured yet
       return {
         capture: () => {},

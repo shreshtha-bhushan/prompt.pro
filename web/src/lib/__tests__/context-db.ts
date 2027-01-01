@@ -35,7 +35,7 @@ export async function createContextDb(): Promise<PGlite> {
   await db.exec(migration("20261227074245_snippet_source.sql"));
   await db.exec(migration("20261230130524_snippet_kind.sql"));
   await db.exec(migration("20261230130533_snippet_web_source.sql"));
-  await db.exec(migration("20270101120000_plan_item_limits.sql"));
+  await db.exec(migration("20270101160503_plan_item_limits.sql"));
   return db;
 }
 

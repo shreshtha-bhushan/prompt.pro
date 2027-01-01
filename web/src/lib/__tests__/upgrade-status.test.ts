@@ -11,7 +11,7 @@ world.upgradeStatus = { user: "user_a", limits: [], allowed: true, db: null };
 
 const none = "export const";
 const stubs: Record<string, string> = {
-  "next/server": "export const NextResponse = { json: (body, init) => Response.json(body, init) };",
+  "next/server": "export const after = null; export const NextResponse = { json: (body, init) => Response.json(body, init) };",
   "@clerk/nextjs/server": `${none} clerkClient = null;`,
   "@/lib/auth-resolver": `${none} resolveAuthUserId = async () => globalThis.upgradeStatus.user;`,
   "@/lib/ratelimit": `${none} rateLimit = async (type, id) => { globalThis.upgradeStatus.limits.push(type + ' ' + id); return { success: globalThis.upgradeStatus.allowed }; }; ${none} buildRateLimitResponse = (_r, headers) => Response.json({ code: 'RATE_LIMITED' }, { status: 429, headers });`,
@@ -21,6 +21,8 @@ const stubs: Record<string, string> = {
   "@/lib/upgrade-request": `${none} prepareUpgrade = null;`,
   "@/lib/dashboard/costs": `${none} modeFor = null;`,
   "@/lib/models": `${none} estimateTokens = null;`,
+  "@/lib/posthog-server": `${none} posthogServer = null; ${none} flushPosthog = null;`,
+  "@/lib/upgrade-event": `${none} upgradeEvent = null;`,
   "@/lib/engine": `${none} isEngineV4Enabled = null;`,
   "./entitlement": `${none} checkWhopAccess = null; ${none} ensureProfile = null;`,
   "./openrouter": `${none} callOpenRouter = null;`,

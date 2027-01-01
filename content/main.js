@@ -2248,6 +2248,7 @@
               forAccount: STATE.account ?? undefined // made signed out, it goes to whoever signs in
             }
           });
+          chrome.runtime.sendMessage({ type: 'TRACK_EVENT', payload: { eventName: 'upgrade_used', properties: { site: adapter.siteId, source: 'extension', strategy: appliedStrategy } } });
           if (STATE.aiFailed) showToast('Basic rewrite applied', 'success');
           else showToast('Prompt Upgraded', 'success', delta > 0 ? delta : null);
 

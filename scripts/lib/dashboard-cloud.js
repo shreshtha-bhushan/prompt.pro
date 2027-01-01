@@ -27,7 +27,7 @@ const BASE = `
 const MIGRATIONS = ['20260813_paywall_schema', '20260818120000_function_security', '20260818130000_rls_hardening', '20260824_credit_ledger_reasons', '20261104_history_retention_180d',
   '20261225162332_credit_reservations', '20261225162350_whop_events_atomic', '20261225162354_history_user_indexes', '20261225_profiles_lockdown', '20261227074240_projects',
   '20261227074245_snippet_source', '20261228081753_history_retention_by_plan', '20261228085552_usage_summary',
-  '20261230130524_snippet_kind', '20261230130533_snippet_web_source', '20270101120000_plan_item_limits'];
+  '20261230130524_snippet_kind', '20261230130533_snippet_web_source', '20270101160503_plan_item_limits'];
 
 async function openDb() {
   const { PGlite } = await import(require('url').pathToFileURL(path.join(ROOT, 'web/node_modules/@electric-sql/pglite/dist/index.js')).href);

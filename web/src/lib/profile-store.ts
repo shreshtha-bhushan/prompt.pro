@@ -26,7 +26,9 @@ export async function syncAdmin(supabase: SupabaseClient, profile: { clerk_id: s
 export async function findOrCreateProfile(
   supabase: SupabaseClient,
   userId: string,
-  getIdentity: () => Promise<ClerkIdentity>
+  getIdentity: () => Promise<ClerkIdentity>,
+  /** Called once for each new account */
+  onCreated?: () => void
 ): Promise<any> {
   const read = async () => {
     const { data, error } = await supabase
@@ -84,7 +86,10 @@ export async function findOrCreateProfile(
     .select()
     .maybeSingle();
   if (error) throw new Error(`profile insert failed: ${error.message}`);
-  if (inserted) return inserted;
+  if (inserted) {
+    onCreated?.();
+    return inserted;
+  }
 
   // Lost the race. Use the winner's row and remove the shadow user made above.
   const winner = await read();
