@@ -20,6 +20,7 @@ const UNLIMITED = { tier: 'max', limits: { savedPrompts: 'unlimited', contextBlo
 const FREE = { tier: 'free', limits: { savedPrompts: 25, contextBlocks: 5 } };
 const PLUS = { tier: 'plus', limits: { savedPrompts: 250, contextBlocks: 50 } };
 const six = [1, 2, 3, 4, 5, 6].map((n) => block(n));
+const sixteen = Array.from({ length: 16 }, (_, i) => ({ ...block(i + 1), createdAt: `2026-01-${String(i + 1).padStart(2, '0')}T00:00:00Z` }));
 
 const LINES = ['Launch is in March.', 'No discounts before then.'];
 const REPLY = LINES.join('\n\n');
@@ -435,9 +436,9 @@ const chatgpt = {
     assert.strictEqual(await p.said(), 'Saved on this device');
     assert.strictEqual(p.worker.store.promptDb.contextBlocks.find((b) => b.content === REPLY).pending, true);
   }],
-  'signed out, the Free limit stays and the plan is not asked for': [{ signedIn: false, plan: null, blocks: six.map((b) => ({ ...b, pending: true })) }, async (p) => {
+  'signed out, the Free limit stays and the plan is not asked for': [{ signedIn: false, plan: null, blocks: sixteen.map((b) => ({ ...b, pending: true })) }, async (p) => {
     await p.openForm();
-    assert.match(await p.form.innerText(), /You've used all 5 context blocks on Free\./);
+    assert.match(await p.form.innerText(), /You've used all 15 context blocks on Free\./);
     assert.strictEqual(p.planRequests(), 0);
   }],
   'an upgrade is seen when the user comes back to the open form': [{ plan: FREE, blocks: six }, async (p) => {
@@ -455,7 +456,7 @@ const chatgpt = {
     await p.save(); await closed(p);
     assert.strictEqual(await p.said(), 'Saved to Acme Co');
   }],
-  'a plan stored without limits is asked for once': [{ plan: PLUS, blocks: six, store: { entitlementSnapshot: { tier: 'plus' } } }, async (p) => {
+  'a plan stored without limits is asked for once': [{ plan: PLUS, blocks: sixteen, store: { entitlementSnapshot: { tier: 'plus' } } }, async (p) => {
     await p.openForm(); await p.page.waitForTimeout(400);
     assert.doesNotMatch(await p.form.innerText(), /You've used all/);
     assert.strictEqual(await p.field('save').isDisabled(), false);
@@ -590,7 +591,7 @@ const chatgpt = {
     assert.strictEqual(await p.field('text').inputValue(), REPLY);
     assert.deepStrictEqual(p.saves(), []);
   }],
-  'one press asks for the plan again before it says that the plan is full': [{ plan: PLUS, blocks: six, store: { entitlementSnapshot: { tier: 'plus' } } }, async (p) => {
+  'one press asks for the plan again before it says that the plan is full': [{ plan: PLUS, blocks: sixteen, store: { entitlementSnapshot: { tier: 'plus' } } }, async (p) => {
     await p.saveNow();
     assert.strictEqual(await p.said(), 'Saved to Acme Co');
     assert.strictEqual(p.planRequests(), 1);

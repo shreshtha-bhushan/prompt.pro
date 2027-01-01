@@ -39,7 +39,7 @@ const KEYS = [
   'currentProjectId', 'contextMeta', 'pendingDeletes', 'syncStatus', 'upgrades', 'signIn', 'firstUse',
   'activity', 'panelSounds', 'pp_analytics_opt_out'
 ];
-const NO_PLAN: Plan = { known: false, tier: 'free', isAdmin: false, creditsBalance: 0, monthlyCredits: 0, creditsResetAt: null, allowedModes: ['quick'], limits: null };
+const NO_PLAN: Plan = { known: false, tier: 'free', isAdmin: false, creditsBalance: 0, monthlyCredits: 0, creditsResetAt: null, allowedModes: ['quick', 'advanced'], limits: null };
 
 type Owned = { owner?: string | null };
 type Raw = Record<string, any>;

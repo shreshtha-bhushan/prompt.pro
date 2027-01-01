@@ -37,7 +37,7 @@ Use one account per person. Don't create extra accounts to get more free credits
 
 | Plan | Price | Credits every 30 days | Upgrade modes |
 |---|---|---|---|
-| Free | $0 | 50 | Quick |
+| Free | $0 | 50 | Quick, Advanced |
 | Plus | $10 per month | 500 | Quick, Advanced |
 | Ultra | $25 per month | 2,000 | Quick, Advanced, Max |
 

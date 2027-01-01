@@ -328,12 +328,12 @@ it('says what does not fit', async () => {
   expect(within(gets()).getByText('Note 11').closest('li')).toHaveTextContent('Not read: only 10 fit');
 });
 
-it('Free with 5 notes: the limit is explained before anything is typed', async () => {
-  const five = [1, 2, 3].map((n) => note(n, 'A')).concat(note(4, 'B'), note(5, null));
-  await open(lib(...five), '/dashboard/library?project=A&new=note', { plan: 'free' });
-  expect(screen.getByRole('heading', { name: 'Free keeps 5 notes' })).toBeInTheDocument();
+it('Free with 15 notes: the limit is explained before anything is typed', async () => {
+  const all = [...Array.from({ length: 13 }, (_, i) => note(i + 1, 'A')), note(14, 'B'), note(15, null)];
+  await open(lib(...all), '/dashboard/library?project=A&new=note', { plan: 'free' });
+  expect(screen.getByRole('heading', { name: 'Free keeps 15 notes' })).toBeInTheDocument();
   expect(events.trackEvent.mock.calls).toEqual([['limit_reached', { limit: 'note' }]]);
-  expect(item()).toHaveTextContent('Delete one, or get Plus for 50 notes.');
+  expect(item()).toHaveTextContent('Delete one, or get Plus for 100 notes.');
   expect(within(item()).queryByRole('textbox')).toBeNull();
   expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/dashboard/billing');
 });
@@ -396,15 +396,15 @@ it('copies a note to another project, where it starts off, with Undo', async () 
 });
 
 it('copying waits for unsaved words, and explains a full plan', async () => {
-  const five = [1, 2, 3, 4, 5].map((n) => note(n, 'A'));
-  await open(lib(...five), '/dashboard/library?project=A', { plan: 'free' });
+  const all = Array.from({ length: 15 }, (_, i) => note(i + 1, 'A'));
+  await open(lib(...all), '/dashboard/library?project=A', { plan: 'free' });
   write('Note', 'more');
   expect(within(item()).queryByRole('button', { name: 'Copy to project' })).toBeNull();
   await press('Cancel');
   await press('Copy to project');
   fireEvent.click(screen.getByRole('menuitem', { name: 'General' })); await later();
   expect(server.addItem).not.toHaveBeenCalled();
-  expect(screen.getByRole('dialog', { name: 'Free keeps 5 notes' })).toHaveTextContent('Delete one, or get Plus for 50 notes.');
+  expect(screen.getByRole('dialog', { name: 'Free keeps 15 notes' })).toHaveTextContent('Delete one, or get Plus for 100 notes.');
 });
 
 it('exports what is saved, also what is switched off, and says when words are missing', async () => {

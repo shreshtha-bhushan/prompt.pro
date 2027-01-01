@@ -104,9 +104,9 @@ const savedTests = {
     const p = await w.openPanel(); await g.reached(); await savePrompt(p, 'Mine'); g.open(); await synced(w);
     await until(() => eq([saved(w), titles(w.mine().library)], [['Mine'], ['Mine']]));
   }],
-  'a prompt missing from a full answer is kept, but not sent again': [{ store: both(uuid(7), uuid(5)), account: { library: Array.from({ length: 500 }, (_, n) => ({ id: uuid(1000 + n), title: `P${n}`, text: 'x' })) } }, async (w) => {
+  'a prompt missing from a full answer is kept, but not sent again': [{ store: both(uuid(7), uuid(5)), account: { library: Array.from({ length: 1000 }, (_, n) => ({ id: uuid(1000 + n), title: `P${n}`, text: 'x' })) } }, async (w) => {
     await w.openPanel(); await synced(w);
-    eq([saved(w).length, saved(w).includes('Greeting'), w.mine().library.length], [501, true, 500]);
+    eq([saved(w).length, saved(w).includes('Greeting'), w.mine().library.length], [1001, true, 1000]);
   }],
   'signing out does not send back what the dashboard deleted': [{ account: { library: [inAccount()], history: [LOG()] } }, async (w) => {
     const p = await w.openPanel(); await synced(w); w.mine().library = []; w.mine().history = [];

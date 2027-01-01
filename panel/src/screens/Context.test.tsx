@@ -163,7 +163,7 @@ describe('A note', () => {
     const five = Array.from({ length: 5 }, (_, i) => ({ id: `x${i}`, title: `T${i}`, content: 'c', projectId: i < 2 ? 'p1' : null }));
     const { user } = await open({ store: store(five, { entitlementSnapshot: { ...signedIn().entitlementSnapshot, tier: 'free', limits: { contextBlocks: 5 } } }) });
     await user.click(screen.getByRole('button', { name: 'New note' }));
-    expect(screen.getByRole('dialog', { name: 'All 5 notes are used' })).toHaveTextContent('The Free plan keeps 5 notes. Delete one you no longer need, or move to Plus for 50.');
+    expect(screen.getByRole('dialog', { name: 'All 5 notes are used' })).toHaveTextContent('The Free plan keeps 5 notes. Delete one you no longer need, or move to Plus for 100.');
   });
 
   it('deleting it offers Undo', async () => {

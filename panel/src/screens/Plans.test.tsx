@@ -23,8 +23,8 @@ async function plans(store?: object) {
 
 describe('Plans', () => {
   it.each([
-    ['Free', '$0 for as long as you like', ['50', 'Quick', '25', '5', '30 days']],
-    ['Plus', '$10 a month', ['500', 'Quick and Advanced', '250', '50', '90 days']],
+    ['Free', '$0 for as long as you like', ['50', 'Quick and Advanced', '25', '15', '180 days']],
+    ['Plus', '$10 a month', ['500', 'Quick and Advanced', '250', '100', '180 days']],
     ['Ultra', '$25 a month', ['2,000', 'Quick, Advanced and Max', 'Unlimited', 'Unlimited', '365 days']]
   ])('%s, with what it has', async (name, price, facts) => {
     const { user, sheet, rows } = await plans();

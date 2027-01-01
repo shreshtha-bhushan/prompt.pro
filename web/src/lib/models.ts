@@ -95,7 +95,8 @@ const EMBER = "meta/muse-ember";
  */
 export const MODEL_SLOTS = {
   free: {
-    quick: { model: EMBER, effort: "minimal", maxInputTokens: 500, maxOutputTokens: 1400 },
+    quick: { model: EMBER, effort: "minimal", maxInputTokens: 700, maxOutputTokens: 1400 },
+    advanced: { model: EMBER, effort: "low", maxInputTokens: 3000, maxOutputTokens: 5000 },
   },
   plus: {
     quick: { model: EMBER, effort: "minimal", maxInputTokens: 700, maxOutputTokens: 2000 },
