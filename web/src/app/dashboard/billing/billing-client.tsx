@@ -63,7 +63,7 @@ function Yours({ plan }: { plan: Promise<EntitlementSnapshot | null> }) {
     <Compare current={tier} isAdmin={isAdmin} />
     {(tier !== "free" || whopCustomerId) && !isAdmin && <>
       <h2 className="lab">Payment</h2>
-      <div className="grp"><a className="row" href="https://whop.com/hub" target="_blank" rel="noopener noreferrer"><span className="tx"><b>Payment method and invoices</b><small>Opens Whop, where your payments are handled</small></span><span className="ico"><Icon name="out" size={18} /></span></a></div>
+      <div className="grp"><a className="row" href="/dashboard/billing/manage" target="_blank" rel="noopener noreferrer"><span className="tx"><b>Payment method and invoices</b><small>Opens Whop, where your payments are handled</small></span><span className="ico"><Icon name="out" size={18} /></span></a></div>
     </>}
   </>
 }

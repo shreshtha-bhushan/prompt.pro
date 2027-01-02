@@ -12,7 +12,7 @@ This policy covers paid PromptPro plans. It is part of our [Terms of Service](/t
 
 ## 1. Cancelling
 
-You can cancel at any time from your Whop account at [whop.com/hub](https://whop.com/hub). Whop is our payment partner.
+You can cancel at any time from [your orders on Whop](https://whop.com/@me/settings/orders/). Whop is our payment partner.
 
 - You keep your paid plan until the end of the period you've paid for.
 - You then move to the Free plan, and any credits above the Free plan's amount are removed.

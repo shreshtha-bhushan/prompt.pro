@@ -56,7 +56,8 @@ it.each([
 
 it('payment method and invoices open Whop, for those who pay there', async () => {
   await open(snapshot('plus'));
-  expect(main().getByRole('link', { name: /Payment method and invoices/ })).toHaveAttribute('href', 'https://whop.com/hub');
+  expect(main().getByRole('link', { name: /Payment method and invoices/ })).toHaveAttribute('href', '/dashboard/billing/manage');
+  expect(main().getByRole('link', { name: 'Cancel in Whop' })).toHaveAttribute('href', '/dashboard/billing/manage');
 });
 
 it('Free has no invoices to open', async () => {
