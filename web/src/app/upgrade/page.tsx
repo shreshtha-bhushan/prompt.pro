@@ -28,7 +28,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Upgrade Plan — PromptPro Plus & Ultra",
   description:
-    "Upgrade your PromptPro workspace with Plus or Ultra plans to unlock deep reasoning prompt modes and expanded monthly credit limits.",
+    "Get more AI credits, notes and saved prompts each month with PromptPro Plus or Ultra.",
 };
 
 export default async function UpgradePage({

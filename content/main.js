@@ -2490,7 +2490,7 @@
     const badgeEl = document.getElementById('promptpro-change-summary-badge');
     if (!badgeEl) return;
     const [name, title] = result.path === 'v4' ? ['V4 Engine', 'Optimized via PromptPro V4 engine']
-      : result.isLlmApi ? ['Frontier AI', 'Optimized via backend LLM API (legacy)']
+      : result.isLlmApi ? ['AI rewrite', 'Rewritten by AI']
       : ['Basic rewrite', 'Rewritten on this device, without AI'];
     badgeEl.textContent = name;
     badgeEl.title = title;
