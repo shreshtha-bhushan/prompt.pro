@@ -62,7 +62,7 @@ If we raise the price of your plan, we'll tell you at least 30 days before it ap
 
 ## 6. Cancelling
 
-You can cancel at any time from your Whop account at [whop.com/hub](https://whop.com/hub). You keep your paid plan until the end of the period you've paid for. The [Refund and Cancellation Policy](/refunds), which is part of these terms, explains what happens next and how switching plans works.
+You can cancel at any time from [your orders on Whop](https://whop.com/@me/settings/orders/). You keep your paid plan until the end of the period you've paid for. The [Refund and Cancellation Policy](/refunds), which is part of these terms, explains what happens next and how switching plans works.
 
 ## 7. Refunds
 

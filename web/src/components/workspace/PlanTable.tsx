@@ -21,7 +21,7 @@ export function PlanTable({ current, isAdmin }: { current: PlanTier | null; isAd
     if (isAdmin) return null;
     if (plan === current) return <span className="soft">Your plan</span>;
     // Leaving a paid plan is done where it is paid
-    if (plan === 'free') return current && <a className="ghost sm" href="https://whop.com/hub" target="_blank" rel="noopener noreferrer">Cancel in Whop</a>;
+    if (plan === 'free') return current && <a className="ghost sm" href="/dashboard/billing/manage" target="_blank" rel="noopener noreferrer">Cancel in Whop</a>;
     return <a className={`${i === at + 1 ? 'cta' : 'ghost'} sm`} href={`/upgrade?tier=${plan}`}>{i > at ? 'Get' : 'Change to'} {planLabel(plan)}</a>;
   };
   return (
